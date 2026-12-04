@@ -135,8 +135,8 @@ These are the rules everything else depends on:
 - `coder.js`: deterministic `exp`, quantization, BigInt arithmetic coder, base32 addresses.
 - `bench.html`: benchmark/determinism tool. Decodes a fixed address with
   `?threads=N&tokens=…&dtype=…&addr=…` and prints tok/s plus a fingerprint every 256 tokens.
-- `design/crt.html`, `design/layout.html`, `design/devices.html`: static UI mocks (fake data) for the
-  visual direction and page layout; `design/snaps/` has screenshots.
+- `design/`: the UI reference (`UI.md` spec, `crt.css`, `crt-layout.js`, `reference.html` with every
+  state, `devices.html`, `snap.sh` and `snaps/`). Static, fake data; not wired to the library yet.
 - `serve.py`: static server with cross-origin isolation headers (needed only for `threads > 1`).
 - Run: `python -m http.server 8765 --bind 127.0.0.1` (or `python serve.py 8765`) in
   this folder, then open `http://127.0.0.1:8765/`.
@@ -196,41 +196,25 @@ These are the rules everything else depends on:
 
 ## Visual direction
 
-We can't borrow libraryofbabel.info's look, and we don't want to. Babel is the pure elegance of
-mathematics; this library is its "high tech", but still retro, counterpart. So the look is a phosphor
-CRT terminal: one glowing colour on black, a monospace font, scanlines, a rounded screen edge.
+The full spec and the reusable code are in `design/` (start with `design/UI.md`). In short:
 
-The mock in `design/crt.html` compares three layouts, each available in several phosphor colours
-and fonts (screenshots in `design/snaps/`):
+- **The look:** a phosphor CRT terminal in the style of an 80s library catalogue terminal: Babel's
+  "high tech", but still retro, counterpart. Phosphor colour, font and effects stay changeable
+  (amber, VT323, glow + scanlines + curved screen + surprisal shading by default).
+- **No typing commands:** function keys (F1–F4, arrows, Esc) that are also buttons. Typed shell
+  (layout A) was rejected. A split-pane workstation (layout C) wasn't chosen, but its live panel may
+  come back in the right-hand band.
+- **Surprisal shading:** a token's brightness follows its cost in bits, so the library's idea shows
+  on the page.
+- **Page layout:** a 4:3 monitor fitted to the window height, bands on both sides for extra content;
+  the bands stack under the monitor when narrow; on phones the screen fills the viewport and the
+  keys become a touch bar.
+- **The screen:** a 26-row grid sized from the screen height, text at most 84 columns, an address
+  box that wraps onto up to 3 lines.
+- **Reuse:** `design/crt.css` and `design/crt-layout.js` are meant to be used by the app as they
+  are; `design/reference.html` shows every state to match.
 
-- **A, shell session:** a `lib>` prompt with typed commands. Rejected: we don't want to make the
-  reader type commands.
-- **B, catalogue terminal: chosen.** A full-screen screen in the style of an 80s library catalogue
-  terminal: a framed address field, the document, a status line (page, tokens, bits, address
-  length, shortest address) and a clickable function-key bar (open, random, find, prev/next, stop).
-- **C, split-pane workstation:** the document beside a live panel (stats, bits per token as it is
-  written). Not chosen, but its panel may be folded into B later.
-
-Worth keeping in any layout: **surprisal shading**. Each token's brightness follows how many bits
-it cost, so predictable text is dim and surprising words glow. It shows the library's idea right
-on the page, and the decoder already has every token's probability.
-
-**Page layout** (`design/layout.html`; `design/devices.html` shows it at phone and tablet sizes):
-
-- *Desktop:* the screen is a 4:3 monitor that fits the window height, capped at 1400px wide. The
-  bands on each side (about / edition / how it works on the left; instrument panel, stats, maybe the
-  full address on a paper tape on the right) are placeholders for now. If a band would be narrower
-  than 220px, both bands move under the monitor.
-- *Inside the screen:* a fixed character grid, 26 rows sized from the screen height, text at most
-  84 columns wide. The screen holds the same text at every window size, only bigger or smaller.
-- *Mobile:* when 4:3 would push the font under 15px (phones, either way round), the phone becomes
-  the terminal: the screen fills the viewport, the font is a fixed 20px (about 38 columns), the
-  document scrolls inside the screen, the function keys become a touch bar (◀ RANDOM FIND OPEN ▶),
-  and the side bands move into a sheet behind a ≡ key. Tablets keep the desktop layout, stacked.
-
-Still open: phosphor colour (amber and green both work), the font (VT323 has the most character
-but is tiring to read at length; IBM Plex Mono reads more easily), and whether to show addresses
-as `0.<address>`.
+Round 1 of the exploration (three layouts, the first layout mock) is at git tag `design-round-1`.
 
 ## Next: the engine for the real project
 

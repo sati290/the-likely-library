@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Likely Library: UI reference</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=VT323&family=IBM+Plex+Mono:wght@400;600&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="crt.css">
+<style>
+  /* ---- design-only: placeholder bands and the settings panel (not part of crt.css) ---- */
+  .ph-h { margin: 0; font: 600 12px system-ui; letter-spacing: .1em; text-transform: uppercase; color: #6d675a; }
+  .ph { flex: 1; border: 1px dashed #2c2a24; border-radius: 6px; display: grid; place-items: center; text-align: center;
+        padding: 10px; color: #575247; min-height: 70px; }
+  .crt-band { border: 1px dashed #3a372f; border-radius: 10px; padding: 16px; }
+  #dz { position: fixed; right: 10px; bottom: 10px; z-index: 30; font: 12px system-ui, sans-serif; color: #bbb; }
+  #dz > button { background: #222; color: #ccc; border: 1px solid #444; border-radius: 6px; padding: 4px 9px; cursor: pointer; font: inherit; }
+  #dz form { display: none; position: absolute; right: 0; bottom: 32px; width: 230px; background: #1a1a1a; border: 1px solid #333;
+             border-radius: 8px; padding: 10px 12px; gap: 6px; flex-direction: column; }
+  #dz.open form { display: flex; }
+  #dz select { width: 100%; background: #262626; color: #ddd; border: 1px solid #3a3a3a; font: inherit; }
+  #dz label { display: flex; gap: 6px; align-items: center; }
+  #dz .h { color: #777; margin-top: 4px; }
+  #dz .info { color: #666; font: 11px ui-monospace, Consolas, monospace; margin-top: 4px; }
+  body.clean #dz { display: none; }
+</style>
+</head>
+<body class="crt" data-phos="amber" data-font="vt" data-fx="glow scan curve surprisal">
+<div class="crt-page">
+
+  <aside class="crt-band crt-band-left">
+    <button class="crt-sheet-close">CLOSE ✕</button>
+    <h2 class="ph-h">Left band</h2>
+    <div class="ph">About the library<br>(what this is, one paragraph)</div>
+    <div class="ph">Edition<br>(model, revision, fingerprint)</div>
+    <div class="ph">How it works<br>(short, links to more)</div>
+  </aside>
+
+  <div class="crt-monitor"><div class="crt-screen"><div class="crt-tty">
+    <div class="crt-hdr">
+      <span class="inv">THE LIKELY LIBRARY</span>
+      <span class="dim only-d">EDITION V1-POC</span>
+      <span class="dim only-d" id="clock"></span>
+      <button class="crt-menu" aria-label="Menu">≡</button>
+    </div>
+    <label class="crt-box multi" id="addrBox"><span class="ttl">ADDRESS</span><span class="dim">0.</span>
+      <textarea id="addr" rows="1" spellcheck="false" autocomplete="off" placeholder="type or paste an address, or press F3"></textarea></label>
+    <label class="crt-box on" id="findBox" hidden><span class="ttl">FIND A TEXT</span><span class="dim">&gt;</span>
+      <input id="find" spellcheck="false" autocomplete="off"><button class="act" type="button">[ENTER]</button></label>
+    <div class="crt-doc" id="doc"></div>
+    <div class="crt-stat" id="stat"></div>
+    <div class="crt-keys" id="keys"></div>
+    <div class="crt-touch" id="touch"></div>
+  </div></div></div>
+
+  <aside class="crt-band crt-band-right">
+    <button class="crt-sheet-close">CLOSE ✕</button>
+    <h2 class="ph-h">Right band</h2>
+    <div class="ph">Instrument panel<br>(bits per token as it writes)</div>
+    <div class="ph">Document stats<br>(tokens, bits, address length, shortest)</div>
+    <div class="ph">Paper tape?<br>(the full address)</div>
+  </aside>
+</div>
+
+<div id="dz"><form onsubmit="return false">
+  <span class="h">state</span><select id="sState"></select>
+  <span class="h">phosphor</span><select id="sPhos"><option>amber</option><option>green</option><option>white</option><option>cyan</option></select>
+  <span class="h">font</span><select id="sFont"><option value="vt">VT323</option><option value="share">Share Tech Mono</option><option value="plex">IBM Plex Mono</option></select>
+  <span class="h">effects</span>
+  <label><input type="checkbox" value="glow">glow</label>
+  <label><input type="checkbox" value="scan">scanlines</label>
+  <label><input type="checkbox" value="curve">curved screen</label>
+  <label><input type="checkbox" value="flicker">flicker</label>
+  <label><input type="checkbox" value="surprisal">surprisal shading</label>
+  <div class="info" id="info"></div>
+</form><button id="dzBtn" type="button">⚙ design</button></div>
+
+<script type="module">
+import { watchLayout, autoSize } from './crt-layout.js';
+// ---------------------------------------------------------------------------
+// Static reference: every state the app has to draw, with fake data.
+// URL hash: #state=page&phos=amber&font=vt&fx=glow,scan,curve,surprisal[&clean][&sheet]
+// ---------------------------------------------------------------------------
+const $ = (id) => document.getElementById(id);
+const body = document.body;
+
+// ---- fake data ----------------------------------------------------------------
+const P1 = `Re: best way to keep a sourdough starter alive while travelling?
+
+I keep mine in the fridge in a glass jar with a loose lid. Before I leave I feed it with a stiffer mix, about twice as much flour as water, and it will sit happily for two or three weeks. When I get back I take out a spoonful, feed it at room temperature for a day or two, and it is back to normal.
+
+If you are gone longer than a month, spread a thin layer on baking paper and let it dry completely. Break it into flakes and store them in a sealed bag. To revive it, soak a tablespoon of flakes in water for an hour, then feed as usual. It takes about four days to come back to full strength.
+
+One thing I would avoid is leaving it at room temperature with a big feed and hoping for the best. It will run out of food in a couple of days and the hooch on top gets very sour.`;
+const P2 = `Thanks, that is really helpful. I did not know you could dry it. Does the flavour change after drying, or is it the same starter once it is active again?
+
+> Does the flavour change
+
+Slightly at first, in my experience. The first two loaves were a little milder, then it went back to how it was. The yeasts and bacteria that survive drying are mostly the same ones, just in different proportions for a while.`;
+const P16 = `The island came out of the mist all at once, as if someone had drawn back a curtain. A stone jetty, a row of fishing huts, and above them, on the hill, the lighthouse itself, its lamp dark.
+
+Ines walked up from the jetty with the letter in her hand. The door of the keeper's cottage was open. On the table inside there was a cup of tea, still warm, and next to it an envelope addressed to her in the same hand as the letter, and dated`;
+const COMMON = new Set('the a an of and to in is was it that i on for with as at by he she they his her my we you be had have not but from or this which were there its'.split(' '));
+let seed = 7; const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32);
+const B32 = '0123456789abcdefghijklmnopqrstuv';
+const addrOf = (n) => Array.from({ length: n }, () => B32[Math.floor(rnd() * 32)]).join('');
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const toks = (text) => text.match(/\s*[A-Za-z']+|\s*[^\sA-Za-z]|\s+$/g).map((t) => {
+  const w = t.trim().toLowerCase();
+  const bits = !/[a-z]/.test(w) ? rnd() * 2 : COMMON.has(w) ? rnd() * 2.5 : 2 + rnd() * 8 + w.length * .3;
+  return `<span class="tok" style="--s:${Math.min(1, bits / 14).toFixed(2)}">${esc(t)}</span>`;
+});
+const T1 = toks(P1), T2 = toks(P2), T16 = toks(P16);
+const ADDR = addrOf(273), ADDR_LONG = addrOf(2140), SHORTEST = ADDR.slice(0, 214);
+const FIND_TEXT = 'The library is composed of an indefinite number of rooms.';
+const FIND_ADDR = '0lo3696n769hnf9fc2';
+const meter = (f, w = 20) => '█'.repeat(Math.round(f * w)) + '░'.repeat(w - Math.round(f * w));
+const doc = (html) => `<div class="measure">${html}</div>`;
+
+// ---- keys: desktop function-key bar and mobile touch bar ------------------------
+const KEYS = [['F1', 'HELP'], ['F2', 'OPEN'], ['F3', 'RANDOM'], ['F4', 'FIND'], ['←', 'PREV'], ['→', 'NEXT'], ['ESC', 'STOP']];
+function keys({ off = [], hot = [] } = {}) {
+  $('keys').innerHTML = KEYS.map(([k, l]) =>
+    `<button class="crt-key${hot.includes(l) ? ' hot' : ''}" ${off.includes(l) ? 'disabled' : ''}><span class="inv">${k}</span> ${l}</button>`).join('');
+  const writing = hot.includes('STOP');
+  const touch = [['◀', 'PREV'], writing ? ['STOP', 'STOP'] : ['RANDOM', 'RANDOM'], ['FIND', 'FIND'], ['OPEN', 'OPEN'], ['▶', 'NEXT']];
+  $('touch').innerHTML = touch.map(([t, l]) =>
+    `<button class="${hot.includes(l) ? 'hot' : ''}" ${off.includes(l) ? 'disabled' : ''}>${t}</button>`).join('');
+}
+const stat = (...parts) => { $('stat').innerHTML = parts.map((p) => `<span>${p}</span>`).join(''); };
+
+// ---- states ------------------------------------------------------------------
+const STATES = {
+  home: () => {
+    setAddr('');
+    $('doc').innerHTML = doc(`<span class="dim">EVERY TEXT HAS AN ADDRESS.
+THE LIKELIER THE TEXT, THE SHORTER ITS ADDRESS.</span>
+
+<span class="only-d"><span class="inv">F3</span> opens a random address. Most of them hold text that reads almost like
+something a person wrote.
+<span class="inv">F2</span> opens the address in the box above.
+<span class="inv">F4</span> finds the address of a text you type.</span><span class="only-m">RANDOM opens a random address.
+OPEN opens the address in the box above.
+FIND finds the address of a text you type.</span>`);
+    stat('NO DOCUMENT OPEN');
+    keys({ off: ['PREV', 'NEXT', 'STOP'] });
+  },
+  loading: () => {
+    setAddr('');
+    $('doc').innerHTML = doc(`LOADING THE LIBRARY
+
+<span class="dim">MODEL    </span>SMOLLM2-135M Q8
+<span class="dim">REVISION </span>d0ae683
+<span class="dim">ENGINE   </span>WASM, 1 THREAD
+
+<span class="crt-meter">${meter(.54, 32)}</span>  74 / 137 MB
+
+<span class="dim">Downloaded once, then kept by the browser.</span>`);
+    stat('LOADING MODEL', '<b>74</b> / 137 MB');
+    keys({ off: KEYS.map((k) => k[1]).filter((l) => l !== 'HELP') });
+  },
+  writing: () => {
+    setAddr(ADDR);
+    $('doc').innerHTML = doc(T1.slice(0, 88).join('') + '<span class="crt-cur"></span>');
+    stat('WRITING PAGE 1', `<span class="crt-meter only-d">${meter(88 / 256)}</span><span class="crt-meter only-m">${meter(88 / 256, 8)}</span>`, '<b>88</b>/256 TOK', '<span class="only-d"><b>21.4</b> TOK/S</span>');
+    keys({ off: ['PREV', 'NEXT'], hot: ['STOP'] });
+  },
+  page: () => {
+    setAddr(ADDR);
+    $('doc').innerHTML = doc(T1.join(''));
+    stat('PAGE 1/2', '<b>193</b> TOK<span class="only-d">ENS</span>', '<b>879.5</b> BITS', '<span class="only-d">ADDRESS <b>273</b> CHARS</span>');
+    keys({ off: ['PREV', 'STOP'] });
+  },
+  stopped: () => {
+    setAddr(ADDR);
+    $('doc').innerHTML = doc(T1.slice(0, 88).join('') + `\n\n<span class="crt-rule">STOPPED · → TO CARRY ON</span>`);
+    stat('STOPPED', 'PAGE 1 AT <b>88</b>/256 TOK');
+    keys({ off: ['PREV', 'STOP'] });
+  },
+  end: () => {
+    setAddr(ADDR);
+    $('doc').innerHTML = doc(T2.join('') + `\n\n<span class="crt-rule">END OF TEXT</span>
+<span class="dim">The shortest address for this document is ${SHORTEST.length} characters:</span>
+<a href="#">0.${SHORTEST}</a>`);
+    stat('PAGE 2/2 · END', '<b>271</b> TOK<span class="only-d">ENS</span>', '<b>1066.2</b> BITS', '<span class="only-d">SHORTEST <b>214</b> CHARS</span>');
+    keys({ off: ['NEXT', 'STOP'] });
+  },
+  limit: () => {
+    setAddr(ADDR_LONG);
+    $('doc').innerHTML = doc(T16.join('') + `\n\n<span class="crt-rule">TOKEN LIMIT</span>
+<span class="dim">Documents stop at 4096 tokens. This one would have gone on.</span>`);
+    stat('PAGE 16/16 · LIMIT', '<b>4096</b> TOK<span class="only-d">ENS</span>', '<b>10702.0</b> BITS');
+    keys({ off: ['NEXT', 'STOP'] });
+  },
+  find: () => {
+    setAddr(ADDR);
+    $('findBox').hidden = false; $('find').value = FIND_TEXT;
+    $('doc').innerHTML = doc(`<span class="dim">FOUND</span>
+
+${toks(FIND_TEXT).join('')}
+
+<span class="dim">is at</span>
+
+<a href="#">0.${FIND_ADDR}</a>
+
+<span class="dim">${FIND_ADDR.length} characters, 12 tokens, 88.9 bits. <span class="only-d">Press F2 to open it.</span><span class="only-m">OPEN opens it.</span></span>`);
+    stat('FOUND', '<b>12</b> TOK', '<b>88.9</b> BITS', '<b>18</b> CHARS');
+    keys({ hot: ['FIND'], off: ['PREV', 'NEXT', 'STOP'] });
+  },
+  help: () => {
+    STATES.page();
+    document.querySelector('.crt-tty').insertAdjacentHTML('beforeend', `<div class="crt-panel"><span class="ttl">HELP</span>
+Every possible text is somewhere in this library. Its address is
+the text compressed by a language model: likely text compresses
+well, so it has a short address; noise has a very long one.
+
+<span class="k"><span class="inv">F2</span> OPEN</span>open the address in the box
+<span class="k"><span class="inv">F3</span> RANDOM</span>open a random address
+<span class="k"><span class="inv">F4</span> FIND</span>find the address of a text
+<span class="k"><span class="inv">←</span> <span class="inv">→</span></span>turn the page
+<span class="k"><span class="inv">ESC</span></span>stop writing / close this
+
+<span class="dim">Brighter words cost more bits.</span></div>`);
+    keys({ hot: ['HELP'] });
+  },
+  selftest: () => {
+    STATES.page();
+    document.querySelector('.crt-tty').insertAdjacentHTML('beforeend', `<div class="crt-panel"><span class="ttl">SELF-TEST</span>
+ROUND TRIP        <span class="inv">PASS</span>
+SHORTEST ADDRESS  <span class="inv">PASS</span>
+
+<span class="dim">ADDRESS     </span>0lo3696n769hnf9fc2utrjh2ck5ck8olg
+<span class="dim">BITS        </span>158.7
+<span class="dim">FINGERPRINT </span>b04b7094
+<span class="dim">EDITION     </span>v1-poc
+
+<span class="dim">Run it in another browser: the fingerprint must match.</span></div>`);
+  },
+  error: () => {
+    setAddr('');
+    $('doc').innerHTML = doc(`<span class="inv">COULD NOT LOAD THE MODEL</span>
+
+<span class="dim">network error: failed to fetch onnx/model_quantized.onnx</span>
+
+Check the connection and reload the page.`);
+    stat('<span class="err">ERROR</span>', 'NOTHING LOADED');
+    keys({ off: KEYS.map((k) => k[1]).filter((l) => l !== 'HELP') });
+  },
+};
+
+let refit;
+function setAddr(a) { $('addr').value = a; refit?.(); }
+function show(state) {
+  $('findBox').hidden = true;
+  document.querySelectorAll('.crt-panel').forEach((p) => p.remove());
+  (STATES[state] || STATES.page)();
+  $('doc').scrollTop = 0;
+}
+
+// ---- settings: URL hash <-> root attributes <-> panel -----------------------------
+const FX = ['glow', 'scan', 'curve', 'flicker', 'surprisal'];
+function readHash() {
+  const q = new URLSearchParams(location.hash.slice(1));
+  body.dataset.phos = q.get('phos') || 'amber';
+  body.dataset.font = q.get('font') || 'vt';
+  body.dataset.fx = (q.has('fx') ? q.get('fx').split(',') : ['glow', 'scan', 'curve', 'surprisal']).join(' ');
+  body.classList.toggle('clean', q.has('clean'));
+  if (q.has('sheet')) setTimeout(() => body.classList.add('crt-sheet-open'));
+  const state = q.get('state') || 'page';
+  $('sState').value = state; $('sPhos').value = body.dataset.phos; $('sFont').value = body.dataset.font;
+  document.querySelectorAll('#dz input[type=checkbox]').forEach((c) => { c.checked = body.dataset.fx.split(' ').includes(c.value); });
+  show(state);
+}
+function writeHash() {
+  const fx = [...document.querySelectorAll('#dz input[type=checkbox]:checked')].map((c) => c.value).join(',');
+  location.hash = `state=${$('sState').value}&phos=${$('sPhos').value}&font=${$('sFont').value}&fx=${fx}`;
+}
+$('sState').innerHTML = Object.keys(STATES).map((s) => `<option>${s}</option>`).join('');
+$('dz').addEventListener('change', writeHash);
+$('dzBtn').onclick = () => $('dz').classList.toggle('open');
+addEventListener('hashchange', readHash);
+
+watchLayout(body, ({ mode, width, row }) => {
+  $('info').textContent = `${innerWidth}×${innerHeight} · ${mode} · screen ${Math.round(width)}px · row ${row.toFixed(1)}px`;
+  refit?.();
+});
+refit = autoSize($('addr'));
+readHash();
+const tick = () => { $('clock').textContent = new Date().toTimeString().slice(0, 8); };
+tick(); setInterval(tick, 1000);
+</script>
+</body>
+</html>

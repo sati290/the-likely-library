@@ -5,7 +5,7 @@
 <title>Likely Library: device sheet</title>
 <style>
   /* Shows a page in iframes at phone and tablet viewport sizes (the iframe size is the viewport).
-     ?page=layout.html (default) and ?hash=... to pass options to it. */
+     ?page=reference.html (default) and ?hash=... to pass options to it. */
   body { margin: 0; padding: 24px; background: #222; color: #aaa; font: 13px system-ui, sans-serif; }
   .row { display: flex; gap: 28px; align-items: flex-start; flex-wrap: wrap; }
   figure { margin: 0; }
@@ -16,7 +16,7 @@
 <body>
 <div class="row" id="row"></div>
 <script>
-  const q = new URLSearchParams(location.search), page = q.get('page') || 'layout.html', hash = q.get('hash') || '';
+  const q = new URLSearchParams(location.search), page = q.get('page') || 'reference.html', hash = q.get('hash') || '';
   const devices = [['iPhone SE', 375, 667], ['iPhone 15', 393, 852], ['Android small', 360, 780],
                    ['iPhone 15 landscape', 852, 393], ['iPad mini portrait', 744, 1133]];
   for (const [name, w, h] of devices) {

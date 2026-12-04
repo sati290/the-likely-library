@@ -1,0 +1,161 @@
+/* =============================================================================
+   The Likely Library: CRT terminal look.  Reference stylesheet for the real app.
+   Spec and rationale: design/UI.md.  Pair with crt-layout.js (picks the layout mode).
+
+   Settings live on the root element (<body class="crt">):
+     data-phos="amber | green | white | cyan"     phosphor colour   (default amber)
+     data-font="vt | share | plex"                font              (default vt)
+     data-fx="glow scan curve flicker surprisal"  effects, any subset (default none)
+   Layout modes, set by crt-layout.js:  .crt-stacked  .crt-mobile   (+ .crt-sheet-open)
+   ============================================================================= */
+
+/* ---- tokens ---------------------------------------------------------------- */
+.crt {
+  /* phosphor (amber) */
+  --fg: #ffb43a; --dim: #b06e10; --bg: #0d0700; --glow: rgba(255, 170, 40, .5);
+  /* font: --font-scale is font-size / row height, tuned so every font reads ~84 columns */
+  --font: 'VT323', monospace; --font-scale: .87;
+  /* page layout (desktop) */
+  --pad: 32px;          /* above and below the monitor */
+  --gap: 28px;          /* between monitor and bands */
+  --bezel: 18px;
+  --band-min: 220px;    /* narrower bands than this: stack them under the monitor */
+  --cap: 1400px;        /* widest monitor */
+  --rows: 26;           /* text rows on the screen */
+  --measure: 84ch;      /* widest line of document text */
+  --min-row: 17px;      /* a row smaller than this: switch to the mobile layout */
+  --row-mobile: 24px;   /* row height in the mobile layout */
+  /* room */
+  --room: radial-gradient(ellipse at 50% 40%, #1b1a17 0%, #0b0b0a 70%);
+  --casing: linear-gradient(#26241f, #1a1915);
+  --band-ink: #8a8578;
+}
+.crt[data-phos="green"] { --fg: #4dff7a; --dim: #1f9c45; --bg: #020d05; --glow: rgba(60, 255, 120, .55); }
+.crt[data-phos="white"] { --fg: #e6eeff; --dim: #8a94a8; --bg: #06070b; --glow: rgba(190, 210, 255, .4); }
+.crt[data-phos="cyan"]  { --fg: #5ff2ff; --dim: #1f8c99; --bg: #00090b; --glow: rgba(80, 230, 255, .45); }
+.crt[data-font="share"] { --font: 'Share Tech Mono', monospace; --font-scale: .74; }
+.crt[data-font="plex"]  { --font: 'IBM Plex Mono', monospace; --font-scale: .62; }
+
+/* ---- room and page grid: band | monitor | band ------------------------------ */
+.crt, .crt * { box-sizing: border-box; }
+html:has(> .crt), .crt { margin: 0; height: 100%; }
+.crt { background: var(--room); color: var(--band-ink); font: 14px/1.5 system-ui, sans-serif; }
+.crt-page { min-height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+            gap: var(--gap); padding: var(--pad) var(--gap); }
+.crt-monitor { grid-column: 2; grid-row: 1; align-self: center; width: var(--screen-w, 960px);
+               background: var(--casing); border-radius: 22px; padding: var(--bezel);
+               box-shadow: 0 30px 60px rgba(0, 0, 0, .6), inset 0 1px 0 rgba(255, 255, 255, .06); }
+.crt-band { min-width: 0; display: flex; flex-direction: column; gap: 16px; position: relative; }
+.crt-band-left { grid-column: 1; grid-row: 1; }
+.crt-band-right { grid-column: 3; grid-row: 1; }
+
+.crt-stacked .crt-page { grid-template-columns: 1fr 1fr; align-content: start; }
+.crt-stacked .crt-monitor { grid-column: 1 / -1; justify-self: center; align-self: start; }
+.crt-stacked .crt-band-left { grid-column: 1; grid-row: 2; }
+.crt-stacked .crt-band-right { grid-column: 2; grid-row: 2; }
+
+/* ---- the screen: 4:3, a container for the character grid --------------------- */
+.crt-screen { position: relative; aspect-ratio: 4 / 3; background: var(--bg); overflow: hidden;
+              container-type: size; border-radius: 6px; }
+.crt-tty { --row: calc(100cqh / var(--rows)); position: absolute; inset: 0;
+           padding: var(--row) calc(var(--row) * 1.4); display: flex; flex-direction: column;
+           font: calc(var(--row) * var(--font-scale)) / var(--row) var(--font); color: var(--fg); }
+
+/* effects */
+.crt[data-fx~="glow"] .crt-tty { text-shadow: 0 0 1px var(--fg), 0 0 6px var(--glow); }
+.crt[data-fx~="scan"] .crt-screen::before { content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  background: repeating-linear-gradient(to bottom, rgba(0, 0, 0, .28) 0 1px, transparent 1px 3px); }
+.crt[data-fx~="curve"] .crt-screen { border-radius: 14px / 11px; box-shadow: inset 0 0 60px rgba(0, 0, 0, .9); }
+.crt[data-fx~="curve"] .crt-screen::after { content: ''; position: absolute; inset: 0; z-index: 3; pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, .5) 100%); }
+.crt[data-fx~="flicker"] .crt-tty { animation: crt-flicker 4s infinite steps(1); }
+@keyframes crt-flicker { 0% { opacity: 1 } 41% { opacity: .96 } 42% { opacity: 1 } 77% { opacity: .98 } 78% { opacity: 1 } }
+@media (prefers-reduced-motion: reduce) { .crt-tty, .crt-cur { animation: none !important; } }
+
+/* ---- type helpers ------------------------------------------------------------ */
+.crt-tty ::selection { background: var(--fg); color: var(--bg); text-shadow: none; }
+.crt-tty a { color: inherit; }
+.dim { color: var(--dim); }
+.inv { background: var(--fg); color: var(--bg); text-shadow: none; padding: 0 .3em; }
+.crt-cur { display: inline-block; width: .6em; height: 1em; vertical-align: -.12em; background: var(--fg);
+           box-shadow: 0 0 6px var(--glow); animation: crt-blink 1s steps(1) infinite; }
+@keyframes crt-blink { 50% { opacity: 0 } }
+/* surprisal shading: a token's brightness follows its cost in bits; --s is 0..1 */
+.crt[data-fx~="surprisal"] .tok { opacity: calc(.4 + .6 * var(--s)); }
+.crt-meter { letter-spacing: -.05em; white-space: pre; }
+
+/* ---- screen parts, top to bottom: header, address, [find], document, status, keys ---- */
+.crt-hdr, .crt-stat, .crt-keys { flex: none; height: var(--row); display: flex; gap: 2.5ch; white-space: nowrap; overflow: hidden; }
+.crt-hdr { justify-content: space-between; align-items: center; }
+
+.crt-box { flex: none; margin-top: calc(var(--row) * .5); border: 2px solid var(--dim); position: relative;
+           padding: calc(var(--row) * .5 - 2px) 1ch; display: flex; gap: 1ch; align-items: center; }
+.crt-box > .ttl { position: absolute; top: calc(var(--row) * -.5); left: 1.5ch; padding: 0 1ch; background: var(--bg); line-height: var(--row); }
+.crt-box.on { border-color: var(--fg); }
+.crt-box[hidden] { display: none; }
+.crt-box input { flex: 1; min-width: 0; font: inherit; color: var(--fg); background: transparent; border: 0; outline: none;
+                 text-shadow: inherit; padding: 0; text-overflow: ellipsis; caret-color: var(--fg); }
+.crt-box input::placeholder, .crt-box textarea::placeholder { color: var(--dim); opacity: 1; }
+/* the address wraps onto up to 3 lines, then scrolls inside the box */
+.crt-box.multi { align-items: flex-start; }
+.crt-box textarea { flex: 1; min-width: 0; font: inherit; color: var(--fg); background: transparent; border: 0; outline: none;
+                    text-shadow: inherit; padding: 0; margin: 0; resize: none; caret-color: var(--fg);
+                    word-break: break-all; overflow-y: auto; scrollbar-width: none;
+                    field-sizing: content; min-height: var(--row); max-height: calc(var(--row) * 3); }
+.crt-box .act { font: inherit; color: var(--fg); background: none; border: 0; padding: 0; cursor: pointer; text-shadow: inherit; white-space: nowrap; }
+
+.crt-doc { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; margin: calc(var(--row) * .5) 0;
+           white-space: pre-wrap; overflow-wrap: anywhere; position: relative; }
+.crt-doc > .measure { max-width: var(--measure); }
+.crt-rule { display: flex; gap: 1ch; color: var(--dim); white-space: nowrap; }
+.crt-rule::before, .crt-rule::after { content: ''; flex: 1; border-top: 2px solid var(--dim); margin-top: calc(var(--row) / 2); }
+.crt-rule::before { flex: 0 0 2ch; }
+
+.crt-stat { color: var(--dim); }
+.crt-stat b { color: var(--fg); font-weight: normal; }
+.crt-stat .err { background: var(--fg); color: var(--bg); text-shadow: none; padding: 0 .3em; }
+
+.crt-key { font: inherit; color: var(--fg); background: none; border: 0; padding: 0; cursor: pointer; text-shadow: inherit; white-space: nowrap; }
+.crt-key:hover:not(:disabled) .inv, .crt-key:focus-visible .inv { background: transparent; color: var(--fg); outline: 1px solid var(--fg); }
+.crt-key:disabled { opacity: .35; cursor: default; }
+.crt-key.hot { animation: crt-blink 1s steps(1) infinite; }
+
+/* panel drawn over the screen, below the address (help, self-test); a child of .crt-tty */
+.crt-panel { position: absolute; z-index: 1; inset: calc(var(--row) * 6.5) calc(var(--row) * 3) calc(var(--row) * 3);
+             background: var(--bg); border: 2px solid var(--fg); padding: calc(var(--row) * .5) 2ch;
+             box-shadow: 0 0 0 calc(var(--row) * .5) var(--bg); overflow: auto; scrollbar-width: none; white-space: pre-wrap; }
+.crt-panel > .ttl { display: inline-block; margin-bottom: calc(var(--row) * .5); background: var(--fg); color: var(--bg);
+                    text-shadow: none; padding: 0 1ch; }
+.crt-panel .k { display: inline-block; min-width: 13ch; }
+
+/* ---- bands (desktop: beside the monitor; mobile: in a sheet) ---------------- */
+.crt-menu, .crt-touch, .crt-sheet-close { display: none; }
+
+/* ---- mobile: the phone is the terminal -------------------------------------- */
+.crt-mobile { overflow: hidden; }
+.crt-mobile .crt-page { display: block; padding: 0; min-height: 0; height: 100dvh; }
+.crt-mobile .crt-monitor { width: 100%; height: 100%; border-radius: 0; padding: 5px; box-shadow: none; }
+.crt-mobile .crt-screen { aspect-ratio: auto; height: 100%; border-radius: 16px; }
+.crt-mobile .crt-tty { --row: var(--row-mobile); padding: 12px 14px calc(10px + env(safe-area-inset-bottom)); }
+.crt-mobile .crt-panel { inset: calc(var(--row) * 2) 14px calc(var(--row) * 4); padding: calc(var(--row) * .5) 1.5ch; }
+.crt-mobile .crt-panel .k { min-width: 9ch; }
+.crt-mobile .crt-stat { gap: 1.5ch; }
+.crt-mobile .only-d, .crt-mobile .crt-keys { display: none; }
+.only-m { display: none; }
+.crt-mobile .only-m { display: revert; }
+.crt-mobile .crt-menu { display: block; font: inherit; color: var(--fg); background: none; border: 2px solid var(--dim);
+                        text-shadow: inherit; height: var(--row); padding: 0 .6ch; line-height: 1; cursor: pointer; }
+.crt-mobile .crt-touch { flex: none; display: grid; grid-template-columns: 1fr 1.2fr 1fr 1fr 1fr; gap: 6px; margin-top: 8px; }
+.crt-touch button { font: inherit; color: var(--fg); background: transparent; border: 2px solid var(--dim); border-radius: 4px;
+                    min-height: 46px; padding: 0; text-shadow: inherit; cursor: pointer; }
+.crt-touch button:active:not(:disabled) { background: var(--fg); color: var(--bg); text-shadow: none; }
+.crt-touch button:disabled { opacity: .35; }
+.crt-touch button.hot { border-color: var(--fg); }
+.crt-mobile .crt-band { display: none; }
+.crt-mobile.crt-sheet-open .crt-band { display: flex; position: fixed; z-index: 20; left: 10px; right: 10px; height: calc(50dvh - 15px);
+                                        background: #141310; border-radius: 12px; padding: 16px; overflow: auto; }
+.crt-mobile.crt-sheet-open .crt-band-left { top: 10px; }
+.crt-mobile.crt-sheet-open .crt-band-right { bottom: 10px; }
+.crt-mobile.crt-sheet-open::after { content: ''; position: fixed; inset: 0; background: rgba(0, 0, 0, .6); z-index: 15; }
+.crt-mobile.crt-sheet-open .crt-sheet-close { display: block; position: absolute; top: 12px; right: 14px; font: 600 12px system-ui;
+                                              color: var(--band-ink); background: none; border: 0; cursor: pointer; }
