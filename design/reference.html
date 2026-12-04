@@ -121,12 +121,12 @@ const doc = (html) => `<div class="measure">${html}</div>`;
 
 // ---- keys: desktop function-key bar and mobile touch bar ------------------------
 const KEYS = [['F1', 'HELP'], ['F2', 'OPEN'], ['F3', 'RANDOM'], ['F4', 'FIND'], ['←', 'PREV'], ['→', 'NEXT'], ['ESC', 'STOP']];
-function keys({ off = [], hot = [], back = false } = {}) {
+function keys({ off = [], hot = [] } = {}) {
   $('keys').innerHTML = KEYS.map(([k, l]) =>
     `<button class="crt-key${hot.includes(l) ? ' hot' : ''}" ${off.includes(l) ? 'disabled' : ''}><span class="inv">${k}</span> ${l}</button>`).join('');
-  const writing = hot.includes('STOP');
-  // BACK takes ◀'s place when there's something to leave (find, help, self-test): phones have no ESC
-  const touch = [back ? ['BACK', 'BACK'] : ['◀', 'PREV'], writing ? ['STOP', 'STOP'] : ['RANDOM', 'RANDOM'], ['FIND', 'FIND'], ['OPEN', 'OPEN'], ['▶', 'NEXT']];
+  // the second slot follows the context: RANDOM, STOP while writing, BACK while finding
+  const ctx = hot.includes('STOP') ? ['STOP', 'STOP'] : hot.includes('FIND') ? ['BACK', 'BACK'] : ['RANDOM', 'RANDOM'];
+  const touch = [['◀', 'PREV'], ctx, ['FIND', 'FIND'], ['OPEN', 'OPEN'], ['▶', 'NEXT']];
   $('touch').innerHTML = touch.map(([t, l]) =>
     `<button class="${hot.includes(l) ? 'hot' : ''}" ${off.includes(l) ? 'disabled' : ''}>${t}</button>`).join('');
 }
@@ -207,13 +207,13 @@ ${toks(FIND_TEXT).join('')}
 
 <a href="#">0.${FIND_ADDR}</a>
 
-<span class="dim">${FIND_ADDR.length} characters, 12 tokens, 88.9 bits. <span class="only-d">F2 opens it, ESC goes back.</span><span class="only-m">OPEN opens it, BACK goes back.</span></span>`);
+<span class="dim">${FIND_ADDR.length} characters, 12 tokens, 88.9 bits. <span class="only-d">F2 opens it; F4 or ESC goes back.</span><span class="only-m">OPEN opens it; BACK goes back.</span></span>`);
     stat('FOUND', '<b>12</b> TOK', '<b>88.9</b> BITS', '<b>18</b> CHARS');
-    keys({ hot: ['FIND'], off: ['PREV', 'NEXT'], back: true });
+    keys({ hot: ['FIND'], off: ['PREV', 'NEXT'] });
   },
   help: () => {
     STATES.page();
-    document.querySelector('.crt-tty').insertAdjacentHTML('beforeend', `<div class="crt-panel"><span class="ttl">HELP</span>
+    document.querySelector('.crt-tty').insertAdjacentHTML('beforeend', `<div class="crt-panel"><span class="ttl">HELP</span>  <span class="dim"><span class="only-d">ESC CLOSES</span><span class="only-m">TAP TO CLOSE</span></span>
 Every possible text is somewhere in this library. Its address is
 the text compressed by a language model: likely text compresses
 well, so it has a short address; noise has a very long one.
@@ -225,11 +225,11 @@ well, so it has a short address; noise has a very long one.
 <span class="k"><span class="inv">ESC</span></span>stop writing / close this
 
 <span class="dim">Brighter words cost more bits.</span></div>`);
-    keys({ hot: ['HELP'], back: true });
+    keys({ hot: ['HELP'] });
   },
   selftest: () => {
     STATES.page();
-    document.querySelector('.crt-tty').insertAdjacentHTML('beforeend', `<div class="crt-panel"><span class="ttl">SELF-TEST</span>
+    document.querySelector('.crt-tty').insertAdjacentHTML('beforeend', `<div class="crt-panel"><span class="ttl">SELF-TEST</span>  <span class="dim"><span class="only-d">ESC CLOSES</span><span class="only-m">TAP TO CLOSE</span></span>
 ROUND TRIP        <span class="inv">PASS</span>
 SHORTEST ADDRESS  <span class="inv">PASS</span>
 
@@ -239,7 +239,6 @@ SHORTEST ADDRESS  <span class="inv">PASS</span>
 <span class="dim">EDITION     </span>v1-poc
 
 <span class="dim">Run it in another browser: the fingerprint must match.</span></div>`);
-    keys({ off: ['PREV', 'STOP'], back: true });
   },
   error: () => {
     body.classList.add('crt-boot');

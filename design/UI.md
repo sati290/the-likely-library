@@ -53,10 +53,10 @@ changes them (a settings screen, F-key) is not designed yet.
 - **Mobile (`.crt-mobile`).** If a screen row would be shorter than 17px (about a 15px font), the
   4:3 shape gives way: the screen fills the viewport and rows are a fixed 24px (about 38 columns in
   VT323). Phones end up here, held either way.
-  - The function keys become a touch bar: `◀ RANDOM FIND OPEN ▶`, at least 46px tall. While a page
-    is being written, STOP takes RANDOM's place.
-    In find, help and self-test, BACK takes ◀'s place (◀ does nothing there anyway): it does what ESC
-    does on desktop.
+  - The function keys become a touch bar: `◀ RANDOM FIND OPEN ▶`, at least 46px tall. The second
+    slot follows the context: RANDOM normally, STOP while a page is being written, BACK while
+    finding. FIND also toggles (pressing it again leaves find), as F4 does on desktop. Help and
+    self-test panels close when tapped.
   - The header drops the edition and the clock and shows a `≡` key. It opens the bands as a sheet.
   - Longer labels are shortened (`TOKENS` to `TOK`; the address length goes).
 
@@ -73,8 +73,8 @@ size, only bigger or smaller. Document text is at most 84 columns wide. Top to b
    or pasting an address and pressing F2 opens it. It's a textarea that sizes to its text
    (`field-sizing: content`, or `autoSize()` from `crt-layout.js` where that isn't supported).
    **While finding, the find box takes its place:** `FIND A TEXT`, a `>` prompt, the text (also up
-   to 3 lines, wrapping at words; class `prose`). ENTER finds; F2 opens the found address; ESC goes
-   back to the address box.
+   to 3 lines, wrapping at words; class `prose`). ENTER finds; F2 opens the found address. F4 (FIND)
+   toggles: pressing it again goes back to the address box, as does ESC.
 3. **Document.** The page text. It scrolls if it doesn't fit (dense pages, or a 3-line address).
 4. **Status line (1 row).** What's going on and the numbers that matter.
 5. **Function keys (1 row).** `F1 HELP  F2 OPEN  F3 RANDOM  F4 FIND  ← PREV  → NEXT  ESC STOP`.
@@ -104,8 +104,8 @@ Each one is in `reference.html#state=<name>`, and in `snaps/state-<name>.png`.
 | `stopped` | The part written, then `── STOPPED · → TO CARRY ON ──` | Where it stopped | NEXT carries on |
 | `end` | Last page, `── END OF TEXT ──`, the shortest address as a link | Page n/n · END, shortest length | NEXT off |
 | `limit` | Last page, `── TOKEN LIMIT ──` and why it stops | Page 16/16 · LIMIT | NEXT off |
-| `find` | Find box in the address box's place; the text, and its address as a link | Found, tokens, bits, length | FIND lit; ESC goes back |
-| `help` | Panel over the page: one-paragraph idea, the keys | (unchanged) | HELP lit; ESC closes |
+| `find` | Find box in the address box's place; the text, and its address as a link | Found, tokens, bits, length | FIND lit; FIND again or ESC goes back |
+| `help` | Panel over the page: one-paragraph idea, the keys | (unchanged) | HELP lit; ESC (or a tap) closes |
 | `selftest` | Panel: pass/fail, address, bits, fingerprint, edition | (unchanged) | |
 | `error` | **Full screen** (boot screen): what failed, the raw error, what to do | (none) | (none) |
 
