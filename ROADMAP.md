@@ -23,6 +23,7 @@ engine, from the real hosting, end to end, before the CRT look is touched.
 | # | Phase | Ends with | Gate |
 |---|---|---|---|
 | 0 | Decisions and setup | Repo layout, toolchain, Cloudflare skeleton | — |
+| 0.5 | Model and quantization | Model + weight/activation/KV formats chosen (Python, simulated) | **Choice made** |
 | 1 | Engine spike | Go / no-go on our own Rust engine | **Go/no-go** |
 | 2 | Engine core | Native CLI that decodes and encodes, test vectors | Tests green natively |
 | 3 | WASM and worker | Engine in a Web Worker, bit-identical to native | **Cross-browser identical** |
@@ -41,17 +42,46 @@ engine, from the real hosting, end to end, before the CRT look is touched.
 - **Cloudflare skeleton.** A Worker with static assets, an R2 bucket bound to it, a `/w/…` route
   serving R2 from the same origin, COOP/COEP on every response. Deploy a hello-world page and a
   dummy 140 MB file early, to check headers, range requests, caching and `Content-Length`.
-- **Model for edition 1.** SmolLM2-135M (known speed) vs 360M (better text, ~2.7× slower). Decide
-  after the spike's numbers; the engine shouldn't care beyond config.
-- **Weights source.** Requantize from the original `HuggingFaceTB/SmolLM2-135M` safetensors at a
+- **Weights source.** Requantize from the original `HuggingFaceTB/SmolLM2-*` safetensors at a
   pinned revision, not from the ONNX export.
+
+## 0.5. Model and quantization choice (Python, simulated)
+
+Decide the model and formats *before* the engine, so the engine implements one quantized format
+(plus an f32 reference path, native only). No need for several formats in one engine build: each
+edition is pinned to its own engine build in R2, so old formats live in old builds.
+
+- **How:** PyTorch with the HF model; *simulate* each candidate by quantizing and dequantizing
+  weights (and activations, and the KV cache) exactly as the engine will (group size, scale type,
+  rounding). Not bit-identical to the engine, but quality matches within noise. About a day.
+- **Measure:**
+  - **Bits per token on a varied text corpus.** Not just a quality proxy: it *is* the library's
+    measure, the average address length per token.
+  - **Random samples at temperature 1,** read by eye: what readers see on random pages.
+  - Peak memory, from the formats (weights + one KV slot at 4,096).
+- **Candidates** (int8 KV, context 4,096; weights in groups of 32 with fp16 scales):
+
+  | Model / weights | Weights | KV | Peak |
+  |---|---|---|---|
+  | 135M int8 | ~145 MB | 47 MB | ~190 MB |
+  | 135M int4 | ~80 MB | 47 MB | ~125 MB |
+  | 360M int8 | ~385 MB | 84 MB | ~470 MB |
+  | 360M int4 | ~205 MB | 84 MB | ~290 MB |
+
+  Also: int8 vs f32 activations; int8 vs f32 KV (confirms int8 KV holds up).
+- **Pick** the lowest bits per token that fits the memory budget (to confirm on the oldest phone
+  we support). 360M int4 is the interesting one: a better model at ~290 MB.
+- **Speed** needs the real engine; it's measured in the spike, as information.
+- The weight file header carries a format tag, so a later edition can add a format without
+  restructuring.
 
 ## 1. Engine spike (go/no-go)
 
 As planned in DESIGN.md, kept small and throwaway-friendly:
 
-1. `runq.c`-style forward pass for SmolLM2 in Rust: RMSNorm, RoPE, GQA, SwiGLU; int8 weights with
-   per-group scales; KV cache that lives in WASM memory and is appended in place.
+1. `runq.c`-style forward pass for SmolLM2 in Rust: RMSNorm, RoPE, GQA, SwiGLU; weights in the
+   format chosen in 0.5; KV cache that lives in WASM memory and is appended in place.
+   Confirms the choice (bits per token close to the Python simulation) rather than making it.
 2. Logits close to the f32 reference (top-k agreement, KL on a few hundred tokens); native vs
    WASM in Chrome and Firefox **bit-identical**.
 3. ms/token at context 16 / 1,024 / 4,096, 1 and 4 threads, against the POC table.
@@ -99,8 +129,8 @@ One crate, `no_std`-friendly numerics, no libm on the coding path.
 
 - **Numerics module:** our own `exp` (port of `coder.js`'s `dexp`), softmax, RMSNorm, fixed
   reduction order everywhere. No FMA contraction, no relaxed SIMD, no per-CPU code paths.
-- **Quantization of weights:** our own file format: header (edition, shapes, hashes) + int8
-  blocks + scales. A small `requant` tool produces it from safetensors.
+- **Quantization of weights:** our own file format: header (edition, format tag, shapes,
+  hashes) + quantized blocks (format from 0.5) + scales. A small `requant` tool produces it from safetensors.
 - **Activation quantization:** per-row, within one token, in a fixed order. This makes a batched
   prefill identical to one-token-at-a-time steps (the POC's dynamic quantization was per-batch,
   which forced one token per call). Verify it; if true, **find gets batched and much faster**.
@@ -126,6 +156,7 @@ One crate, `no_std`-friendly numerics, no libm on the coding path.
   keep being loaded by newer apps.
 - **Memory budget: decided by peak memory, not speed.** Context 4,096 (cap or rolling window),
   int8 KV cache ≈ 11.5 KB/token → 47 MB (POC: ~190 MB). Weights ~140 MB. **Peak ≈ 190 MB.**
+  (Figures for 135M int8; the model and format chosen in 0.5 set the real ones.)
   - **One KV slot: only the current document keeps decoder state.** Opening another document
     reuses it. Caching previous documents' state (the POC kept 4) would cost 47 MB each for
     little gain.
@@ -134,7 +165,7 @@ One crate, `no_std`-friendly numerics, no libm on the coding path.
   - **Allocated once at load:** weights plus the one KV slot. WASM memory never shrinks, so a
     fixed pool makes peak memory independent of what the reader does, and a device that can't
     afford it fails on the boot screen, not mid-document.
-  - int8 KV quality to be confirmed in the spike; fp16 would double the KV (and is slow in WASM).
+  - int8 KV quality is checked in 0.5; fp16 would double the KV (and is slow in WASM).
 - **Cross-platform check in CI:** native vs Node (WASM) vs headless Chrome and Firefox, same
   fingerprints. Safari checked by hand until automated (WebKit via Playwright).
 
@@ -196,8 +227,8 @@ share addresses.
 
 ## Open questions
 
-- 135M or 360M for edition 1? (After the spike.)
+- 135M or 360M, int8 or int4, for edition 1? (Phase 0.5.)
 - Rolling context (1b): do it? (If done: W = 4,096, no cap, no deep links.)
-- Peak memory ≈ 190 MB: check it's fine on the oldest phone we want to support.
+- Memory budget: what peak is fine on the oldest phone we want to support? (Feeds 0.5.)
 - Canonical vs shortest tokenization for find (DESIGN.md, known limitations): leave as is for v1?
 - Borges-style hall/shelf/volume formatting of addresses: v1 or later?
