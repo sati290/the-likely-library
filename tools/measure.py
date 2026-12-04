@@ -4,6 +4,7 @@
     python tools/measure.py corpus              fetch and prepare the corpus (tools/measure.toml)
     python tools/measure.py ppl [NAME...]       bits per token on each slice, per KV cache type
     python tools/measure.py samples [NAME...]   random documents at temperature 1, to read by eye
+    python tools/measure.py documents [NAME...] whole random documents: length, end-of-text, cost
     python tools/measure.py report [NAME...]    all of the above, then a table (the default)
 
 NAME is a GGUF from the edition record (default: every one). All commands take --edition
@@ -120,12 +121,12 @@ def tag(g: dict) -> str:
     return f"{g['name']}@{g['sha256'][:8]}"
 
 
-def ppl(g: dict, slice_name: str, path: Path, kv: str, cfg: dict) -> tuple[float, float]:
+def ppl(g: dict, slice_name: str, path: Path, kv: str, ctx: int, cfg: dict) -> tuple[float, float]:
     """(bits per token, its standard error) from llama-perplexity's final estimate."""
     p = cfg["perplexity"]
-    log = OUT / "ppl" / f"{tag(g)}.{slice_name}.c{p['ctx']}.kv-{kv}.log"
+    log = OUT / "ppl" / f"{tag(g)}.{slice_name}.c{ctx}.kv-{kv}.log"
     cmd = [str(BIN / f"llama-perplexity{EXE}"), "-m", str(weights.gguf_path(g["name"])),
-           "-f", str(path), "-c", str(p["ctx"]), "-ctk", kv, "-ctv", kv, *p["args"]]
+           "-f", str(path), "-c", str(ctx), "-ctk", kv, "-ctv", kv, *p["args"]]
     text = run_logged(cmd, log, "Final estimate")
     m = re.search(r"Final estimate: PPL = ([\d.]+) \+/- ([\d.]+)", text)
     value, err = float(m[1]), float(m[2])
@@ -209,19 +210,19 @@ def llama_lib():
 GGML_TYPES = {"f16": 1, "q8_0": 8}
 
 
-def sample(g: dict, seed: int, cfg: dict) -> tuple[str, list[float]]:
+def sample(g: dict, seed: int, s: dict) -> tuple[str, list[float], bool]:
     """One random document from token 0: pure sampling at temperature 1 (softmax in f64, numpy's
-    PCG64 seeded with `seed`), until end-of-text or `tokens`. (text, bits per token)."""
+    PCG64 seeded with `seed`), until end-of-text or s["tokens"], with KV cache s["kv"]. (text,
+    bits per token with end-of-text's last if it ended, whether it ended)."""
     import ctypes as C
     import json
 
     import numpy as np
 
-    s = cfg["samples"]
     out = OUT / "samples" / f"{tag(g)}.n{s['tokens']}.kv-{s['kv']}.seed{seed}.json"
     if out.exists():
         d = json.loads(out.read_text(encoding="utf-8"))
-        return d["text"], d["bits"]
+        return d["text"], d["bits"], d["ended"]
     lib = llama_lib()
     model = lib.llama_model_load_from_file(str(weights.gguf_path(g["name"])).encode(),
                                            lib.llama_model_default_params())
@@ -256,7 +257,7 @@ def sample(g: dict, seed: int, cfg: dict) -> tuple[str, list[float]]:
     text = b"".join(pieces).decode("utf-8", errors="replace")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps({"text": text, "bits": bits, "ended": token == 0}), encoding="utf-8")
-    return text, bits
+    return text, bits, token == 0
 
 
 def memory(g: dict, ctx: int) -> tuple[float, float]:
@@ -295,15 +296,20 @@ def kv_types(g: dict, cfg: dict) -> list[str]:
 
 
 def cmd_ppl(rec, cfg, args) -> dict:
+    """{(GGUF, ctx, KV, slice): (bits per token, error)}: at the main context with every KV type
+    (kv_types), and at each short context with the first KV type (f16) alone."""
     files = slices(cfg)
+    p = cfg["perplexity"]
+    runs = [(p["ctx"], None)] + [(c, p["kv"][0]) for c in p.get("short_ctx", [])]
     results = {}
     for g in candidates(rec, args.names):
         print(f"{g['name']}:")
-        for kv in kv_types(g, cfg):
-            for name, path in files.items():
-                bits, err = ppl(g, name, path, kv, cfg)
-                results[g["name"], kv, name] = (bits, err)
-                print(f"  {kv:5} {name:8} {bits:.4f} ± {err:.4f} bits/token")
+        for ctx, only in runs:
+            for kv in [only] if only else kv_types(g, cfg):
+                for name, path in files.items():
+                    bits, err = ppl(g, name, path, kv, ctx, cfg)
+                    results[g["name"], ctx, kv, name] = (bits, err)
+                    print(f"  c{ctx:<5} {kv:5} {name:8} {bits:.4f} ± {err:.4f} bits/token")
     return results
 
 
@@ -313,7 +319,7 @@ def cmd_samples(rec, cfg, args) -> dict:
     out, costs = [], {}
     for g in candidates(rec, args.names):
         for seed in cfg["samples"]["seeds"]:
-            text, bits = sample(g, seed, cfg)
+            text, bits, _ = sample(g, seed, cfg["samples"])
             costs.setdefault(g["name"], []).append(sum(bits))
             out.append(f"## {g['name']}, seed {seed}: {len(bits)} tokens, {sum(bits):.0f} bits\n\n"
                        f"```\n{text.strip()}\n```\n")
@@ -323,14 +329,37 @@ def cmd_samples(rec, cfg, args) -> dict:
     return costs
 
 
+def cmd_documents(rec, cfg, args) -> dict:
+    """Whole random documents, up to the cap: {GGUF name: [(tokens, bits, ended)]}. A summary
+    per document goes to .cache/measure/documents.md (the texts are in samples/)."""
+    d = cfg["documents"]
+    out, docs = [], {}
+    for g in candidates(rec, args.names):
+        if "type" not in g:
+            continue  # the f32 references aren't candidates
+        for seed in d["seeds"]:
+            text, bits, ended = sample(g, seed, d)
+            docs.setdefault(g["name"], []).append((len(bits), sum(bits), ended))
+            line = (f"{g['name']}, seed {seed}: {len(bits)} tokens, {sum(bits):.0f} bits "
+                    f"({sum(bits) / len(bits):.2f}/token), {'ended' if ended else 'hit the cap'}; "
+                    f"starts {text[:80]!r}")
+            out.append(line)
+            print(line)
+    (OUT / "documents.md").write_text("\n".join(f"- {l}" for l in out) + "\n", encoding="utf-8")
+    return docs
+
+
 def cmd_report(rec, cfg, args) -> None:
     results = cmd_ppl(rec, cfg, args)
     costs = cmd_samples(rec, cfg, args)
-    names = list(dict.fromkeys(n for n, _, _ in results))
-    slice_names = list(dict.fromkeys(s for _, _, s in results))
-    ctx = cfg["perplexity"]["ctx"]
+    docs = cmd_documents(rec, cfg, args) if "documents" in cfg else {}
+    p = cfg["perplexity"]
+    ctx = p["ctx"]
+    names = list(dict.fromkeys(k[0] for k in results))
+    slice_names = list(dict.fromkeys(k[3] for k in results))
     n_tokens = cfg["samples"]["tokens"]
     by_name = {g["name"]: g for g in rec["gguf"]}
+    mean = lambda xs: sum(xs) / len(xs)
     lines = [f"Bits per token (log2 of llama-perplexity's PPL, context {ctx}); the mean is over "
              f"slices. Samples: bits for each random document's first {n_tokens} tokens "
              f"(KV {cfg['samples']['kv']}). Memory in MB: GGUF, one Q8_0 KV slot, their sum.", "",
@@ -340,12 +369,33 @@ def cmd_report(rec, cfg, args) -> None:
         w, kv_mb = memory(by_name[n], ctx)
         kvs = kv_types(by_name[n], cfg)
         for kv in kvs:
-            bits = [results[n, kv, s][0] for s in slice_names]
+            bits = [results[n, ctx, kv, s][0] for s in slice_names]
             last = kv == kvs[-1]
             mem = f"{w:.0f} | {kv_mb:.0f} | {w + kv_mb:.0f}" if last else " | | "
             smp = " ".join(f"{c:.0f}" for c in costs[n]) if last else ""
             lines.append(f"| {n} | {kv} | " + " | ".join(f"{b:.3f}" for b in bits) +
-                         f" | **{sum(bits) / len(bits):.3f}** | {smp} | {mem} |")
+                         f" | **{mean(bits):.3f}** | {smp} | {mem} |")
+    for short in p.get("short_ctx", []):
+        kv = p["kv"][0]
+        lines += ["", f"Bits per token at context {short} (KV {kv}), and the extra cost against "
+                  f"context {ctx} (mean over slices).", "",
+                  "| GGUF | " + " | ".join(slice_names) + f" | mean | vs {ctx} |",
+                  "|---|" + "---:|" * (len(slice_names) + 2)]
+        for n in names:
+            bits = [results[n, short, kv, s][0] for s in slice_names]
+            long = mean([results[n, ctx, kv, s][0] for s in slice_names])
+            lines.append(f"| {n} | " + " | ".join(f"{b:.3f}" for b in bits) +
+                         f" | **{mean(bits):.3f}** | +{mean(bits) - long:.3f} |")
+    if docs:
+        d = cfg["documents"]
+        lines += ["", f"Random documents from token 0, temperature 1, up to {d['tokens']} tokens "
+                  f"(KV {d['kv']}, {len(d['seeds'])} seeds): how many ended on their own, their "
+                  "lengths, and bits per token over all their tokens.", "",
+                  "| GGUF | ended | tokens (each) | bits/token |", "|---|---:|---|---:|"]
+        for n, ds in docs.items():
+            lines.append(f"| {n} | {sum(e for _, _, e in ds)}/{len(ds)} | "
+                         + " ".join(str(t) for t, _, _ in ds)
+                         + f" | {sum(b for _, b, _ in ds) / sum(t for t, _, _ in ds):.3f} |")
     report = "\n".join(lines) + "\n"
     (OUT / "report.md").write_text(report, encoding="utf-8")
     print(report)
@@ -362,10 +412,11 @@ def main() -> int:
     sys.stdout.reconfigure(line_buffering=True, encoding="utf-8")
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--edition", default="dev")
-    p.add_argument("cmd", nargs="?", default="report", choices=["corpus", "ppl", "samples", "report"])
+    p.add_argument("cmd", nargs="?", default="report", choices=["corpus", "ppl", "samples", "documents", "report"])
     p.add_argument("names", nargs="*", help="GGUFs from the record (default: all)")
     args = p.parse_args()
-    fn = {"corpus": cmd_corpus, "ppl": cmd_ppl, "samples": cmd_samples, "report": cmd_report}[args.cmd]
+    fn = {"corpus": cmd_corpus, "ppl": cmd_ppl, "samples": cmd_samples,
+          "documents": cmd_documents, "report": cmd_report}[args.cmd]
     try:
         fn(weights.load(args.edition), config(), args)
     except Failed as e:

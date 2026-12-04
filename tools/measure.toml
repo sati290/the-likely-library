@@ -48,6 +48,9 @@ ctx = 4096
 args = ["-fa", "on", "-b", "4096", "-ub", "512"]
 # KV cache types compared (K and V the same).
 kv = ["f16", "q8_0"]
+# Shorter contexts, run with the first KV type only: what a document's first pages cost, where
+# context is short. At 512, scored tokens see 256–511 tokens of context.
+short_ctx = [512]
 
 [samples]
 # Pure sampling at temperature 1 (no top-k, top-p, min-p or penalties): what decoding random bits
@@ -55,4 +58,11 @@ kv = ["f16", "q8_0"]
 # and runs until end-of-text or `tokens`. Flash attention on, KV cache as the engine will have it.
 tokens = 256
 seeds = [1, 2, 3, 4]
+kv = "q8_0"
+
+[documents]
+# Whole random documents, up to the token cap: how often they end on their own, how long they
+# run, and their bits per token (the cost of what readers actually see, against the corpus's).
+tokens = 4096
+seeds = [11, 12, 13, 14, 15, 16, 17, 18]
 kv = "q8_0"

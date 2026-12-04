@@ -54,17 +54,21 @@ bits per token on each corpus slice, per KV cache type, bits per random document
 python tools/measure.py                             # everything: report.md and samples.md
 python tools/measure.py ppl SmolLM2-360M-Q4_0       # one GGUF's bits per token
 python tools/measure.py samples                     # random documents, to read
+python tools/measure.py documents                   # whole random documents: length, end, cost
 ```
 
 `tools/measure.toml` holds the settings and the corpus: three slices (`wiki`, `fiction`, `code`),
 each file pinned by an immutable URL and its SHA-256, downloaded once into `.cache/corpus/`.
 
 - **Bits per token** is log₂ of `llama-perplexity`'s final estimate, at context 4,096 with flash
-  attention, once with an f16 KV cache and once with Q8_0 (the F32 references: f16 only).
+  attention, once with an f16 KV cache and once with Q8_0 (the F32 references: f16 only). Again
+  at context 512 (f16 only), for what a document's first pages cost.
 - **Samples** start from token 0, as every document does, and draw at temperature 1 with nothing
   else (no top-k, top-p or penalties). `llama-completion` can't do that (it stops at once on a
   prompt that ends in end-of-text), so `measure.py` calls the pinned build's `llama.dll` through
   ctypes and samples in its own code; the struct layouts in it follow that commit's `llama.h`.
+- **Documents** (`documents`) are the same, run to the 4,096-token cap: how often a random
+  document ends on its own, how long it runs, and what it costs per token.
 
 Every run is kept in `.cache/measure/` under the GGUF's hash and the run's settings, and isn't
 run again. A full report takes a few hours on a desktop CPU, nearly all of it the Q8_0-KV runs
