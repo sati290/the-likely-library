@@ -84,13 +84,9 @@ size, only bigger or smaller. Document text is at most 84 columns wide. Top to b
 5. **Function keys (1 row).** `F1 HELP  F2 OPEN  F3 RANDOM  F4 FIND  ← PREV  → NEXT  ESC STOP`.
    They're buttons as well as keys. A key that does nothing in the current state is dimmed; the key
    that's in progress blinks.
-   **Hover and keyboard focus: under trial, three variants** (`data-hover` on the root, or "key
-   hover" in the ⚙ panel; screenshots `snaps/hover-<variant>.png`, all with RANDOM hovered):
-   - `swap` (default): the key inverts and its cap goes the other way, dark with a lit label, so
-     `F3` stays a separate cap inside a lit key.
-   - `invert`: the whole key becomes one inverse-video block with a glow.
-   - `outline`: the first version; only the cap changes, into an outlined box.
-   On a touch bar with a mouse, the button inverts. Once decided, the losing variant goes.
+   **Hover and keyboard focus invert the whole key:** `F3 RANDOM` becomes one inverse-video block
+   with a glow (`snaps/key-hover.png`). On a touch bar with a mouse, the button inverts the same way.
+   (Tried and dropped: outlining the cap; a "swap" where the cap went dark inside the lit key.)
 
 With a 3-line address the document gets about 15 rows. That fits most 256-token pages; denser ones
 scroll.

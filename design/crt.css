@@ -85,7 +85,6 @@ html:has(> .crt), .crt { margin: 0; height: 100%; }
 .crt-meter { letter-spacing: -.05em; white-space: pre; }
 
 /* ---- screen parts, top to bottom: header, address, [find], document, status, keys ---- */
-.crt-keys { margin-left: -.3em; } /* keys carry .3em padding for their hover block; keep caps on the text edge */
 .crt-hdr, .crt-stat, .crt-keys { flex: none; height: var(--row); display: flex; gap: 2.5ch; white-space: nowrap; overflow: hidden; }
 .crt-hdr { justify-content: space-between; align-items: center; }
 
@@ -114,17 +113,10 @@ html:has(> .crt), .crt { margin: 0; height: 100%; }
 .crt-stat b { color: var(--fg); font-weight: normal; }
 .crt-stat .err { background: var(--fg); color: var(--bg); text-shadow: none; padding: 0 .3em; }
 
-.crt-key { font: inherit; color: var(--fg); background: none; border: 0; padding: 0 .3em; cursor: pointer; text-shadow: inherit; white-space: nowrap; }
-/* hover / keyboard focus, under trial (data-hover on the root):
-   swap (default)  the key inverts, and its cap goes the other way: dark, with a lit label
-   invert          the whole key turns into one inverse-video block
-   outline         the key cap turns into an outlined box */
-.crt:is(:not([data-hover]), [data-hover="swap"], [data-hover="invert"]) .crt-key:is(:hover, .is-hover, :focus-visible):not(:disabled) {
-  background: var(--fg); color: var(--bg); text-shadow: none; box-shadow: 0 0 8px var(--glow); outline: none; }
-.crt:is(:not([data-hover]), [data-hover="swap"]) .crt-key:is(:hover, .is-hover, :focus-visible):not(:disabled) .inv {
-  background: var(--bg); color: var(--fg); }
-.crt[data-hover="outline"] .crt-key:is(:hover, .is-hover, :focus-visible):not(:disabled) .inv {
-  background: transparent; color: var(--fg); outline: 1px solid var(--fg); }
+.crt-key { font: inherit; color: var(--fg); background: none; border: 0; padding: 0 .3em 0 0; cursor: pointer; text-shadow: inherit; white-space: nowrap; }
+/* hover / keyboard focus: the whole key turns into one inverse-video block */
+.crt-key:is(:hover, .is-hover, :focus-visible):not(:disabled) { background: var(--fg); color: var(--bg); text-shadow: none;
+  box-shadow: 0 0 8px var(--glow); outline: none; }
 .crt-key:disabled { opacity: .35; cursor: default; }
 .crt-key.hot { animation: crt-blink 1s steps(1) infinite; }
 
@@ -165,8 +157,7 @@ html:has(> .crt), .crt { margin: 0; height: 100%; }
                     min-height: 46px; padding: 0; text-shadow: inherit; cursor: pointer; }
 .crt-touch button:active:not(:disabled) { background: var(--fg); color: var(--bg); text-shadow: none; }
 @media (hover: hover) {
-  .crt:not([data-hover="outline"]) .crt-touch button:is(:hover, .is-hover):not(:disabled) { background: var(--fg); color: var(--bg); text-shadow: none; }
-  .crt[data-hover="outline"] .crt-touch button:is(:hover, .is-hover):not(:disabled) { border-color: var(--fg); }
+  .crt-touch button:is(:hover, .is-hover):not(:disabled) { background: var(--fg); color: var(--bg); text-shadow: none; }
 }
 .crt-touch button:disabled { opacity: .35; }
 .crt-touch button.hot { border-color: var(--fg); }
