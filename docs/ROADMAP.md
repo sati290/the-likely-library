@@ -28,7 +28,7 @@ engine, from the real hosting, end to end, before the CRT look is touched.
 
 | # | Phase | Ends with | Gate |
 |---|---|---|---|
-| 0 | Decisions and setup | Repo layout, toolchain, Cloudflare skeleton | — |
+| 0 | Decisions and setup | Licenses, engine workspace, Cloudflare skeleton | — |
 | 0.5 | Model and quantization | Model + GGUF chosen with llama.cpp's tools | **Choice made** |
 | 1 | Engine spike | Go / no-go on our own Rust engine | **Go/no-go** |
 | 2 | Engine core | Native CLI that decodes and encodes, test vectors | Tests green natively |
@@ -41,15 +41,16 @@ engine, from the real hosting, end to end, before the CRT look is touched.
 
 ## 0. Decisions and setup
 
-- **License files:** `LICENSE-MIT` and `LICENSE-APACHE` at the root (dual MIT OR Apache-2.0, the
-  Rust convention). A `THIRD_PARTY_NOTICES` file credits SmolLM2 (Apache-2.0), ggml (MIT, needed
-  if engine code is ported from it), the fonts (OFL 1.1, bundled unmodified; check the Reserved
-  Font Name before subsetting) and the crates (generated with `cargo about`). No GPL
-  dependencies; check the GGUF loader crate's license when picking it.
-- **Repo layout** (DESIGN.md, *Stack and hosting*): `poc/` and `docs/` done; `engine/` and `app/`
-  still to create.
-- **Toolchain.** TypeScript + Vite, `wasm-bindgen`, one build script (WASM, then the app),
-  Vitest and Playwright.
+- **License files** (done): `LICENSE-MIT` and `LICENSE-APACHE` at the root (dual MIT OR
+  Apache-2.0, the Rust convention). `THIRD_PARTY_NOTICES` credits SmolLM2 (Apache-2.0), ggml
+  (MIT, needed if engine code is ported from it), the fonts (OFL 1.1, bundled unmodified; check
+  the Reserved Font Name before subsetting) and the crates (generated with `cargo about` once
+  there are any). No GPL dependencies; check the GGUF loader crate's license when picking it.
+- **Repo layout** (DESIGN.md, *Stack and hosting*): `poc/`, `docs/` and `engine/` done. `app/`
+  waits for Phase 4: the first phases are engine-only.
+- **Engine toolchain** (done): a Cargo workspace in `engine/` with one crate, `likely-engine`
+  (`no_std`); Rust pinned in `engine/rust-toolchain.toml` with the `wasm32-unknown-unknown`
+  target. `wasm-bindgen` joins in Phase 3.
 - **Cloudflare skeleton.** A Worker with static assets, an R2 bucket bound to it, a `/w/…` route
   serving R2 from the same origin, COOP/COEP on every response. Deploy a hello-world page and a
   dummy ~400 MB file early (the largest candidate GGUF is 386 MB), to check headers, range
@@ -182,6 +183,9 @@ One crate, `no_std`-friendly numerics, following DESIGN.md (*Coder*, *Determinis
 The whole loop, unstyled: plain HTML elements, browser defaults, no `crt.css`. The point is to
 prove the engine, the worker, the hosting and the app logic together before any design work.
 
+- **App scaffold** (moved here from Phase 0, since nothing needs it earlier): `app/` with
+  TypeScript + Vite, `wasm-bindgen` output wired in, one build script (WASM, then the app),
+  Vitest and Playwright.
 - Served from Cloudflare (`wrangler dev`, then a real deploy): app from static assets, weights and
   engine `.wasm` from R2 through the Worker, with COOP/COEP.
 - Load: download with progress, Cache API, hash check; a load error shown as text.

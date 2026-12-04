@@ -280,7 +280,8 @@ fixed-size context. Deterministic as long as the window rule is part of the edit
 - **Tests:** Rust tests and test vectors for the engine, with a tiny random-weight GGUF in the repo
   so kernel and coder tests need no download; Vitest for TS logic (paging, URL state, state
   machine); Playwright for the cross-browser fingerprint check.
-- **Repository:** `engine/` (Cargo workspace), `app/` (with a root `package.json`), `docs/`
+- **Repository:** `engine/` (Cargo workspace; the engine crate is `likely-engine`, Rust pinned in
+  `rust-toolchain.toml` since the engine build is part of an edition), `app/` (with a root `package.json`), `docs/`
   (these notes and the UI reference), `poc/` (kept runnable as a reference). Public, dual-licensed
   MIT OR Apache-2.0.
 

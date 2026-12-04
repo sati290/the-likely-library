@@ -1,0 +1,15 @@
+[workspace]
+resolver = "3"
+members = ["likely-engine"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[profile.release]
+# Numerics must be bit-identical across platforms: no fast-math, no FMA contraction
+# (rustc never contracts on its own), and one codegen unit for reproducible builds.
+codegen-units = 1
+lto = true

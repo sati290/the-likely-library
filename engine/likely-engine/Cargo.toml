@@ -1,0 +1,9 @@
+[package]
+name = "likely-engine"
+description = "The Likely Library's engine: forward pass, coder and tokenizer."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]

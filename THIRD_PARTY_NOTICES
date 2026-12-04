@@ -1,0 +1,46 @@
+The Likely Library: third-party notices
+
+The Likely Library's own code is dual-licensed under MIT OR Apache-2.0 (see LICENSE-MIT and
+LICENSE-APACHE). It uses or ships the following third-party works under their own licenses.
+
+This file is checked against what actually ships before launch (docs/ROADMAP.md, phase 8).
+
+
+Model weights
+-------------
+
+SmolLM2 (base), by Hugging Face (HuggingFaceTB)
+  https://huggingface.co/HuggingFaceTB
+  License: Apache-2.0
+  The weights are not in this repository. They are served as a GGUF file, with the model's
+  license next to them.
+
+
+Fonts
+-----
+
+Used by the UI reference in docs/design/. They will be bundled unmodified when the app is built
+(docs/ROADMAP.md, phase 7). Check each Reserved Font Name before subsetting.
+
+VT323, by Peter Hull
+  License: SIL Open Font License 1.1
+
+Share Tech Mono, by Carrois Type Design
+  License: SIL Open Font License 1.1
+
+IBM Plex Mono, by IBM Corp.
+  License: SIL Open Font License 1.1 (Reserved Font Name "Plex")
+
+
+Engine code
+-----------
+
+ggml, by the ggml authors (https://github.com/ggml-org/ggml)
+  License: MIT
+  Listed here only if engine code is ported from it.
+
+
+Rust crates
+-----------
+
+Generated with `cargo about` once the engine has dependencies.

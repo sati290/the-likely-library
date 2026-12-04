@@ -1,0 +1,5 @@
+# Pinned: an edition's engine build is part of the edition (docs/DESIGN.md, Determinism and editions).
+[toolchain]
+channel = "1.98.0"
+targets = ["wasm32-unknown-unknown"]
+components = ["rustfmt", "clippy"]
