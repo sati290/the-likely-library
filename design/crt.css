@@ -113,8 +113,15 @@ html:has(> .crt), .crt { margin: 0; height: 100%; }
 .crt-stat b { color: var(--fg); font-weight: normal; }
 .crt-stat .err { background: var(--fg); color: var(--bg); text-shadow: none; padding: 0 .3em; }
 
-.crt-key { font: inherit; color: var(--fg); background: none; border: 0; padding: 0; cursor: pointer; text-shadow: inherit; white-space: nowrap; }
-.crt-key:hover:not(:disabled) .inv, .crt-key:focus-visible .inv { background: transparent; color: var(--fg); outline: 1px solid var(--fg); }
+.crt-key { font: inherit; color: var(--fg); background: none; border: 0; padding: 0 .3em 0 0; cursor: pointer; text-shadow: inherit; white-space: nowrap; }
+/* hover / keyboard focus, under trial (data-hover on the root):
+   invert (default)  the whole key turns into one inverse-video block
+   outline           the key cap turns into an outlined box */
+.crt:not([data-hover="outline"]) .crt-key:is(:hover, .is-hover):not(:disabled),
+.crt:not([data-hover="outline"]) .crt-key:focus-visible { background: var(--fg); color: var(--bg); text-shadow: none;
+  box-shadow: 0 0 8px var(--glow); outline: none; }
+.crt[data-hover="outline"] .crt-key:is(:hover, .is-hover):not(:disabled) .inv,
+.crt[data-hover="outline"] .crt-key:focus-visible .inv { background: transparent; color: var(--fg); outline: 1px solid var(--fg); }
 .crt-key:disabled { opacity: .35; cursor: default; }
 .crt-key.hot { animation: crt-blink 1s steps(1) infinite; }
 
@@ -154,6 +161,10 @@ html:has(> .crt), .crt { margin: 0; height: 100%; }
 .crt-touch button { font: inherit; color: var(--fg); background: transparent; border: 2px solid var(--dim); border-radius: 4px;
                     min-height: 46px; padding: 0; text-shadow: inherit; cursor: pointer; }
 .crt-touch button:active:not(:disabled) { background: var(--fg); color: var(--bg); text-shadow: none; }
+@media (hover: hover) {
+  .crt:not([data-hover="outline"]) .crt-touch button:is(:hover, .is-hover):not(:disabled) { background: var(--fg); color: var(--bg); text-shadow: none; }
+  .crt[data-hover="outline"] .crt-touch button:is(:hover, .is-hover):not(:disabled) { border-color: var(--fg); }
+}
 .crt-touch button:disabled { opacity: .35; }
 .crt-touch button.hot { border-color: var(--fg); }
 .crt-mobile .crt-band { display: none; }

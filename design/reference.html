@@ -68,6 +68,7 @@
   <span class="h">state</span><select id="sState"></select>
   <span class="h">phosphor</span><select id="sPhos"><option>amber</option><option>green</option><option>white</option><option>cyan</option></select>
   <span class="h">font</span><select id="sFont"><option value="vt">VT323</option><option value="share">Share Tech Mono</option><option value="plex">IBM Plex Mono</option></select>
+  <span class="h">key hover</span><select id="sHover"><option value="invert">invert</option><option value="outline">outline</option></select>
   <span class="h">effects</span>
   <label><input type="checkbox" value="glow">glow</label>
   <label><input type="checkbox" value="scan">scanlines</label>
@@ -272,17 +273,20 @@ function readHash() {
   const q = new URLSearchParams(location.hash.slice(1));
   body.dataset.phos = q.get('phos') || 'amber';
   body.dataset.font = q.get('font') || 'vt';
+  body.dataset.hover = q.get('hover') || 'invert';
   body.dataset.fx = (q.has('fx') ? q.get('fx').split(',') : ['glow', 'scan', 'curve', 'surprisal']).join(' ');
   body.classList.toggle('clean', q.has('clean'));
   if (q.has('sheet')) setTimeout(() => body.classList.add('crt-sheet-open'));
   const state = q.get('state') || 'page';
-  $('sState').value = state; $('sPhos').value = body.dataset.phos; $('sFont').value = body.dataset.font;
+  $('sState').value = state; $('sPhos').value = body.dataset.phos; $('sFont').value = body.dataset.font; $('sHover').value = body.dataset.hover;
   document.querySelectorAll('#dz input[type=checkbox]').forEach((c) => { c.checked = body.dataset.fx.split(' ').includes(c.value); });
   show(state);
+  const hk = q.get('hoverkey');
+  if (hk) document.querySelectorAll('.crt-key, .crt-touch button').forEach((b) => b.classList.toggle('is-hover', b.textContent.trim().endsWith(hk)));
 }
 function writeHash() {
   const fx = [...document.querySelectorAll('#dz input[type=checkbox]:checked')].map((c) => c.value).join(',');
-  location.hash = `state=${$('sState').value}&phos=${$('sPhos').value}&font=${$('sFont').value}&fx=${fx}`;
+  location.hash = `state=${$('sState').value}&phos=${$('sPhos').value}&font=${$('sFont').value}&hover=${$('sHover').value}&fx=${fx}`;
 }
 $('sState').innerHTML = Object.keys(STATES).map((s) => `<option>${s}</option>`).join('');
 $('dz').addEventListener('change', writeHash);

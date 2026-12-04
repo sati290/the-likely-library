@@ -29,6 +29,8 @@ for sz in 1920x960 2560x1310 1280x720; do shot "$sz" "size-$sz" "$BASE/reference
 # settings
 shot 1536x730 "look-green" "$BASE/reference.html#state=page&phos=green&clean"
 shot 1536x730 "look-plex" "$BASE/reference.html#state=page&font=plex&clean"
+shot 1536x730 "hover-invert" "$BASE/reference.html#state=page&hover=invert&hoverkey=RANDOM&clean"
+shot 1536x730 "hover-outline" "$BASE/reference.html#state=page&hover=outline&hoverkey=RANDOM&clean"
 shot 1536x730 "look-bare" "$BASE/reference.html#state=page&fx=&clean"
 # phones and a tablet
 for s in page writing home find; do shot 2620x2140 "devices-$s" "$BASE/devices.html?hash=state=$s%26clean"; done
