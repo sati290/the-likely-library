@@ -154,9 +154,12 @@ the tokenizer), engine commit (every kernel's operation order, `exp`), coder con
     keys, and **Q/K weights already permuted by its converter for RoPE** (apply RoPE the way
     llama.cpp does for these files).
   - Q4_0 files keep the tied embedding at Q8_0, so the engine needs Q8_0 kernels in any case.
-  - **K-quants likely don't help here:** they need rows that are a multiple of 256 values, and
-    SmolLM2's hidden sizes (576, 960) aren't, so llama.cpp falls back to older types for most
-    tensors. (From memory of llama.cpp; to confirm with `gguf-dump` in Phase 0.5.)
+  - **K-quants don't help here** (checked in Phase 0.5): they need rows that are a multiple of
+    256 values, and SmolLM2's hidden sizes (576, 960) aren't, so llama.cpp falls back to older
+    types for most tensors. Our own Q4_K_M build from the F32 GGUF (same recipe) has 166 of 272
+    tensors in Q5_0 for 135M (176 of 290 for 360M); K-types only on `ffn_down`, whose rows are
+    1,536 or 2,560 wide. So it is in effect a Q5_0 file (105 MB for 135M, 271 MB for 360M) that
+    would need five kernels (Q4_K, Q5_0, Q6_K, Q8_0 and f32), and it isn't a candidate.
   - A later edition can use another ggml type without restructuring: GGUF tensor types name the
     format. One engine build only implements its own edition's types.
 - **Quantization scheme: ggml's, throughout.** Activations are quantized to Q8_0 blocks of 32 per

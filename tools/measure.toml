@@ -1,0 +1,58 @@
+# What `tools/measure.py` measures the candidate GGUFs on (Phase 0.5, docs/ROADMAP.md).
+#
+# The corpus: three slices of different kinds of text, each file pinned to an immutable URL (a Hub
+# or GitHub commit) and its SHA-256. Probably all in SmolLM2's training data (Wikipedia,
+# Gutenberg, GitHub): fine for ranking candidates against each other, not an absolute score.
+#
+# Each file is turned into text the same way: decoded as UTF-8 (a BOM dropped), CRLF to LF, and for
+# Gutenberg files only what lies between the "*** START OF" and "*** END OF" lines.
+
+[[corpus]]
+slice = "wiki"
+# wikitext-2-raw-v1's test split, llama.cpp's usual perplexity text (scripts/get-wikitext-2.sh).
+url = "https://huggingface.co/datasets/ggml-org/ci/resolve/927b3642933080f1b0e811e2f916e14c292992f9/wikitext-2-raw-v1.zip"
+sha256 = "ef7edb566e3e2b2d31b29c1fdb0c89a4cc683597484c3dc2517919c615435a11"
+member = "wikitext-2-raw/wiki.test.raw"
+
+[[corpus]]
+slice = "fiction"
+# Pride and Prejudice (Project Gutenberg #1342), via GITenberg.
+url = "https://raw.githubusercontent.com/GITenberg/Pride-and-Prejudice_1342/81db45c9c48c592f0b77f01fc59e677ad0a5634e/1342-0.txt"
+sha256 = "48e0522844402a86a3ea98f0947ba85ea54838db3c59022299298ed968a5a163"
+gutenberg = true
+
+[[corpus]]
+slice = "fiction"
+# The Adventures of Sherlock Holmes (Project Gutenberg #1661), via GITenberg.
+url = "https://raw.githubusercontent.com/GITenberg/The-Adventures-of-Sherlock-Holmes_1661/7e5dd2703fbf503c004063e96ab7c61262375e5f/1661.txt"
+sha256 = "2a0ce5568625a304f54fbb6bfdeeadf527a1437254b5f0e06b5a9e233d4784a2"
+gutenberg = true
+
+[[corpus]]
+slice = "code"
+# CPython v3.13.0: Python and C.
+url = "https://raw.githubusercontent.com/python/cpython/60403a5409ff2c3f3b07dd2ca91a7a3e096839c7/Lib/argparse.py"
+sha256 = "67267741eccb30cfa2a03e76b0c2e3f70641c944b0240ee600cca22cd6ef0a34"
+
+[[corpus]]
+slice = "code"
+url = "https://raw.githubusercontent.com/python/cpython/60403a5409ff2c3f3b07dd2ca91a7a3e096839c7/Objects/listobject.c"
+sha256 = "eeb8ac855e18356816baff4208bc28ed391f5c13cf557fe067ef15794819ae26"
+
+[perplexity]
+# The library's context. llama-perplexity scores the second half of each chunk, so every scored
+# token sees 2,048–4,095 tokens of context.
+ctx = 4096
+# Flash attention on for every run: llama.cpp needs it for a quantized V cache, and the f16 runs
+# use it too so that only the KV type differs.
+args = ["-fa", "on", "-b", "4096", "-ub", "512"]
+# KV cache types compared (K and V the same).
+kv = ["f16", "q8_0"]
+
+[samples]
+# Pure sampling at temperature 1 (no top-k, top-p, min-p or penalties): what decoding random bits
+# gives, so what readers see on random pages. Each starts from token 0, as every document does,
+# and runs until end-of-text or `tokens`. Flash attention on, KV cache as the engine will have it.
+tokens = 256
+seeds = [1, 2, 3, 4]
+kv = "q8_0"

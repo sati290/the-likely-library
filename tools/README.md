@@ -45,6 +45,31 @@ python tools/weights.py compare A.gguf B.gguf       # per-tensor hashes and meta
 
 A GGUF whose hash isn't in the record yet is reported with its hash, to be added to the record.
 
+## `measure.py`: comparing the candidates (Phase 0.5)
+
+Runs an edition's GGUFs (default: all of them) through the pinned llama.cpp and prints a table:
+bits per token on each corpus slice, per KV cache type, bits per random document, and memory.
+
+```sh
+python tools/measure.py                             # everything: report.md and samples.md
+python tools/measure.py ppl SmolLM2-360M-Q4_0       # one GGUF's bits per token
+python tools/measure.py samples                     # random documents, to read
+```
+
+`tools/measure.toml` holds the settings and the corpus: three slices (`wiki`, `fiction`, `code`),
+each file pinned by an immutable URL and its SHA-256, downloaded once into `.cache/corpus/`.
+
+- **Bits per token** is log₂ of `llama-perplexity`'s final estimate, at context 4,096 with flash
+  attention, once with an f16 KV cache and once with Q8_0 (the F32 references: f16 only).
+- **Samples** start from token 0, as every document does, and draw at temperature 1 with nothing
+  else (no top-k, top-p or penalties). `llama-completion` can't do that (it stops at once on a
+  prompt that ends in end-of-text), so `measure.py` calls the pinned build's `llama.dll` through
+  ctypes and samples in its own code; the struct layouts in it follow that commit's `llama.h`.
+
+Every run is kept in `.cache/measure/` under the GGUF's hash and the run's settings, and isn't
+run again. A full report takes a few hours on a desktop CPU, nearly all of it the Q8_0-KV runs
+(llama.cpp's CPU flash attention is ~4× slower with a quantized cache).
+
 ## The Python environment
 
 `tools/` is a uv project (`pyproject.toml`, `uv.lock`, `.python-version`): llama.cpp's converter
