@@ -8,27 +8,26 @@
 
 `build` is lazy: it works out which GGUFs are missing, don't match their pinned hash, or have an
 input that was just rebuilt, and only then sets up what those need: the llama.cpp checkout at the
-pinned commit, the tools venv, the compiled tools, the sources. Up to date means a no-op.
+pinned commit, the compiled tools, the sources. Up to date means a no-op.
 NAME is a GGUF from the record; its inputs come along. All commands take --edition (default dev).
 
 Everything goes in the git-ignored .cache/: hf/ (sources), weights/ (GGUFs), llama.cpp/ (the
 pinned checkout and its build) and stamps/. The Python environment (the converter's packages,
 CMake, Ninja) is the uv project in tools/, locked in tools/uv.lock and synced into tools/.venv.
 Needs git, uv and a C/C++ compiler (on Windows: Visual Studio with MSVC, found with vswhere).
-This script is standard library only, except `compare`, which reruns itself in tools/.venv.
+Run it with any Python: it syncs tools/.venv (`uv sync --locked`) and reruns itself there.
+Sources are downloaded with huggingface_hub (with Xet), into pinned-commit directories.
 """
 
 import argparse
 import hashlib
+import json
 import os
 import shlex
 import shutil
 import subprocess
 import sys
 import tomllib
-import urllib.error
-import urllib.request
-from concurrent.futures import ThreadPoolExecutor, wait
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -64,9 +63,8 @@ def load(edition: str) -> dict:
         return tomllib.load(f)
 
 
-def run(cmd: list[str], log: Path | None = None, echo: bool = True, **kw) -> None:
-    if echo:
-        print("  $ " + " ".join(shlex.quote(str(c)) for c in cmd))
+def run(cmd: list[str], log: Path | None = None, **kw) -> None:
+    print("  $ " + " ".join(shlex.quote(str(c)) for c in cmd))
     if log:
         with open(log, "w", encoding="utf-8") as f:
             r = subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT, **kw)
@@ -80,11 +78,8 @@ def run(cmd: list[str], log: Path | None = None, echo: bool = True, **kw) -> Non
 # Every check re-hashes the bytes: ~2 s for all of dev's GGUFs, too little to be worth a cache.
 
 def sha256(path: Path) -> str:
-    h = hashlib.sha256()
     with open(path, "rb") as f:
-        while chunk := f.read(1 << 20):
-            h.update(chunk)
-    return h.hexdigest()
+        return hashlib.file_digest(f, "sha256").hexdigest()
 
 
 def check_file(path: Path, expected: str, quiet: bool = False) -> bool:
@@ -100,98 +95,30 @@ def check_file(path: Path, expected: str, quiet: bool = False) -> bool:
     return True
 
 
-# --- Downloads ----------------------------------------------------------------------------------
-# Hugging Face's CDN sometimes throttles a connection (seen: ~35 KB/s), so large files come as
-# small chunks over parallel connections: a slow connection only holds back one chunk. Each chunk
-# is a file in <name>.chunks/, so an interrupted download resumes.
-WORKERS = 8
-CHUNK = 8 << 20
-PARALLEL_MIN = 16 << 20
-TIMEOUT = 30  # seconds without data before a connection is retried
-RETRIES = 5
-
-
-def total_size(url: str) -> tuple[int, bool]:
-    """(size, whether range requests work), from a one-byte range request."""
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"Range": "bytes=0-0"})) as r:
-        if r.status == 206:
-            return int(r.headers["Content-Range"].rsplit("/", 1)[1]), True
-        return int(r.headers.get("Content-Length") or 0), False
-
-
-def fetch_range(url: str, path: Path, start: int, end: int) -> None:
-    """Bytes start..end (inclusive) into path, resuming from what's already there; a stalled
-    connection times out and the range is retried from where it stopped."""
-    want = end - start + 1
-    for attempt in range(RETRIES):
-        have = path.stat().st_size if path.exists() else 0
-        if have > want:
-            path.unlink()
-            have = 0
-        if have == want:
-            return
-        req = urllib.request.Request(url, headers={"Range": f"bytes={start + have}-{end}"})
-        try:
-            with urllib.request.urlopen(req, timeout=TIMEOUT) as r, open(path, "ab") as f:
-                if r.status != 206:
-                    raise OSError(f"{url}: range request not honoured")
-                while chunk := r.read(1 << 16):
-                    f.write(chunk)
-        except (TimeoutError, urllib.error.URLError, ConnectionError):
-            if attempt == RETRIES - 1:
-                raise
-    if path.stat().st_size != want:
-        raise OSError(f"{path}: incomplete")
-
-
-def download(url: str, dest: Path) -> None:
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    size, ranges = total_size(url)
-    if not ranges or size < PARALLEL_MIN:
-        part = dest.with_name(dest.name + ".part")
-        with urllib.request.urlopen(url, timeout=TIMEOUT) as r, open(part, "wb") as f:
-            shutil.copyfileobj(r, f, 1 << 20)
-        part.replace(dest)
-        return
-    chunks_dir = dest.with_name(dest.name + ".chunks")
-    chunks_dir.mkdir(exist_ok=True)
-    chunks = [(chunks_dir / f"{i:05d}", start, min(size, start + CHUNK) - 1)
-              for i, start in enumerate(range(0, size, CHUNK))]
-    with ThreadPoolExecutor(WORKERS) as pool:
-        jobs = [pool.submit(fetch_range, url, *c) for c in chunks]
-        while not all(j.done() for j in jobs):
-            done = sum(p.stat().st_size for p, _, _ in chunks if p.exists())
-            print(f"\r  {dest.name}: {done >> 20}/{size >> 20} MB", end="", flush=True)
-            wait(jobs, timeout=1)
-        print()
-        for j in jobs:
-            j.result()  # re-raise a failed chunk
-    part = dest.with_name(dest.name + ".part")
-    with open(part, "wb") as f:
-        for p, _, _ in chunks:
-            with open(p, "rb") as g:
-                shutil.copyfileobj(g, f, 1 << 20)
-    part.replace(dest)
-    shutil.rmtree(chunks_dir)
-
-
 # --- Sources ------------------------------------------------------------------------------------
 
 def source_dir(key: str, src: dict) -> Path:
-    # The last part is the repo's own name (SmolLM2-135M): the converter derives metadata
-    # (general.basename, general.finetune, ...) from the directory name, so it reaches the GGUF.
-    return CACHE / "hf" / f"{key}@{src['commit'][:7]}" / src["repo"].split("/")[-1]
+    return CACHE / "hf" / f"{key}@{src['commit'][:7]}"
+
+
+def source_files(key: str, src: dict):
+    """(name, path, pinned hash) for each file of a source."""
+    d = source_dir(key, src)
+    for name, expected in src["files"].items():
+        yield name, d / name, expected
 
 
 def fetch_source(key: str, src: dict) -> None:
     """Download what's missing of one source and check every file's hash."""
     print(f"{key}: {src['repo']} @ {src['commit'][:7]}")
-    d = source_dir(key, src)
+    missing = [name for name, path, _ in source_files(key, src) if not path.exists()]
+    if missing:
+        from huggingface_hub import snapshot_download
+
+        snapshot_download(src["repo"], revision=src["commit"], allow_patterns=missing,
+                          local_dir=source_dir(key, src))
     ok = True
-    for name, expected in src["files"].items():
-        path = d / name
-        if not path.exists():
-            download(f"https://huggingface.co/{src['repo']}/resolve/{src['commit']}/{name}", path)
+    for _, path, expected in source_files(key, src):
         ok &= check_file(path, expected, quiet=True)
     if not ok:
         raise Failed(f"{key}: hash mismatch")
@@ -234,15 +161,24 @@ def ensure_venv() -> None:
     """tools/.venv, synced to tools/uv.lock: quick when it already is."""
     if not shutil.which("uv"):
         raise Failed("uv not found: https://docs.astral.sh/uv/")
-    run(["uv", "sync", "--locked", "--quiet", "--project", str(TOOLS_DIR)], echo=False)
+    r = subprocess.run(["uv", "sync", "--locked", "--quiet", "--project", str(TOOLS_DIR)])
+    if r.returncode != 0:
+        raise Failed("uv sync failed")
 
 
-def msvc_env() -> list[str]:
-    """On Windows, a prefix that runs a command inside Visual Studio's x64 developer environment,
-    unless a compiler is already on PATH. Picks the newest MSVC that has a compiler (a partial
-    install can leave an empty newer version, which VsDevCmd would pick by default)."""
-    if sys.platform != "win32" or shutil.which("cl"):
-        return []
+def build_env() -> dict[str, str]:
+    """The environment to build llama.cpp's tools in: the venv's CMake and Ninja first on PATH
+    and, on Windows without a compiler on PATH, Visual Studio's x64 developer environment."""
+    env = msvc_env() if sys.platform == "win32" and not shutil.which("cl") else dict(os.environ)
+    path = next((k for k in env if k.upper() == "PATH"), "PATH")  # Windows spells it Path
+    env[path] = str(VENV_BIN) + os.pathsep + env.get(path, "")
+    return env
+
+
+def msvc_env() -> dict[str, str]:
+    """Visual Studio's x64 developer environment, captured once from VsDevCmd. Picks the newest
+    MSVC that has a compiler (a partial install can leave an empty newer version, which VsDevCmd
+    would pick by default)."""
     vswhere = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / \
         "Microsoft Visual Studio" / "Installer" / "vswhere.exe"
     if not vswhere.exists():
@@ -256,8 +192,12 @@ def msvc_env() -> list[str]:
         devcmd = vs / "Common7" / "Tools" / "VsDevCmd.bat"
         if versions and devcmd.exists():
             ver = ".".join(versions[0].name.split(".")[:2])
-            return ["cmd", "/c", "call", str(devcmd), "-arch=x64", "-host_arch=x64",
-                    f"-vcvars_ver={ver}", ">nul", "&&"]
+            r = subprocess.run(["cmd", "/c", "call", str(devcmd), "-arch=x64", "-host_arch=x64",
+                                f"-vcvars_ver={ver}", ">nul", "&&", "set"],
+                               capture_output=True, text=True)
+            if r.returncode != 0:
+                raise Failed(f"VsDevCmd failed: {r.stderr.strip()}")
+            return dict(line.split("=", 1) for line in r.stdout.splitlines() if "=" in line)
     raise Failed("no MSVC compiler found in Visual Studio; install the C++ workload")
 
 
@@ -266,19 +206,25 @@ def ensure_tools(rec: dict) -> None:
     if all((BIN / f"{t}{EXE}").exists() for t in TOOLS) and stamp_ok("tools", key):
         return
     print("llama.cpp tools:")
-    prefix = msvc_env()
-    env = {**os.environ, "PATH": str(VENV_BIN) + os.pathsep + os.environ["PATH"]}
-    # Ninja's path is passed every time: CMake caches it, and a stale one (the venv moved) fails.
-    ninja = VENV_BIN / f"ninja{EXE}"
-    run(prefix + ["cmake", "-S", str(LLAMA_CPP), "-B", str(BUILD), "-G", "Ninja",
-                  f"-DCMAKE_MAKE_PROGRAM={posix(ninja)}", *CMAKE_OPTIONS],
+    env = build_env()
+    cmake = str(VENV_BIN / f"cmake{EXE}")
+    # --fresh: CMake caches tool paths (Ninja, the compiler), which go stale when the venv or
+    # MSVC changes. Configuring only happens when the stamp is out of date, so start clean.
+    run([cmake, "--fresh", "-S", str(LLAMA_CPP), "-B", str(BUILD), "-G", "Ninja", *CMAKE_OPTIONS],
         log=CACHE / "llama-configure.log", env=env)
-    run(prefix + ["cmake", "--build", str(BUILD), "--target", *TOOLS],
+    run([cmake, "--build", str(BUILD), "--target", *TOOLS],
         log=CACHE / "llama-build.log", env=env)
     stamp("tools", key)
 
 
 # --- GGUFs --------------------------------------------------------------------------------------
+
+# The metadata the converter guesses from the source directory's name (gguf-py's Metadata,
+# "Directory Folder Name Fallback Heuristics"): always given explicitly, so the cache layout can't
+# reach the GGUF. A null clears a guess.
+DIR_DERIVED = ["general.name", "general.organization", "general.basename", "general.finetune",
+               "general.version", "general.size_label"]
+
 
 def gguf_path(name: str) -> Path:
     return CACHE / "weights" / f"{name}.gguf"
@@ -314,18 +260,19 @@ def plan(rec: dict, names: list[str], force: bool) -> list[dict]:
 def build_one(rec: dict, g: dict) -> None:
     out = gguf_path(g["name"])
     out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_name(out.name + ".tmp")
     if g["from"] in rec["sources"]:
-        key = g["from"]
+        src = rec["sources"][g["from"]]
+        metadata = out.with_suffix(".metadata.json")
+        metadata.write_text(json.dumps({k: None for k in DIR_DERIVED} | src["metadata"], indent=2))
         cmd = rec["commands"]["convert"].format(
             python=posix(VENV_PYTHON), llama_cpp=posix(LLAMA_CPP),
-            src=posix(source_dir(key, rec["sources"][key])), name=g["model_name"], out=posix(out))
+            src=posix(source_dir(g["from"], src)), metadata=posix(metadata), out=posix(tmp))
     else:
         cmd = rec["commands"]["quantize"].format(
-            bin=posix(BIN), **{"in": posix(gguf_path(g["from"]))}, out=posix(out), type=g["type"])
+            bin=posix(BIN), **{"in": posix(gguf_path(g["from"]))}, out=posix(tmp), type=g["type"])
     print(f"{g['name']}:")
-    tmp = out.with_name(out.name + ".tmp")
-    args = shlex.split(cmd.replace(posix(out), posix(tmp)), posix=True)
-    run(args, log=out.with_suffix(".log"))
+    run(shlex.split(cmd, posix=True), log=out.with_suffix(".log"))
     tmp.replace(out)  # a failed or interrupted build never leaves a file that looks done
     if not check_file(out, g.get("sha256", "")):
         raise Failed(f"{g['name']}: the build doesn't reproduce the pinned hash")
@@ -338,7 +285,6 @@ def cmd_build(rec: dict, args) -> None:
         return
     print("to build: " + ", ".join(g["name"] for g in todo))
     ensure_llama_cpp(rec)
-    ensure_venv()
     if any(g["from"] not in rec["sources"] for g in todo):
         ensure_tools(rec)
     for key in dict.fromkeys(g["from"] for g in todo if g["from"] in rec["sources"]):
@@ -355,9 +301,7 @@ def cmd_fetch(rec: dict, args) -> None:
 def cmd_check(rec: dict, args) -> None:
     ok = True
     for key, src in rec["sources"].items():
-        d = source_dir(key, src)
-        for name, expected in src["files"].items():
-            path = d / name
+        for name, path, expected in source_files(key, src):
             if path.exists():
                 ok &= check_file(path, expected)
             else:
@@ -372,52 +316,70 @@ def cmd_check(rec: dict, args) -> None:
         raise Failed("hash mismatch")
 
 
-def cmd_compare(rec, args) -> None:
-    try:
-        from gguf import GGUFReader  # llama.cpp's own gguf-py
-    except ImportError:
-        if Path(sys.executable).resolve() == VENV_PYTHON.resolve():
-            raise Failed("no gguf package in tools/.venv")
-        ensure_venv()
-        os.execv(VENV_PYTHON, [str(VENV_PYTHON), *sys.argv])  # rerun in the venv
+def gguf_info(path: str) -> tuple[dict, dict]:
+    """(metadata values, tensors as {name: (type, shape, sha256)}), from gguf-py's own tools:
+    gguf_dump for metadata and tensor types, gguf_hash for per-tensor hashes."""
+    def tool(script: str, *args: str) -> str:
+        return subprocess.run([sys.executable, "-m", f"gguf.scripts.{script}", *args, path],
+                              capture_output=True, text=True, check=True).stdout
 
-    a, b = GGUFReader(args.a), GGUFReader(args.b)
-    ta = {t.name: t for t in a.tensors}
-    tb = {t.name: t for t in b.tensors}
-    ok = ta.keys() == tb.keys()
-    if not ok:
-        print("tensor names differ:", sorted(ta.keys() ^ tb.keys()))
+    dump = json.loads(tool("gguf_dump", "--json", "--json-array"))
+    hashes = {}
+    for line in tool("gguf_hash").splitlines():  # "sha256    <hex>  <file>:<tensor>"
+        kind, digest, where = line.split(maxsplit=2)
+        if kind == "sha256" and where != path:
+            hashes[where.rsplit(":", 1)[1]] = digest
+    tensors = {n: (t["type"], t["shape"], hashes.get(n)) for n, t in dump["tensors"].items()}
+    return {k: v.get("value") for k, v in dump["metadata"].items()}, tensors
+
+
+def cmd_compare(rec, args) -> None:
+    (ma, ta), (mb, tb) = gguf_info(args.a), gguf_info(args.b)
     same = 0
-    for name in sorted(ta.keys() & tb.keys()):
-        x, y = ta[name], tb[name]
-        if x.tensor_type != y.tensor_type or list(x.shape) != list(y.shape):
-            print(f"  {name}: {x.tensor_type.name} {list(x.shape)} vs {y.tensor_type.name} {list(y.shape)}")
-            ok = False
-        elif x.data.tobytes() != y.data.tobytes():
-            print(f"  {name}: data differs")
-            ok = False
-        else:
+    for name in sorted(ta.keys() | tb.keys()):
+        x, y = ta.get(name), tb.get(name)
+        if x == y:
             same += 1
-    print(f"{same}/{len(ta)} tensors identical")
-    fa = {f.name for f in a.fields.values()}
-    fb = {f.name for f in b.fields.values()}
-    if fa != fb:
-        print("metadata keys only in A:", sorted(fa - fb))
-        print("metadata keys only in B:", sorted(fb - fa))
-    if not ok:
+        elif x is None or y is None:
+            print(f"  {name}: only in {'B' if x is None else 'A'}")
+        elif x[:2] != y[:2]:
+            print(f"  {name}: {x[0]} {x[1]} vs {y[0]} {y[1]}")
+        else:
+            print(f"  {name}: data differs")
+    print(f"{same}/{len(ta.keys() | tb.keys())} tensors identical")
+    for key in sorted(ma.keys() | mb.keys()):
+        if ma.get(key) != mb.get(key):
+            print(f"  metadata {key}: {str(ma.get(key))[:60]} vs {str(mb.get(key))[:60]}")
+    if same != len(ta.keys() | tb.keys()):
         raise Failed("tensors differ")
 
 
 def main() -> int:
+    if Path(sys.prefix).resolve() != VENV.resolve():
+        # Started outside the venv: sync it, then run there (the downloads and `compare` need its
+        # packages).
+        try:
+            ensure_venv()
+        except Failed as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 1
+        return subprocess.run([VENV_PYTHON, __file__, *sys.argv[1:]]).returncode
     sys.stdout.reconfigure(line_buffering=True)  # keep our lines in order with subprocess output
+    os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
+    os.environ.setdefault("HF_XET_TELEMETRY_ENABLED", "0")
+    # Hugging Face's CDN can throttle each connection (seen: ~35 KB/s), and Xet's adaptive
+    # concurrency then backs off to one connection. A fixed number of parallel range requests
+    # gets the full bandwidth.
+    os.environ.setdefault("HF_XET_FIXED_DOWNLOAD_CONCURRENCY", "8")
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
-    for name in ("build", "fetch", "check"):
-        s = sub.add_parser(name)
-        s.add_argument("--edition", default="dev")
-        if name == "build":
-            s.add_argument("--force", action="store_true", help="rebuild even if up to date")
-            s.add_argument("names", nargs="*", help="GGUFs to build, with their inputs (default: all)")
+    edition = argparse.ArgumentParser(add_help=False)
+    edition.add_argument("--edition", default="dev")
+    s = sub.add_parser("build", parents=[edition])
+    s.add_argument("--force", action="store_true", help="rebuild even if up to date")
+    s.add_argument("names", nargs="*", help="GGUFs to build, with their inputs (default: all)")
+    sub.add_parser("fetch", parents=[edition])
+    sub.add_parser("check", parents=[edition])
     s = sub.add_parser("compare")
     s.add_argument("a")
     s.add_argument("b")

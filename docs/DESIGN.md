@@ -169,12 +169,21 @@ the tokenizer), engine commit (every kernel's operation order, `exp`), coder con
   Q8_0. Same recipe for every candidate, so they differ only in model and type. The build is
   reproducible (same SHA-256 on a rebuild), and our 135M Q8_0's tensors are byte-identical to
   ggml-org's file.
-  - **The converter reads metadata from the source directory's name** (`general.basename`,
-    `general.finetune`): the directory must be named after the repo (`SmolLM2-135M`), or the
-    hash changes. Found when a cache directory named `smollm2-135m@93efa2f` put
-    `general.finetune = "135m@93efa2f"` into the file.
-  - **Downloads come in parallel 8 MB chunks:** Hugging Face's CDN sometimes throttled a single
-    connection to ~35 KB/s, and eight fixed ranges still stalled on one slow connection.
+  - **The converter's metadata is pinned in the record** (`--metadata`): `general.name`,
+    `basename` and `size_label` per source, and the other fields it would guess from the source
+    directory's name (organization, finetune, version) cleared. Found when a cache directory
+    named `smollm2-135m@93efa2f` put `general.finetune = "135m@93efa2f"` into the file. Rebuilt
+    from that same directory with the metadata pinned, every GGUF matches its earlier hash.
+  - **Rejected: naming the source directory after the repo** (`SmolLM2-135M`) to steer the
+    guess. It worked, but made the cache layout part of the GGUF's hash.
+  - **Downloads use `huggingface_hub` with Xet, at a fixed 8 connections**
+    (`HF_XET_FIXED_DOWNLOAD_CONCURRENCY`), telemetry off. Hugging Face's CDN sometimes throttled a
+    single connection to ~35 KB/s, and Xet's adaptive concurrency then backed off to one
+    connection (~34 KB/s); at a fixed 8 it held ~0.8 MB/s.
+  - **Rejected: our own parallel range downloader** (8 MB chunks over 8 connections, resumable).
+    It got up to ~7 MB/s once, but timings varied too much between runs to show it beats Xet, and
+    an off-the-shelf client is less code to keep. Eight fixed ranges, before that, stalled on one
+    slow connection.
   - **Rejected: caching file hashes** by size and modification time. It made an up-to-date build
     0.3 s instead of 1.9 s (2.7 GB of GGUFs, warm OS cache), not worth a state file and trusting
     timestamps over bytes.

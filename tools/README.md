@@ -16,6 +16,8 @@ python tools/weights.py build SmolLM2-360M-Q4_0     # one GGUF, with its inputs
 python tools/weights.py build --edition v1          # another edition
 ```
 
+Run it with any Python: it first syncs `tools/.venv` (step 2 below) and reruns itself there.
+
 `build` is lazy. It works out which GGUFs are missing, don't match their pinned hash, or have an
 input being rebuilt, and only then sets up what those need, each step skipped when it's already
 done:
@@ -24,7 +26,8 @@ done:
 2. `tools/.venv`, synced with `uv sync --locked` to `tools/uv.lock` (see below).
 3. llama.cpp's tools: `llama-quantize` for the GGUFs, plus `llama-perplexity` and
    `llama-completion` for Phase 0.5 (`.cache/llama.cpp/build/bin/`).
-4. The sources, downloaded in parallel resumable chunks and hash-checked (`.cache/hf/`).
+4. The sources, downloaded with `huggingface_hub` (Xet, 8 parallel connections) at the pinned
+   commit and hash-checked (`.cache/hf/`).
 5. The GGUFs, each checked against its pinned hash (`.cache/weights/`).
 
 Step 3 is stamped with the llama.cpp commit (`.cache/stamps/`), so moving the record to a new
@@ -37,7 +40,7 @@ Other commands:
 python tools/weights.py fetch                       # the sources only
 python tools/weights.py check                       # re-hash everything
 python tools/weights.py build --force NAME          # rebuild even if up to date
-python tools/weights.py compare A.gguf B.gguf       # tensor by tensor (reruns itself in tools/.venv)
+python tools/weights.py compare A.gguf B.gguf       # per-tensor hashes and metadata values (gguf-py's gguf_hash, gguf_dump)
 ```
 
 A GGUF whose hash isn't in the record yet is reported with its hash, to be added to the record.

@@ -19,6 +19,9 @@ dependencies = [
     # The same version as llama.cpp v1.1.1's gguf-py (the converter uses its own copy; `compare`
     # uses this one).
     "gguf==0.19.0",
+    # weights.py's downloads (Xet's chunked, parallel transfer).
+    "huggingface-hub",
+    "hf-xet",
     # To build llama.cpp's tools.
     "cmake",
     "ninja",
