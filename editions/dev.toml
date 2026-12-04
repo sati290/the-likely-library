@@ -2,7 +2,7 @@
 #
 # What defines the weights: pinned sources, a pinned llama.cpp, and the commands that turn one into
 # the other. `tools/weights.py` fetches, builds and checks against this file (docs/DESIGN.md,
-# *Model and weights*). Until Phase 0.5 picks one, it lists all four candidates.
+# *Model and weights*). Until Phase 0.5 picks one, it lists all the candidates.
 
 [llama_cpp]
 repo = "https://github.com/ggml-org/llama.cpp"
@@ -90,6 +90,12 @@ type = "Q8_0"
 sha256 = "025c4d364533a98855ad06afecc834155e1f28059f165d3a38f1d69452370bf5"
 
 [[gguf]]
+name = "SmolLM2-135M-Q5_0"
+from = "SmolLM2-135M-F32"
+type = "Q5_0"
+sha256 = "9fe4ef51ca2a8266ebe1bced2f607d00c4ae6e0abb06f1299dda96b679b41ab9"
+
+[[gguf]]
 name = "SmolLM2-135M-Q4_0"
 from = "SmolLM2-135M-F32"
 type = "Q4_0"
@@ -105,6 +111,12 @@ name = "SmolLM2-360M-Q8_0"
 from = "SmolLM2-360M-F32"
 type = "Q8_0"
 sha256 = "6b689a046bdedaf276575c51e5b6289e77c897e0c22c5ddfdbb7cb24ad6b26f2"
+
+[[gguf]]
+name = "SmolLM2-360M-Q5_0"
+from = "SmolLM2-360M-F32"
+type = "Q5_0"
+sha256 = "d9bc17615558de1455aeadb2e151d6063a2d9b240ed4af728a2d8abe6e91a0e7"
 
 [[gguf]]
 name = "SmolLM2-360M-Q4_0"
