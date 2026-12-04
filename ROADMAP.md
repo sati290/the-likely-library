@@ -19,6 +19,10 @@ means a new edition.
 carry a significant runtime performance or implementation cost. Example: weights as GGUF with
 standard ggml types, rather than a format of our own.
 
+**A toy first and foremost.** No long-term promises: old editions may be kept available, but
+nothing guarantees it, and until `v1` no address is stable (POC and development addresses can break at any
+time).
+
 **The full loop works before any design.** An unstyled app (plain HTML, no CSS) runs the real
 engine, from the real hosting, end to end, before the CRT look is touched.
 
@@ -39,6 +43,7 @@ engine, from the real hosting, end to end, before the CRT look is touched.
 
 ## 0. Decisions and setup
 
+- **Public repo, permissive license** (MIT or Apache-2.0; SmolLM2 itself is Apache-2.0).
 - **Repo.** Keep this repo: a Cargo workspace in `engine/`, the front end in `app/` with a root
   `package.json`, the POC moved to `poc/` so it still runs as a reference.
 - **Toolchain.** TypeScript + Vite, no UI framework; Rust → WASM via `wasm-bindgen`; one script
@@ -195,8 +200,8 @@ One crate, `no_std`-friendly numerics, no libm on the coding path.
   so results don't depend on thread count.
 - **Runs in a Web Worker.** The UI thread never blocks, so the POC's per-token yield trick goes
   away. Protocol: `load` (progress), `open(addr)`, `next` (streams `{token text, bits}`), `stop`,
-  `find(text)`, `selftest`. The protocol must stay backward compatible: old editions' engines
-  keep being loaded by newer apps.
+  `find(text)`, `selftest`. Old editions' engines are served for as long as the app still
+  supports their protocol; no promise beyond that.
 - **Memory budget: decided by peak memory, not speed.** Context 4,096 (cap or rolling window),
   Q8_0 KV cache ≈ 11.5 KB/token → 47 MB (POC: ~190 MB). Weights 145 MB. **Peak ≈ 195 MB.**
   (Figures for 135M Q8_0; the model and GGUF chosen in 0.5 set the real ones.)
@@ -243,6 +248,8 @@ Build on `design/crt.css` and `design/crt-layout.js` (ported to TS); match
 - Layout modes (wide, stacked, mobile), touch bar.
 - **Prefetch the next page in the background** while the reader reads the current one.
 - Error state inside the normal UI (a decode failing after load): needs a small design pass.
+- Unsupported-edition warning (Phase 6): the page in the current edition plus a warning; needs a
+  small design pass (likely the status line or a line above the page).
 
 ## 6. Edition freeze (`v1`)
 
@@ -250,7 +257,11 @@ Build on `design/crt.css` and `design/crt-layout.js` (ported to TS); match
   says otherwise), page size, coder constants. One `EDITION` record; the app shows it.
 - Upload the edition's weights and engine `.wasm` to R2 under immutable, hash-named keys
   (`editions/v1/…`). App deploys never touch them.
-- Edition in the URL (`#e=v1&a=…`); the app loads the engine and weights that edition names.
+- **Edition in the URL** (`#e=v1&a=…`). If that edition is still supported, the app serves it
+  (its own engine and weights from R2). **If not, it opens the address in the current edition
+  and shows a warning** that the link came from an older edition, so the page differs from what
+  was shared. The URL then names the current edition, so sharing it again is consistent. Old
+  editions may be kept, but no promises (see the rules above).
 - Publish the test vectors and the native CLI, so anyone can check an address offline.
 
 ## 7. App: the rest
@@ -264,7 +275,7 @@ The "not designed yet" list in design/UI.md, each a short design round then buil
 
 ## 8. Launch
 
-Custom domain on the Cloudflare Worker, a service worker for offline use after the first visit,
+Custom domain on the Cloudflare Worker (name: *The Likely Library* for now, may change), a service worker for offline use after the first visit,
 a short about/how-it-works page. Check Rocket Loader and similar optimisations are off. Then:
 share addresses.
 
@@ -273,5 +284,20 @@ share addresses.
 - 135M or 360M, Q8_0 or Q4_0, for edition 1? (Phase 0.5.)
 - Rolling context (1b): do it? (If done: W = 4,096, no cap, no deep links.)
 - Memory budget: what peak is fine on the oldest phone we want to support? (Feeds 0.5.)
-- Canonical vs shortest tokenization for find (DESIGN.md, known limitations): leave as is for v1?
-- Borges-style hall/shelf/volume formatting of addresses: v1 or later?
+
+**Later, once everything else is done:**
+
+- Content: random pages will sometimes be offensive, and find gives anyone a shareable link
+  showing any text "from the library". A note on the about page, a report path, or nothing?
+- Privacy: find runs entirely in the browser, so searched text never leaves the device. Keep it
+  that way (no server-side find, no logging of addresses) and say so?
+
+## Decided
+
+- **Find returns the standard tokenization's address,** which may not be the shortest (DESIGN.md,
+  known limitations). Left as is for v1.
+- **Addresses stay base32 after a fixed `0.`.** No Borges-style hall/shelf/volume formatting.
+- **Old editions: might be kept, no promises.** The edition is in every link; a supported
+  edition is served; an unsupported one opens in the current edition with a warning. No stable addresses before `v1`.
+- **Public repo, permissive license.**
+- **Name:** *The Likely Library*, may still change.

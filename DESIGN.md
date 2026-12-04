@@ -295,8 +295,9 @@ speed or effort problem.
   `Content-Length`, so the boot meter shows real progress.
 - **Editions live in R2, apart from app deploys.** Each edition's weights *and* engine `.wasm` sit
   under immutable, hash-named keys (`editions/v1/<sha256>.bin`). An app deploy can't change an
-  edition, and an old `#e=v1` link loads exactly the engine it was made with. The cost: the
-  worker message protocol has to stay backward compatible.
+  edition. Links carry the edition: while it's still supported, the app serves it with its own
+  engine and weights; if not, the address opens in the current edition with a warning. Old editions might be kept, but no promises
+  (a toy first and foremost).
 - **Don't trust the bytes in transit.** Compression is fine; Rocket Loader and similar
   optimisations stay off. The client checks the weights' hash after download.
 - **COOP/COEP on every response from day one**, R2-served files included. Easy to set from the
@@ -327,7 +328,8 @@ speed or effort problem.
 - Documents are capped at 4,096 tokens. Going beyond would need a sliding context
   window, and re-reading the window must also go one token per call (batched
   prefill changes the logits, see Determinism), which would cost time at every slide.
-- Possible next steps: Borges-style hall/shelf/volume formatting of addresses.
+- Borges-style hall/shelf/volume formatting of addresses: decided against; addresses stay
+  base32 after a fixed `0.`.
 
 ## Explored and rejected
 
