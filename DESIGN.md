@@ -42,12 +42,40 @@ token-id layout. Other designs were built and dropped; see
 - An address is a base32 string (`0-9a-v`, 5 bits per character), read as the
   binary fraction `0.<bits>` followed by **implicit trailing zeros**. Any string
   in the alphabet is a valid address, and appending `0`s never changes the page.
-- Decoding runs until the end-of-text token or **256 tokens**, whichever comes
-  first. Search appends end-of-text unless the text fills the page exactly.
-- Every address has a page and every text (up to 256 tokens) has an address.
-  The mapping isn't one-to-one: many addresses share a page, as in the original.
-- After decoding, the page shows its **shortest address**, which comes free
-  from the decoder's final interval.
+- An address names a **document**: decoding runs until the end-of-text token or
+  a cap of **4,096 tokens** (edition `v1-poc`; `v0-poc` stopped at 256). Search
+  appends end-of-text unless the text reaches the cap.
+- The cap exists because the KV cache costs about 46 KB per token (30 layers ×
+  K,V × 3 heads × 64 × 4 bytes), so 4,096 tokens is about 190 MB. It also stays
+  well inside the model's 8,192-position context, and decoding slows as the context grows.
+- Every address has a document and every text (up to 4,096 tokens) has an address.
+  The mapping isn't one-to-one: many addresses share a document, as in the original.
+- Once a document has ended, the page shows its **shortest address**, which comes
+  free from the decoder's final interval.
+
+### Paging (presentation only)
+- Documents are shown in **pages of 256 tokens**. Page size is not part of the
+  mapping: changing it changes no address.
+- A `Document` object (`library.js`) keeps the decoder state (model KV cache,
+  coder interval, pending logits), so **Next generates the next page on demand**,
+  continuing exactly where the decoder stopped. Generated pages stay cached in the
+  object, so Prev and revisits are instant.
+- The page cache keeps the **4 most recent documents** (LRU), each with its decoder
+  state. An evicted document is regenerated from scratch if you come back to it.
+  Because decoding is deterministic, the result is identical.
+- `fillPage` checks for Stop only between tokens, so an interrupted page simply
+  continues on the next Next. Tested: stopped page 2 at 61 tokens, resumed, and
+  the page matched an uninterrupted decode exactly.
+- The decode loop **yields to the event loop once per token** (via a
+  `MessageChannel` task; `setTimeout` would add a 4 ms clamp). Without it the
+  WASM model calls resolve without ever giving the browser a turn: no repaint,
+  no Stop button, no streaming text. The yield costs no measurable speed.
+- Page breaks are cut on characters of the full decoded text, not by decoding each
+  page's tokens separately, so a character spanning two tokens (emoji, CJK) is
+  never split across pages.
+- The URL holds the page: `#a=<address>&p=<page>`. Opening a deep link generates
+  pages up to `p`; if the document ends earlier, it shows the last page.
+  Browser back/forward and the ← → keys flip pages.
 - Sub-intervals are laid out in **token-id order**.
 - **No ordering or Prev/Next.** Neighbouring long addresses differ only in their
   last bits, which only change the last token or two of a page; neighbouring
@@ -100,19 +128,32 @@ These are the rules everything else depends on:
    frequency table used. Run it in two browsers; the fingerprints must match.
 
 ## Files
-- `index.html`: UI (open address, random page, find text, self-test).
-  The address lives in the URL hash (`#a=…`) so pages can be shared.
-- `library.js`: model loading, the one-token stepper, `encode` and `decode`, edition constants.
+- `index.html`: UI (open address, random document, pager, find text, self-test)
+  and the document cache. Address and page live in the URL hash (`#a=…&p=…`) so pages can be shared.
+- `library.js`: model loading, the one-token stepper, `Document` (on-demand pages),
+  `encode` and `decode`, edition constants.
 - `coder.js`: deterministic `exp`, quantization, BigInt arithmetic coder, base32 addresses.
 - Run: `python -m http.server 8765 --bind 127.0.0.1` in this folder, then open `http://127.0.0.1:8765/`.
 
 ## Measured (Chromium-based browser in the Claude desktop app, Windows, 1 thread)
-- **About 44 tok/s**: a full 256-token page in about 6 s.
+- **About 44 tok/s** on the first page (about 6 s), **slowing with depth**:
+  page 1 → 10 of a random document ran at 43.6, 40.6, 32.9, 29.7, 26.8, 24.2, 22.1,
+  20.4, 19.0, 17.8 tok/s (page 10 ≈ 14 s). The likely cause: the ONNX export
+  returns a fresh `present` KV tensor every step (past + new, concatenated), so
+  each token copies the whole cache (~46 KB × context length; ~110 MB at 2,400 tokens).
+  Expect roughly 10 tok/s near the 4,096 cap. A fixed-size, in-place KV cache would remove this.
+- Random documents rarely end on their own: one ran 2,560 tokens (13,842 bits)
+  with no end-of-text. Temperature-1 samples from a small model drift into
+  high-entropy text and seldom produce EOS.
 - Self-test sentence (121 chars): 160 bits, 33-character address, fingerprint `b04b7094`.
 - `Hello world`: 39 bits, 8 characters. `the the …` (8×): 83 bits. A random
   17-character string: 156 bits.
 - A random 256-token page: 747–2,370 bits over eight samples (≈150–475 characters).
 - All tested texts round-trip exactly (empty text, Unicode/CJK/emoji/tabs, code, gibberish).
+- A 3-page document: a 540-token text (two pages of `g` + Japanese + emoji) found at a
+  599-character address (2,995 bits for a 2,993.4-bit cost). It opens as pages of
+  256 / 256 / 28 tokens; page 3 is marked as the end, and the pages join back to
+  exactly the original text, with no broken characters.
 
 ## Known limitations and open questions
 - **Not yet verified across browsers.** Firefox and Safari fingerprints are still untested.
@@ -124,7 +165,10 @@ These are the rules everything else depends on:
   probability but has a 0-character address.
 - Multithreading (needs cross-origin isolation headers) could roughly double
   speed if it keeps logits bit-identical. Not tested.
-- Possible next steps: Borges-style hall/shelf/volume formatting of addresses, longer pages.
+- Documents are capped at 4,096 tokens. Going beyond would need a sliding context
+  window, and re-reading the window must also go one token per call (batched
+  prefill changes the logits, see Determinism), which would cost time at every slide.
+- Possible next steps: Borges-style hall/shelf/volume formatting of addresses.
 
 ## Explored and rejected
 

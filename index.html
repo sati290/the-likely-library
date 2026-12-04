@@ -29,6 +29,8 @@
   .meta b { color: var(--ink); font-weight: normal; }
   .err { color: #a11; }
   a { color: var(--accent); }
+  .pager { justify-content: center; }
+  .pageNo { font-style: italic; color: var(--muted); min-width: 16em; text-align: center; }
 </style>
 </head>
 <body>
@@ -42,16 +44,21 @@
     <textarea id="addr" spellcheck="false" placeholder="base32 address (0-9, a-v)"></textarea>
     <div class="row">
       <button id="open" disabled>Open</button>
-      <button id="random" disabled>Random page</button>
+      <button id="random" disabled>Random document</button>
       <button id="stop" disabled>Stop</button>
     </div>
     <div class="page" id="page"></div>
+    <div class="row pager">
+      <button id="prev" disabled title="Previous page (← key)">← Prev</button>
+      <span id="pageNo" class="pageNo"></span>
+      <button id="next" disabled title="Next page (→ key)">Next →</button>
+    </div>
     <div class="meta" id="pageMeta"></div>
   </section>
 
   <section>
     <h2>Find a text</h2>
-    <textarea id="query" placeholder="Type any text (up to one page, 256 tokens)"></textarea>
+    <textarea id="query" placeholder="Type any text (up to 4096 tokens)"></textarea>
     <div class="row">
       <button id="find" disabled>Find its address</button>
     </div>
@@ -69,62 +76,118 @@
 </main>
 
 <script type="module">
-import { load, decode, encode, EDITION } from './library.js';
+import { load, decode, encode, Document, PAGE_TOKENS, EDITION } from './library.js';
 import { randomAddress } from './coder.js';
 
 const $ = (id) => document.getElementById(id);
 const status = (s, cls) => { $('status').textContent = s; $('status').className = 'status ' + (cls || ''); };
 const btns = ['open', 'random', 'find', 'selftest'];
-let busy = null;
+let busy = null, running = Promise.resolve();
+let view = null; // { doc, k }: the document and 1-based page on screen
 
 function setBusy(ctrl) {
   busy = ctrl;
   for (const b of btns) $(b).disabled = !!ctrl;
   $('stop').disabled = !ctrl;
+  $('prev').disabled = !!ctrl || !view || view.k <= 1;
+  $('next').disabled = !!ctrl || !view || (view.doc.ended && view.k >= view.doc.pages);
 }
 
-async function run(fn) {
+function run(fn) {
   const ctrl = new AbortController();
   setBusy(ctrl);
-  try { await fn(ctrl.signal); }
-  catch (e) { if (e.name !== 'AbortError') { status('Error: ' + e.message, 'err'); console.error(e); } else status('Stopped.'); }
-  finally { if (busy === ctrl) setBusy(null); }
+  running = (async () => {
+    try { await fn(ctrl.signal); }
+    catch (e) { if (e.name !== 'AbortError') { status('Error: ' + e.message, 'err'); console.error(e); } else status('Stopped.'); }
+    finally { if (busy === ctrl) setBusy(null); }
+  })();
+  return running;
 }
 
-const ENDS = { eos: 'ends with end-of-text', limit: 'page full' };
+// ---- document cache: the last few documents keep their decoder state ------------
+const CACHE_SIZE = 4;
+const cache = new Map(); // address -> Document (Map keeps insertion order = LRU)
+function getDoc(addr) {
+  let doc = cache.get(addr);
+  if (doc) cache.delete(addr); else doc = new Document(addr);
+  cache.set(addr, doc);
+  while (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value);
+  return doc;
+}
 
-async function openAddress(addr) {
-  location.hash = 'a=' + addr;
+// ---- navigation: everything goes through the URL hash #a=<address>&p=<page> -------
+function parseHash() {
+  const m = location.hash.match(/^#a=([0-9a-v]*)(?:&p=(\d+))?$/);
+  return m ? { addr: m[1], p: Math.max(1, parseInt(m[2] || '1', 10)) } : null;
+}
+function navigate(addr, p = 1) {
+  const h = `#a=${addr}&p=${p}`;
+  if (location.hash === h) show(addr, p); else location.hash = h; // hashchange -> show
+}
+window.addEventListener('hashchange', () => { const h = parseHash(); if (h) show(h.addr, h.p); });
+
+const ENDS = { eos: 'ends with end-of-text', cap: `stops at the ${EDITION.maxTokens}-token limit` };
+
+async function show(addr, p) {
+  if (busy) { busy.abort(); await running; }
   $('addr').value = addr;
-  $('page').textContent = '';
-  $('pageMeta').textContent = '';
+  const doc = getDoc(addr);
+  if (view?.doc !== doc) $('pageMeta').textContent = '';
   await run(async (signal) => {
     const t0 = performance.now();
-    status('Reading…');
-    const res = await decode(addr, {
-      signal,
-      onToken: (text, toks) => {
-        $('page').textContent = text;
-        const s = (performance.now() - t0) / 1000;
-        status(`Reading… ${toks.length}/${EDITION.pageTokens} tokens, ${(toks.length / s).toFixed(1)} tok/s`);
-      },
-    });
+    let made = 0;
+    while (doc.pages < p && !doc.ended) {
+      const k = doc.pages + 1;
+      $('pageNo').textContent = `page ${k}…`;
+      $('page').textContent = '';
+      await doc.fillPage({
+        signal,
+        onToken: (text, n) => {
+          $('page').textContent = text;
+          const s = (performance.now() - t0) / 1000;
+          made++;
+          status(`Writing page ${k}… ${n}/${PAGE_TOKENS} tokens, ${(made / s).toFixed(1)} tok/s`);
+        },
+      });
+    }
+    const k = Math.min(p, doc.pages);
+    if (k !== p) history.replaceState(null, '', `#a=${addr}&p=${k}`);
+    view = { doc, k };
+    render();
     const s = (performance.now() - t0) / 1000;
-    const nt = res.tokens.length;
-    $('page').textContent = res.text;
-    $('pageMeta').innerHTML =
-      `<b>${nt}</b> token${nt === 1 ? '' : 's'} (${ENDS[res.end]}) · costs <b>${res.bits.toFixed(1)}</b> bits` +
-      (nt >= 16 ? ` · ${(nt / s).toFixed(1)} tok/s` : '') +
-      (res.shortest === addr ? ' · this is the page\'s shortest address'
-        : `<br>shortest address for this page (${res.shortest.length} chars): ` +
-          `<a href="#a=${res.shortest}">${res.shortest || '(empty)'}</a>`);
-    status(`Done in ${s.toFixed(1)} s.`);
+    status(made ? `Wrote ${made} tokens in ${s.toFixed(1)} s (${(made / s).toFixed(1)} tok/s).`
+                : `Page ${k} from cache.`);
   });
 }
 
-$('open').onclick = () => openAddress($('addr').value.trim().toLowerCase());
-$('random').onclick = () => openAddress(randomAddress());
+function render() {
+  const { doc, k } = view;
+  $('page').textContent = doc.page(k);
+  const nt = doc.pageEnds[k - 1] - (k > 1 ? doc.pageEnds[k - 2] : 0);
+  $('pageNo').textContent = doc.ended
+    ? `page ${k} of ${doc.pages}${k === doc.pages ? ' (the end)' : ''}`
+    : `page ${k} of ${doc.pages} so far`;
+  $('pageMeta').innerHTML =
+    `page: <b>${nt}</b> token${nt === 1 ? '' : 's'} · document so far: <b>${doc.tokens.length}</b> tokens, ` +
+    `<b>${doc.bits.toFixed(1)}</b> bits` +
+    (doc.ended
+      ? `<br>document ${ENDS[doc.end]} · ` +
+        (doc.shortest === doc.address ? 'this is its shortest address'
+          : `shortest address (${doc.shortest.length} chars): <a href="#a=${doc.shortest}&p=1">${doc.shortest || '(empty)'}</a>`)
+      : '<br>more pages on demand; the shortest address is known once the document ends');
+  setBusy(busy);
+}
+
+$('open').onclick = () => navigate($('addr').value.trim().toLowerCase());
+$('random').onclick = () => navigate(randomAddress());
 $('stop').onclick = () => busy?.abort();
+$('prev').onclick = () => view && navigate(view.doc.address, view.k - 1);
+$('next').onclick = () => view && navigate(view.doc.address, view.k + 1);
+document.addEventListener('keydown', (e) => {
+  if (busy || !view || e.target.tagName === 'TEXTAREA') return;
+  if (e.key === 'ArrowRight' && !$('next').disabled) $('next').click();
+  if (e.key === 'ArrowLeft' && !$('prev').disabled) $('prev').click();
+});
 
 $('find').onclick = () => run(async (signal) => {
   const text = $('query').value;
@@ -133,7 +196,7 @@ $('find').onclick = () => run(async (signal) => {
   const res = await encode(text, { signal, onProgress: (i, n) => status(`Searching… ${i}/${n}`) });
   $('findMeta').innerHTML =
     `<b>${res.tokens}</b> tokens · <b>${res.bits.toFixed(1)}</b> bits · address is <b>${res.address.length}</b> characters` +
-    `<br><a href="#a=${res.address}">${res.address || '(empty)'}</a>`;
+    `<br><a href="#a=${res.address}&p=1">${res.address || '(empty)'}</a>`;
   status(`Found in ${((performance.now() - t0) / 1000).toFixed(1)} s.`);
 });
 
@@ -153,10 +216,6 @@ $('selftest').onclick = () => run(async (signal) => {
   status(ok ? 'Self-test passed.' : 'Self-test FAILED.', ok ? '' : 'err');
 });
 
-window.addEventListener('hashchange', () => {
-  const m = location.hash.match(/^#a=([0-9a-v]*)$/);
-  if (m && !busy && m[1] !== $('addr').value) openAddress(m[1]);
-});
 
 const files = {};
 status('Loading model (~137 MB, cached after the first visit)…');
@@ -167,10 +226,10 @@ await load((p) => {
     status(`Loading model… ${(l / 1e6).toFixed(0)} / ${(t / 1e6).toFixed(0)} MB`);
   }
 }).catch((e) => { status('Failed to load model: ' + e.message, 'err'); throw e; });
-status(`Ready. Edition ${EDITION.name}: ${EDITION.model.split('/')[1]} ${EDITION.dtype}, ${EDITION.pageTokens}-token pages, WASM, 1 thread.`);
+status(`Ready. Edition ${EDITION.name}: ${EDITION.model.split('/')[1]} ${EDITION.dtype}, documents up to ${EDITION.maxTokens} tokens in ${PAGE_TOKENS}-token pages, WASM, 1 thread.`);
 setBusy(null);
-const m = location.hash.match(/^#a=([0-9a-v]*)$/);
-if (m) openAddress(m[1]);
+const h = parseHash();
+if (h) show(h.addr, h.p);
 </script>
 </body>
 </html>
