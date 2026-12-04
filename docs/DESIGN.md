@@ -128,18 +128,19 @@ These are the rules everything else depends on:
    frequency table used. Run it in two browsers; the fingerprints must match.
 
 ## Files
-- `index.html`: UI (open address, random document, pager, find text, self-test)
+The POC is in `poc/`; this note and the roadmap are in `docs/`.
+- `poc/index.html`: UI (open address, random document, pager, find text, self-test)
   and the document cache. Address and page live in the URL hash (`#a=…&p=…`) so pages can be shared.
-- `library.js`: model loading, the one-token stepper, `Document` (on-demand pages),
+- `poc/library.js`: model loading, the one-token stepper, `Document` (on-demand pages),
   `encode` and `decode`, edition constants.
-- `coder.js`: deterministic `exp`, quantization, BigInt arithmetic coder, base32 addresses.
-- `bench.html`: benchmark/determinism tool. Decodes a fixed address with
+- `poc/coder.js`: deterministic `exp`, quantization, BigInt arithmetic coder, base32 addresses.
+- `poc/bench.html`: benchmark/determinism tool. Decodes a fixed address with
   `?threads=N&tokens=…&dtype=…&addr=…` and prints tok/s plus a fingerprint every 256 tokens.
-- `design/`: the UI reference (`UI.md` spec, `crt.css`, `crt-layout.js`, `reference.html` with every
-  state, `devices.html`, `snap.sh` and `snaps/`). Static, fake data; not wired to the library yet.
-- `serve.py`: static server with cross-origin isolation headers (needed only for `threads > 1`).
-- Run: `python -m http.server 8765 --bind 127.0.0.1` (or `python serve.py 8765`) in
-  this folder, then open `http://127.0.0.1:8765/`.
+- `docs/design/`: the UI reference (`UI.md` spec, `crt.css`, `crt-layout.js`, `reference.html` with every
+  state, `devices.html`, `snap.sh`, which writes `snaps/`, not tracked). Static, fake data; not wired to the library yet.
+- `poc/serve.py`: static server with cross-origin isolation headers (needed only for `threads > 1`).
+- Run: `python -m http.server 8765 --bind 127.0.0.1` in the repo root, then open
+  `http://127.0.0.1:8765/poc/` (or `python poc/serve.py 8765`, which serves `poc/` at `/`).
 
 ## Measured (Chromium-based browser in the Claude desktop app, Windows, 1 thread)
 - **About 44 tok/s** on the first page (about 6 s), **slowing with depth**:

@@ -50,7 +50,7 @@ engine, from the real hosting, end to end, before the CRT look is touched.
   model's license is served next to the weights in R2, and the about band credits the model. No
   GPL dependencies; check the GGUF loader crate's license when picking it.
 - **Repo.** Keep this repo: a Cargo workspace in `engine/`, the front end in `app/` with a root
-  `package.json`, the POC moved to `poc/` so it still runs as a reference.
+  `package.json`, the POC moved to `poc/` so it still runs as a reference, the notes in `docs/`.
 - **Toolchain.** TypeScript + Vite, no UI framework; Rust → WASM via `wasm-bindgen`; one script
   builds the WASM, then the app. Vitest and Playwright. (Why: DESIGN.md, *stack and hosting*.)
 - **Cloudflare skeleton.** A Worker with static assets, an R2 bucket bound to it, a `/w/…` route

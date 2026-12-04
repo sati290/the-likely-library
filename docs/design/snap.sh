@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Regenerates design/snaps/ from design/reference.html with headless Edge (or Chrome).
+# Regenerates docs/design/snaps/ from docs/design/reference.html with headless Edge (or Chrome).
 # Needs the static server running in the repo root: python -m http.server 8765 --bind 127.0.0.1
-# Usage: design/snap.sh            (from the repo root, in Git Bash or any POSIX shell)
+# Usage: docs/design/snap.sh            (from the repo root, in Git Bash or any POSIX shell)
 set -euo pipefail
 cd "$(dirname "$0")"
-BASE=${BASE:-http://localhost:8765/design}
+BASE=${BASE:-http://localhost:8765/docs/design}
 BROWSER=${BROWSER:-}
 for b in "$BROWSER" "/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe" \
          "/c/Program Files/Google/Chrome/Application/chrome.exe" "$(command -v chromium || true)" "$(command -v google-chrome || true)"; do

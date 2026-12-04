@@ -1,6 +1,6 @@
 /* =============================================================================
    The Likely Library: CRT terminal look.  Reference stylesheet for the real app.
-   Spec and rationale: design/UI.md.  Pair with crt-layout.js (picks the layout mode).
+   Spec and rationale: docs/design/UI.md.  Pair with crt-layout.js (picks the layout mode).
 
    Settings live on the root element (<body class="crt">):
      data-phos="amber | green | white | cyan"     phosphor colour   (default amber)
