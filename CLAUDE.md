@@ -1,0 +1,16 @@
+# The Likely Library
+
+A library of every possible text, where an address is an arithmetic-coded point and its length follows a language model's probabilities.
+
+How it works and why is in `docs/DESIGN.md`; the implementation plan is in `docs/ROADMAP.md`.
+
+## Structure
+
+- `docs/`: design notes and the UI spec (`design/`).
+- `poc/`: the proof of concept in plain JS, kept runnable as a reference.
+- `engine/`: the Rust engine, compiled natively and to WASM.
+- `app/`: the TypeScript front end.
+
+## Rules
+
+- Keep `docs/DESIGN.md` and `docs/ROADMAP.md` up to date with every change; record failed or rejected ideas, and why, in `DESIGN.md`.
