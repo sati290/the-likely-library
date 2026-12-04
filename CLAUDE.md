@@ -14,3 +14,4 @@ How it works and why is in `docs/DESIGN.md`; the implementation plan is in `docs
 ## Rules
 
 - Keep `docs/DESIGN.md` and `docs/ROADMAP.md` up to date with every change; record failed or rejected ideas, and why, in `DESIGN.md`.
+- Work on a feature branch by default.
