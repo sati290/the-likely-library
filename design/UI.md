@@ -23,6 +23,10 @@ retro, counterpart: a phosphor CRT terminal in the style of an 80s library catal
 glowing colour on black, a monospace font, and a fixed set of function keys. The reader never has to
 type a command.
 
+**Wording.** It's a library: every text is already on the shelves. So the screen never says a page
+is being written or generated; it's *retrieved* (`RETRIEVING PAGE 2`, `GETTING PAGE 2` where space is
+short).
+
 ## Settings (changeable)
 
 All on the root element, `<body class="crt">`. The app should keep them changeable; how the reader
@@ -54,7 +58,7 @@ changes them (a settings screen, F-key) is not designed yet.
   4:3 shape gives way: the screen fills the viewport and rows are a fixed 24px (about 38 columns in
   VT323). Phones end up here, held either way.
   - The function keys become a touch bar: `◀ RANDOM FIND OPEN ▶`, at least 46px tall. The second
-    slot follows the context: RANDOM normally, STOP while a page is being written, BACK while
+    slot follows the context: RANDOM normally, STOP while a page is being retrieved, BACK while
     finding. FIND also toggles (pressing it again leaves find), as F4 does on desktop. Help and
     self-test panels close when tapped.
   - The header drops the edition and the clock and shows a `≡` key. It opens the bands as a sheet.
@@ -80,11 +84,13 @@ size, only bigger or smaller. Document text is at most 84 columns wide. Top to b
 5. **Function keys (1 row).** `F1 HELP  F2 OPEN  F3 RANDOM  F4 FIND  ← PREV  → NEXT  ESC STOP`.
    They're buttons as well as keys. A key that does nothing in the current state is dimmed; the key
    that's in progress blinks.
-   **Hover and keyboard focus invert the whole key** (`F3 RANDOM` becomes one inverse-video block,
-   with a glow). This is under trial against the first version, where only the key cap turned into
-   an outline: `data-hover="outline"` on the root, or "key hover" in the ⚙ panel, brings it back.
-   Compare `snaps/hover-invert.png` and `snaps/hover-outline.png`. On a touch bar with a mouse, the
-   button inverts the same way. Once decided, the losing variant goes.
+   **Hover and keyboard focus: under trial, three variants** (`data-hover` on the root, or "key
+   hover" in the ⚙ panel; screenshots `snaps/hover-<variant>.png`, all with RANDOM hovered):
+   - `swap` (default): the key inverts and its cap goes the other way, dark with a lit label, so
+     `F3` stays a separate cap inside a lit key.
+   - `invert`: the whole key becomes one inverse-video block with a glow.
+   - `outline`: the first version; only the cap changes, into an outlined box.
+   On a touch bar with a mouse, the button inverts. Once decided, the losing variant goes.
 
 With a 3-line address the document gets about 15 rows. That fits most 256-token pages; denser ones
 scroll.
@@ -104,9 +110,9 @@ Each one is in `reference.html#state=<name>`, and in `snaps/state-<name>.png`.
 |---|---|---|---|
 | `home` | What the library is, and what F2 / F3 / F4 do | `NO DOCUMENT OPEN` | PREV, NEXT, STOP off |
 | `loading` | **Full screen** (boot screen): model, revision, engine, coder, download meter, cursor | (none) | (none) |
-| `writing` | The page as it's written, block cursor at the end | Page, meter, tokens, tok/s | STOP blinks; PREV, NEXT off |
+| `retrieving` | The page as it arrives, block cursor at the end | `RETRIEVING PAGE n` (`GETTING` on phones), meter, tokens, tok/s | STOP blinks; PREV, NEXT off |
 | `page` | The page | Page n/m, tokens, bits, address length | PREV off on page 1 |
-| `stopped` | The part written, then `── STOPPED · → TO CARRY ON ──` | Where it stopped | NEXT carries on |
+| `stopped` | The part retrieved, then `── STOPPED · → TO CARRY ON ──` | Where it stopped | NEXT carries on |
 | `end` | Last page, `── END OF TEXT ──`, the shortest address as a link | Page n/n · END, shortest length | NEXT off |
 | `limit` | Last page, `── TOKEN LIMIT ──` and why it stops | Page 16/16 · LIMIT | NEXT off |
 | `find` | Find box in the address box's place; the text, and its address as a link | Found, tokens, bits, length | FIND lit; FIND again or ESC goes back |
@@ -125,7 +131,7 @@ loading (a failed decode) would show in the normal UI, which isn't designed yet.
 
 ## Not designed yet
 
-- What's in the bands: the instrument panel (bits per token as it writes), document stats, the full
+- What's in the bands: the instrument panel (bits per token as it arrives), document stats, the full
   address on a paper tape, the about / edition / how-it-works text.
 - How the reader changes the settings.
 - Page turning by swiping on phones.

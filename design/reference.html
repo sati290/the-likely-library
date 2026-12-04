@@ -58,7 +58,7 @@
   <aside class="crt-band crt-band-right">
     <button class="crt-sheet-close">CLOSE ✕</button>
     <h2 class="ph-h">Right band</h2>
-    <div class="ph">Instrument panel<br>(bits per token as it writes)</div>
+    <div class="ph">Instrument panel<br>(bits per token as it arrives)</div>
     <div class="ph">Document stats<br>(tokens, bits, address length, shortest)</div>
     <div class="ph">Paper tape?<br>(the full address)</div>
   </aside>
@@ -68,7 +68,7 @@
   <span class="h">state</span><select id="sState"></select>
   <span class="h">phosphor</span><select id="sPhos"><option>amber</option><option>green</option><option>white</option><option>cyan</option></select>
   <span class="h">font</span><select id="sFont"><option value="vt">VT323</option><option value="share">Share Tech Mono</option><option value="plex">IBM Plex Mono</option></select>
-  <span class="h">key hover</span><select id="sHover"><option value="invert">invert</option><option value="outline">outline</option></select>
+  <span class="h">key hover</span><select id="sHover"><option value="swap">swap (cap goes dark)</option><option value="invert">invert</option><option value="outline">outline</option></select>
   <span class="h">effects</span>
   <label><input type="checkbox" value="glow">glow</label>
   <label><input type="checkbox" value="scan">scanlines</label>
@@ -125,7 +125,7 @@ const KEYS = [['F1', 'HELP'], ['F2', 'OPEN'], ['F3', 'RANDOM'], ['F4', 'FIND'], 
 function keys({ off = [], hot = [] } = {}) {
   $('keys').innerHTML = KEYS.map(([k, l]) =>
     `<button class="crt-key${hot.includes(l) ? ' hot' : ''}" ${off.includes(l) ? 'disabled' : ''}><span class="inv">${k}</span> ${l}</button>`).join('');
-  // the second slot follows the context: RANDOM, STOP while writing, BACK while finding
+  // the second slot follows the context: RANDOM, STOP while retrieving, BACK while finding
   const ctx = hot.includes('STOP') ? ['STOP', 'STOP'] : hot.includes('FIND') ? ['BACK', 'BACK'] : ['RANDOM', 'RANDOM'];
   const touch = [['◀', 'PREV'], ctx, ['FIND', 'FIND'], ['OPEN', 'OPEN'], ['▶', 'NEXT']];
   $('touch').innerHTML = touch.map(([t, l]) =>
@@ -164,10 +164,10 @@ FIND finds the address of a text you type.</span>`);
 <span class="dim">Downloaded once, then kept by the browser.</span>
 <span class="crt-cur"></span>`;
   },
-  writing: () => {
+  retrieving: () => {
     setAddr(ADDR);
     $('doc').innerHTML = doc(T1.slice(0, 88).join('') + '<span class="crt-cur"></span>');
-    stat('WRITING PAGE 1', `<span class="crt-meter only-d">${meter(88 / 256)}</span><span class="crt-meter only-m">${meter(88 / 256, 8)}</span>`, '<b>88</b>/256 TOK', '<span class="only-d"><b>21.4</b> TOK/S</span>');
+    stat('<span class="only-d">RETRIEVING </span><span class="only-m">GETTING </span>PAGE 1', `<span class="crt-meter only-d">${meter(88 / 256)}</span><span class="crt-meter only-m">${meter(88 / 256, 8)}</span>`, '<b>88</b>/256 TOK', '<span class="only-d"><b>21.4</b> TOK/S</span>');
     keys({ off: ['PREV', 'NEXT'], hot: ['STOP'] });
   },
   page: () => {
@@ -223,7 +223,7 @@ well, so it has a short address; noise has a very long one.
 <span class="k"><span class="inv">F3</span> RANDOM</span>open a random address
 <span class="k"><span class="inv">F4</span> FIND</span>find the address of a text
 <span class="k"><span class="inv">←</span> <span class="inv">→</span></span>turn the page
-<span class="k"><span class="inv">ESC</span></span>stop writing / close this
+<span class="k"><span class="inv">ESC</span></span>stop retrieving / close this
 
 <span class="dim">Brighter words cost more bits.</span></div>`);
     keys({ hot: ['HELP'] });
@@ -273,7 +273,7 @@ function readHash() {
   const q = new URLSearchParams(location.hash.slice(1));
   body.dataset.phos = q.get('phos') || 'amber';
   body.dataset.font = q.get('font') || 'vt';
-  body.dataset.hover = q.get('hover') || 'invert';
+  body.dataset.hover = q.get('hover') || 'swap';
   body.dataset.fx = (q.has('fx') ? q.get('fx').split(',') : ['glow', 'scan', 'curve', 'surprisal']).join(' ');
   body.classList.toggle('clean', q.has('clean'));
   if (q.has('sheet')) setTimeout(() => body.classList.add('crt-sheet-open'));
