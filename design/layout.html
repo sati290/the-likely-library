@@ -11,9 +11,9 @@
 /* ---------------------------------------------------------------------------
    Page layout mock (desktop first). The screen is a 4:3 monitor that fits the
    window height; the bands left and right are placeholders. Inside the screen
-   everything is sized from the screen height: a fixed grid of ROWS rows.
+   everything is sized from the screen height: a fixed grid of --rows rows.
    Hash options: #p=green (phosphor), #grid (show the character grid),
-   #rows=26 (rows on screen, default 30), #measure=80 (text width in ch, default 72).
+   #rows=30 (rows on screen, default 26), #measure=72 (text width in ch, default 84).
    --------------------------------------------------------------------------- */
 :root {
   --fg: #ffb43a; --dim: #b06e10; --bg: #0d0700; --glow: rgba(255,170,40,.5);
@@ -56,7 +56,7 @@ body.stacked .right { grid-column: 2; grid-row: 2; }
   background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.5) 100%); }
 
 /* ROWS rows of text fill the screen height, whatever the screen size */
-.tty { --rows: 30; --row: calc(100cqh / var(--rows)); position: absolute; inset: 0;
+.tty { --rows: 26; --row: calc(100cqh / var(--rows)); position: absolute; inset: 0;
        padding: var(--row) calc(var(--row) * 1.4); display: flex; flex-direction: column;
        font: calc(var(--row) / 1.15) / var(--row) 'VT323', monospace; color: var(--fg);
        text-shadow: 0 0 1px var(--fg), 0 0 6px var(--glow); }
@@ -70,7 +70,7 @@ body.grid .tty { background: repeating-linear-gradient(to bottom, rgba(255,255,2
 .addr .ttl { position: absolute; top: calc(var(--row) * -.5); left: 1.5ch; background: var(--bg); padding: 0 1ch; line-height: var(--row); }
 .addr .val { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
 .doc { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; margin: calc(var(--row) * .5) 0; white-space: pre-wrap; }
-.doc .measure { max-width: var(--measure, 72ch); }
+.doc .measure { max-width: var(--measure, 84ch); }
 .stat { color: var(--dim); } .stat b { color: var(--fg); font-weight: normal; }
 .tok { opacity: calc(.4 + .6 * var(--s)); }
 
