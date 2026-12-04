@@ -130,8 +130,8 @@ the tokenizer), engine commit (every kernel's operation order, `exp`), coder con
 ## Model and weights
 
 - **SmolLM2 base** (not instruct: the library should hold general text, not assistant replies).
-  135M or 360M, Q8_0 or Q4_0, is chosen in Phase 0.5 by bits per token within a memory budget.
-  English-only is accepted.
+  135M or 360M, Q8_0 or Q4_0, is chosen in Phase 0.5 by bits per token within a memory budget
+  (the measurements: [MODEL-CHOICE.md](MODEL-CHOICE.md)). English-only is accepted.
 
   | | 135M | 360M |
   |---|---|---|
