@@ -250,9 +250,10 @@ shows the scale: roughly 1,000 lines of C; we expect 1–2k lines of Rust.
   CLI/server for test vectors, bulk encoding and indexing.
 - **Threads become safe:** split matrix multiplies by output row, so each dot product is
   still done by one thread in a fixed order. Results are identical for any thread count.
-- **Deliberate numerics:** int8 weights requantized to our own format, int8 activations with
-  a fixed scale (instead of dynamic quantization), int8/fp16 KV cache. Integer-only matrix
-  multiplies would make cross-platform exactness nearly trivial to argue.
+- **Deliberate numerics:** ggml's standard quantization throughout: a standard GGUF (Q8_0 or
+  Q4_0 weights), activations quantized per row to Q8_0 blocks (per token, so independent of
+  batch shape), Q8_0 KV cache. Integer dot products make cross-platform exactness nearly
+  trivial to argue. (Details: ROADMAP.md, phases 0.5 and 2.)
 - **Tokenizer is part of the edition.** Decoding is concatenating bytes; encoding needs BPE
   plus the pre-tokenizer regex (a few hundred lines), covered by the native test vectors.
 - **Speed estimate:** reading 135 MB of int8 weights per token bounds one thread at roughly
@@ -260,7 +261,7 @@ shows the scale: roughly 1,000 lines of C; we expect 1–2k lines of Rust.
   depth, and threads.
 
 **Spike before committing:**
-1. Port a `runq.c`-style forward pass for SmolLM2-135M to Rust, weights requantized to our int8 format.
+1. Port a `runq.c`-style forward pass for SmolLM2 to Rust, reading a standard GGUF (Q8_0 or Q4_0).
 2. Check the logits are close to ONNX (close only: it is a new edition), and that the native
    build and the WASM build in Chrome and Firefox are bit-identical.
 3. Measure ms/token at context 16 / 1024 / 4096, on 1 and 4 threads, against the POC numbers.

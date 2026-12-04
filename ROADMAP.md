@@ -15,6 +15,10 @@ define it. So the plan front-loads everything that touches numerics, proves it b
 platforms, and only then builds UI on top. UI work can change forever; engine work after the freeze
 means a new edition.
 
+**Prefer standards** (file formats, conventions, tools) throughout the pipeline, unless they
+carry a significant runtime performance or implementation cost. Example: weights as GGUF with
+standard ggml types, rather than a format of our own.
+
 **The full loop works before any design.** An unstyled app (plain HTML, no CSS) runs the real
 engine, from the real hosting, end to end, before the CRT look is touched.
 
@@ -23,7 +27,7 @@ engine, from the real hosting, end to end, before the CRT look is touched.
 | # | Phase | Ends with | Gate |
 |---|---|---|---|
 | 0 | Decisions and setup | Repo layout, toolchain, Cloudflare skeleton | — |
-| 0.5 | Model and quantization | Model + weight/activation/KV formats chosen (Python, simulated) | **Choice made** |
+| 0.5 | Model and quantization | Model + GGUF chosen with llama.cpp's tools | **Choice made** |
 | 1 | Engine spike | Go / no-go on our own Rust engine | **Go/no-go** |
 | 2 | Engine core | Native CLI that decodes and encodes, test vectors | Tests green natively |
 | 3 | WASM and worker | Engine in a Web Worker, bit-identical to native | **Cross-browser identical** |
@@ -42,37 +46,61 @@ engine, from the real hosting, end to end, before the CRT look is touched.
 - **Cloudflare skeleton.** A Worker with static assets, an R2 bucket bound to it, a `/w/…` route
   serving R2 from the same origin, COOP/COEP on every response. Deploy a hello-world page and a
   dummy 140 MB file early, to check headers, range requests, caching and `Content-Length`.
-- **Weights source.** Requantize from the original `HuggingFaceTB/SmolLM2-*` safetensors at a
-  pinned revision, not from the ONNX export.
+- **Weights source: a standard GGUF, not our own requantization.** Either a published one,
+  pinned to its Hugging Face repo commit, or one made once with llama.cpp's own converter and
+  quantizer at a pinned version, with the commands recorded. Not from the POC's ONNX export.
+  The GGUF's hash defines the edition; the llama.cpp version only matters for rebuilding it.
+  No custom `requant` tool. Available for the **base** models (checked 2026-12):
 
-## 0.5. Model and quantization choice (Python, simulated)
+  | Repo | Files | Notes |
+  |---|---|---|
+  | `ggml-org/SmolLM2-135M-GGUF` | BF16, Q8_0 (145 MB), Q4_K_M | The llama.cpp project's own. **135M only.** All matrices Q8_0, norms F32. |
+  | `QuantFactory/SmolLM2-{135M,360M}-GGUF` | Q2_K…Q8_0, incl. Q4_0 | Third party (2024), sloppy metadata |
+  | `mradermacher/SmolLM2-{135M,360M}-GGUF` | Q8_0, K-quants, f16 | Third party (2025), no Q4_0 |
 
-Decide the model and formats *before* the engine, so the engine implements one quantized format
-(plus an f32 reference path, native only). No need for several formats in one engine build: each
-edition is pinned to its own engine build in R2, so old formats live in old builds.
+  HuggingFaceTB publishes GGUFs only for the Instruct models (not wanted). For 360M, prefer
+  making our own with llama.cpp over a third-party file.
+- **Weights are not in git.** Too big (90–400 MB per edition; GitHub rejects files > 100 MB, LFS
+  quotas are small). The repo holds the edition record: GGUF source (repo + commit, or
+  llama.cpp version + commands), SHA-256 of the GGUF. Public R2 holds the canonical GGUF; a
+  private R2 archive keeps the source safetensors (and the third-party file, if one is used).
+  Locally, a script fetches from R2 into a git-ignored cache and checks the hash.
 
-- **How:** PyTorch with the HF model; *simulate* each candidate by quantizing and dequantizing
-  weights (and activations, and the KV cache) exactly as the engine will (group size, scale type,
-  rounding). Not bit-identical to the engine, but quality matches within noise. About a day.
+## 0.5. Model and quantization choice (llama.cpp's tools)
+
+Decide the model and GGUF *before* the engine, so the engine implements only the ggml types that
+GGUF uses (plus an f32 reference path, native only). No need for several formats in one engine
+build: each edition is pinned to its own engine build in R2, so old formats live in old builds.
+
+- **How: llama.cpp's own tools on the candidate GGUFs**, no simulation of our own. Our engine
+  adopts ggml's whole quantization scheme (weights, activations, KV), so llama.cpp measures what
+  the engine will do, up to float summation order.
 - **Measure:**
-  - **Bits per token on a varied text corpus.** Not just a quality proxy: it *is* the library's
-    measure, the average address length per token.
-  - **Random samples at temperature 1,** read by eye: what readers see on random pages.
-  - Peak memory, from the formats (weights + one KV slot at 4,096).
-- **Candidates** (int8 KV, context 4,096; weights in groups of 32 with fp16 scales):
+  - **Bits per token on a varied text corpus:** `llama-perplexity`, bits/token = log₂(perplexity).
+    Not just a quality proxy: it *is* the library's measure, the average address length per token.
+  - **KV cache:** the same with `-ctk q8_0 -ctv q8_0` vs f16, to confirm int8 KV holds up.
+  - **Random samples at temperature 1,** read by eye (llama.cpp sampling): what readers see on
+    random pages.
+  - Peak memory: GGUF size + one KV slot at 4,096.
+- **Candidates** (Q8_0 KV, context 4,096; Q8_0 = int8 and Q4_0 = int4, both blocks of 32 with an
+  fp16 scale). Sizes are the real published files:
 
   | Model / weights | Weights | KV | Peak |
   |---|---|---|---|
-  | 135M int8 | ~145 MB | 47 MB | ~190 MB |
-  | 135M int4 | ~80 MB | 47 MB | ~125 MB |
-  | 360M int8 | ~385 MB | 84 MB | ~470 MB |
-  | 360M int4 | ~205 MB | 84 MB | ~290 MB |
+  | 135M Q8_0 | 145 MB | 47 MB | ~195 MB |
+  | 135M Q4_0 | 92 MB | 47 MB | ~140 MB |
+  | 360M Q8_0 | 386 MB | 84 MB | ~470 MB |
+  | 360M Q4_0 | 229 MB | 84 MB | ~315 MB |
 
-  Also: int8 vs f32 activations; int8 vs f32 KV (confirms int8 KV holds up).
+  In the Q4_0 files the token embedding stays Q8_0: SmolLM2 ties it to the output layer, and
+  llama.cpp keeps that tensor at higher precision. The engine needs Q8_0 kernels in any case.
+  K-quants (Q4_K_M etc.) are better at the same size but cost more kernel work: consider them
+  only if Q4_0 loses too much.
 - **Pick** the lowest bits per token that fits the memory budget (to confirm on the oldest phone
-  we support). 360M int4 is the interesting one: a better model at ~290 MB.
+  we support). 360M Q4_0 is the interesting one: a better model at ~315 MB. If 135M Q8_0 wins,
+  the ggml-org file is used as is.
 - **Speed** needs the real engine; it's measured in the spike, as information.
-- The weight file header carries a format tag, so a later edition can add a format without
+- GGUF tensor types name the format, so a later edition can use another ggml type without
   restructuring.
 
 ## 1. Engine spike (go/no-go)
@@ -80,10 +108,11 @@ edition is pinned to its own engine build in R2, so old formats live in old buil
 As planned in DESIGN.md, kept small and throwaway-friendly:
 
 1. `runq.c`-style forward pass for SmolLM2 in Rust: RMSNorm, RoPE, GQA, SwiGLU; weights in the
-   format chosen in 0.5; KV cache that lives in WASM memory and is appended in place.
-   Confirms the choice (bits per token close to the Python simulation) rather than making it.
-2. Logits close to the f32 reference (top-k agreement, KL on a few hundred tokens); native vs
-   WASM in Chrome and Firefox **bit-identical**.
+   GGUF chosen in 0.5; KV cache that lives in WASM memory and is appended in place.
+   Confirms the choice (bits per token close to `llama-perplexity`'s) rather than making it.
+2. Logits close to the f32 reference (top-k agreement, KL on a few hundred tokens), and close to
+   **llama.cpp running the same GGUF** (an independent implementation on identical weights);
+   native vs WASM in Chrome and Firefox **bit-identical**.
 3. ms/token at context 16 / 1,024 / 4,096, 1 and 4 threads, against the POC table.
 
 **Go** if WASM 1-thread stays roughly flat with depth (target: ≤ 30 ms/token at 4,096, vs ~70+ now)
@@ -129,13 +158,24 @@ One crate, `no_std`-friendly numerics, no libm on the coding path.
 
 - **Numerics module:** our own `exp` (port of `coder.js`'s `dexp`), softmax, RMSNorm, fixed
   reduction order everywhere. No FMA contraction, no relaxed SIMD, no per-CPU code paths.
-- **Quantization of weights:** our own file format: header (edition, format tag, shapes,
-  hashes) + quantized blocks (format from 0.5) + scales. A small `requant` tool produces it from safetensors.
-- **Activation quantization:** per-row, within one token, in a fixed order. This makes a batched
-  prefill identical to one-token-at-a-time steps (the POC's dynamic quantization was per-batch,
-  which forced one token per call). Verify it; if true, **find gets batched and much faster**.
-- **Tokenizer:** byte-level BPE + the pre-tokenizer regex, vocab 49,152; test vectors against
-  HF `tokenizers` (Unicode, CJK, emoji, code, whitespace runs).
+- **Weights file: GGUF with standard ggml types** (Q8_0 / Q4_0, per 0.5). Standards through the
+  whole pipeline: llama.cpp can run our exact weights as a cross-check, the fallback engine
+  loads the same file, standard tools (`gguf-dump`, the HF viewer) can inspect it, and the
+  tokenizer lives in the same file. The engine reads llama.cpp's conventions: tensor names
+  (`blk.0.attn_q.weight`, …), metadata keys, and Q/K weights already permuted by its HF converter
+  for RoPE (an easy trap: apply RoPE the way llama.cpp does for these files).
+- **Loader:** a light GGUF crate (e.g. `ggus`, `gguf-rs`; check maturity), else our own parser
+  (~250 lines). Parsing doesn't touch the numerics, so a library costs no determinism. Not
+  candle just for this (it pulls in all of `candle-core`). Unaligned Q8_0 blocks (34 bytes) are
+  fine: WASM `v128.load` needs no alignment.
+- **Activation quantization: ggml's scheme.** As ggml does on CPU for Q8_0 and Q4_0 weights,
+  activations are quantized to Q8_0 blocks of 32 before each matrix multiply. It's per-row,
+  within one token, so a batched prefill is identical to one-token-at-a-time steps (the POC's
+  dynamic quantization was per-batch, which forced one token per call). Verify it; if true,
+  **find gets batched and much faster**. KV cache: Q8_0 as well (per 0.5).
+- **Tokenizer:** byte-level BPE + the pre-tokenizer regex, vocab 49,152, with vocab and merges
+  read from the GGUF metadata (one file, one hash for weights *and* tokenizer); test vectors
+  against HF `tokenizers` (Unicode, CJK, emoji, code, whitespace runs).
 - **Coder:** port the BigInt arithmetic coder exactly (2²⁴ totals, freq ≥ 1, shift at 2⁴⁰ by 32,
   last symbol absorbs remainder). Tested **without the model** by feeding synthetic frequency
   tables and comparing against `coder.js`: the coder spec carries over unchanged.
@@ -145,6 +185,9 @@ One crate, `no_std`-friendly numerics, no libm on the coding path.
   vectors.
 - **Tests:** round-trip (empty, Unicode, gibberish, cap-length), coder vectors, tokenizer vectors,
   golden decode fingerprints at 256 / 1,024 / 4,096 tokens.
+- **Tiny test model in the repo:** same architecture, random weights from a fixed seed (2 layers,
+  small vocab, a few KB), written as a GGUF with `gguf-py` by a script. Kernel, KV-cache, rolling-window and coder tests run on it in
+  milliseconds with no download; only golden fingerprints need the real weights (cached in CI).
 
 ## 3. WASM and worker
 
@@ -155,8 +198,8 @@ One crate, `no_std`-friendly numerics, no libm on the coding path.
   `find(text)`, `selftest`. The protocol must stay backward compatible: old editions' engines
   keep being loaded by newer apps.
 - **Memory budget: decided by peak memory, not speed.** Context 4,096 (cap or rolling window),
-  int8 KV cache ≈ 11.5 KB/token → 47 MB (POC: ~190 MB). Weights ~140 MB. **Peak ≈ 190 MB.**
-  (Figures for 135M int8; the model and format chosen in 0.5 set the real ones.)
+  Q8_0 KV cache ≈ 11.5 KB/token → 47 MB (POC: ~190 MB). Weights 145 MB. **Peak ≈ 195 MB.**
+  (Figures for 135M Q8_0; the model and GGUF chosen in 0.5 set the real ones.)
   - **One KV slot: only the current document keeps decoder state.** Opening another document
     reuses it. Caching previous documents' state (the POC kept 4) would cost 47 MB each for
     little gain.
@@ -203,7 +246,7 @@ Build on `design/crt.css` and `design/crt-layout.js` (ported to TS); match
 
 ## 6. Edition freeze (`v1`)
 
-- Lock: model + revision, weight file hash, engine commit, token cap (keep 4,096 unless the spike
+- Lock: model + revision, GGUF hash (weights and tokenizer), engine commit, token cap (keep 4,096 unless the spike
   says otherwise), page size, coder constants. One `EDITION` record; the app shows it.
 - Upload the edition's weights and engine `.wasm` to R2 under immutable, hash-named keys
   (`editions/v1/…`). App deploys never touch them.
@@ -227,7 +270,7 @@ share addresses.
 
 ## Open questions
 
-- 135M or 360M, int8 or int4, for edition 1? (Phase 0.5.)
+- 135M or 360M, Q8_0 or Q4_0, for edition 1? (Phase 0.5.)
 - Rolling context (1b): do it? (If done: W = 4,096, no cap, no deep links.)
 - Memory budget: what peak is fine on the oldest phone we want to support? (Feeds 0.5.)
 - Canonical vs shortest tokenization for find (DESIGN.md, known limitations): leave as is for v1?
