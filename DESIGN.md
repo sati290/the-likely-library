@@ -135,6 +135,7 @@ These are the rules everything else depends on:
 - `coder.js`: deterministic `exp`, quantization, BigInt arithmetic coder, base32 addresses.
 - `bench.html`: benchmark/determinism tool. Decodes a fixed address with
   `?threads=N&tokens=…&dtype=…&addr=…` and prints tok/s plus a fingerprint every 256 tokens.
+- `design/crt.html`: static UI mock (fake data) for the visual direction; `design/snaps/` has screenshots.
 - `serve.py`: static server with cross-origin isolation headers (needed only for `threads > 1`).
 - Run: `python -m http.server 8765 --bind 127.0.0.1` (or `python serve.py 8765`) in
   this folder, then open `http://127.0.0.1:8765/`.
@@ -191,6 +192,31 @@ These are the rules everything else depends on:
   599-character address (2,995 bits for a 2,993.4-bit cost). It opens as pages of
   256 / 256 / 28 tokens; page 3 is marked as the end, and the pages join back to
   exactly the original text, with no broken characters.
+
+## Visual direction
+
+We can't borrow libraryofbabel.info's look, and we don't want to. Babel is the pure elegance of
+mathematics; this library is its "high tech", but still retro, counterpart. So the look is a phosphor
+CRT terminal: one glowing colour on black, a monospace font, scanlines, a rounded screen edge.
+
+The mock in `design/crt.html` compares three layouts, each available in several phosphor colours
+and fonts (screenshots in `design/snaps/`):
+
+- **A, shell session:** a `lib>` prompt with typed commands. Rejected: we don't want to make the
+  reader type commands.
+- **B, catalogue terminal: chosen.** A full-screen screen in the style of an 80s library catalogue
+  terminal: a framed address field, the document, a status line (page, tokens, bits, address
+  length, shortest address) and a clickable function-key bar (open, random, find, prev/next, stop).
+- **C, split-pane workstation:** the document beside a live panel (stats, bits per token as it is
+  written). Not chosen, but its panel may be folded into B later.
+
+Worth keeping in any layout: **surprisal shading**. Each token's brightness follows how many bits
+it cost, so predictable text is dim and surprising words glow. It shows the library's idea right
+on the page, and the decoder already has every token's probability.
+
+Still open: phosphor colour (amber and green both work), the font (VT323 has the most character
+but is tiring to read at length; IBM Plex Mono reads more easily), and whether to show addresses
+as `0.<address>`.
 
 ## Next: the engine for the real project
 
