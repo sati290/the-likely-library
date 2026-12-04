@@ -43,7 +43,12 @@ engine, from the real hosting, end to end, before the CRT look is touched.
 
 ## 0. Decisions and setup
 
-- **Public repo, permissive license** (MIT or Apache-2.0; SmolLM2 itself is Apache-2.0).
+- **Public repo, dual-licensed MIT OR Apache-2.0** (the Rust convention): `LICENSE-MIT` and
+  `LICENSE-APACHE` at the root. A `THIRD_PARTY_NOTICES` file credits SmolLM2 (Apache-2.0), ggml
+  (MIT, needed if engine code is ported from it), the fonts (OFL 1.1, bundled unmodified; check
+  the Reserved Font Name before subsetting) and the crates (generated with `cargo about`). The
+  model's license is served next to the weights in R2, and the about band credits the model. No
+  GPL dependencies; check the GGUF loader crate's license when picking it.
 - **Repo.** Keep this repo: a Cargo workspace in `engine/`, the front end in `app/` with a root
   `package.json`, the POC moved to `poc/` so it still runs as a reference.
 - **Toolchain.** TypeScript + Vite, no UI framework; Rust → WASM via `wasm-bindgen`; one script
@@ -276,7 +281,9 @@ The "not designed yet" list in design/UI.md, each a short design round then buil
 ## 8. Launch
 
 Custom domain on the Cloudflare Worker (name: *The Likely Library* for now, may change), a service worker for offline use after the first visit,
-a short about/how-it-works page. Check Rocket Loader and similar optimisations are off. Then:
+a short about/how-it-works page. Check Rocket Loader and similar optimisations are off. Check the notices are complete:
+`THIRD_PARTY_NOTICES` matches what actually ships (regenerate the crate list, fonts, ggml if
+ported), the model license sits next to the weights in R2, and the about band credits the model. Then:
 share addresses.
 
 ## Open questions
@@ -299,5 +306,5 @@ share addresses.
 - **Addresses stay base32 after a fixed `0.`.** No Borges-style hall/shelf/volume formatting.
 - **Old editions: might be kept, no promises.** The edition is in every link; a supported
   edition is served; an unsupported one opens in the current edition with a warning. No stable addresses before `v1`.
-- **Public repo, permissive license.**
+- **Public repo, dual-licensed MIT OR Apache-2.0.**
 - **Name:** *The Likely Library*, may still change.
