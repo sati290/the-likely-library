@@ -93,16 +93,14 @@ html:has(> .crt), .crt { margin: 0; height: 100%; }
 .crt-box > .ttl { position: absolute; top: calc(var(--row) * -.5); left: 1.5ch; padding: 0 1ch; background: var(--bg); line-height: var(--row); }
 .crt-box.on { border-color: var(--fg); }
 .crt-box[hidden] { display: none; }
-.crt-box input { flex: 1; min-width: 0; font: inherit; color: var(--fg); background: transparent; border: 0; outline: none;
-                 text-shadow: inherit; padding: 0; text-overflow: ellipsis; caret-color: var(--fg); }
-.crt-box input::placeholder, .crt-box textarea::placeholder { color: var(--dim); opacity: 1; }
-/* the address wraps onto up to 3 lines, then scrolls inside the box */
+.crt-box textarea::placeholder { color: var(--dim); opacity: 1; }
+/* address and find text wrap onto up to 3 lines, then scroll inside the box */
 .crt-box.multi { align-items: flex-start; }
 .crt-box textarea { flex: 1; min-width: 0; font: inherit; color: var(--fg); background: transparent; border: 0; outline: none;
                     text-shadow: inherit; padding: 0; margin: 0; resize: none; caret-color: var(--fg);
                     word-break: break-all; overflow-y: auto; scrollbar-width: none;
                     field-sizing: content; min-height: var(--row); max-height: calc(var(--row) * 3); }
-.crt-box .act { font: inherit; color: var(--fg); background: none; border: 0; padding: 0; cursor: pointer; text-shadow: inherit; white-space: nowrap; }
+.crt-box textarea.prose { word-break: normal; overflow-wrap: anywhere; } /* find text: wrap at words */
 
 .crt-doc { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; margin: calc(var(--row) * .5) 0;
            white-space: pre-wrap; overflow-wrap: anywhere; position: relative; }
@@ -127,6 +125,13 @@ html:has(> .crt), .crt { margin: 0; height: 100%; }
 .crt-panel > .ttl { display: inline-block; margin-bottom: calc(var(--row) * .5); background: var(--fg); color: var(--bg);
                     text-shadow: none; padding: 0 1ch; }
 .crt-panel .k { display: inline-block; min-width: 13ch; }
+
+/* boot screen: while the model loads (or fails to), it replaces the whole UI.
+   Set .crt-boot on the root; .crt-boot-screen is the first child of .crt-tty. */
+.crt-boot-screen { display: none; }
+.crt-boot .crt-tty > :not(.crt-boot-screen) { display: none; }
+.crt-boot .crt-boot-screen { display: block; flex: 1; min-height: 0; overflow: auto; scrollbar-width: none; white-space: pre-wrap; }
+.crt-boot .crt-band { visibility: hidden; }
 
 /* ---- bands (desktop: beside the monitor; mobile: in a sheet) ---------------- */
 .crt-menu, .crt-touch, .crt-sheet-close { display: none; }

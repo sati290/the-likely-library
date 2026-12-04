@@ -38,6 +38,7 @@
   </aside>
 
   <div class="crt-monitor"><div class="crt-screen"><div class="crt-tty">
+    <div class="crt-boot-screen" id="boot"></div>
     <div class="crt-hdr">
       <span class="inv">THE LIKELY LIBRARY</span>
       <span class="dim only-d">EDITION V1-POC</span>
@@ -46,8 +47,8 @@
     </div>
     <label class="crt-box multi" id="addrBox"><span class="ttl">ADDRESS</span><span class="dim">0.</span>
       <textarea id="addr" rows="1" spellcheck="false" autocomplete="off" placeholder="type or paste an address, or press F3"></textarea></label>
-    <label class="crt-box on" id="findBox" hidden><span class="ttl">FIND A TEXT</span><span class="dim">&gt;</span>
-      <input id="find" spellcheck="false" autocomplete="off"><button class="act" type="button">[ENTER]</button></label>
+    <label class="crt-box multi on" id="findBox" hidden><span class="ttl">FIND A TEXT</span><span class="dim">&gt;</span>
+      <textarea id="find" class="prose" rows="1" spellcheck="false" autocomplete="off" placeholder="type any text, ENTER to find its address"></textarea></label>
     <div class="crt-doc" id="doc"></div>
     <div class="crt-stat" id="stat"></div>
     <div class="crt-keys" id="keys"></div>
@@ -147,18 +148,19 @@ FIND finds the address of a text you type.</span>`);
     keys({ off: ['PREV', 'NEXT', 'STOP'] });
   },
   loading: () => {
-    setAddr('');
-    $('doc').innerHTML = doc(`LOADING THE LIBRARY
+    body.classList.add('crt-boot');
+    $('boot').innerHTML = `<span class="inv">THE LIKELY LIBRARY</span>  <span class="dim">EDITION V1-POC</span>
 
-<span class="dim">MODEL    </span>SMOLLM2-135M Q8
-<span class="dim">REVISION </span>d0ae683
-<span class="dim">ENGINE   </span>WASM, 1 THREAD
+<span class="dim">MODEL     </span>SMOLLM2-135M Q8
+<span class="dim">REVISION  </span>d0ae683
+<span class="dim">ENGINE    </span>WASM, 1 THREAD
+<span class="dim">CODER     </span>ARITHMETIC, 2^24 TABLES
 
-<span class="crt-meter">${meter(.54, 32)}</span>  74 / 137 MB
+<span class="dim">FETCHING WEIGHTS</span>
+<span class="crt-meter only-d">${meter(.54, 40)}</span><span class="crt-meter only-m">${meter(.54, 16)}</span>  74 / 137 MB
 
-<span class="dim">Downloaded once, then kept by the browser.</span>`);
-    stat('LOADING MODEL', '<b>74</b> / 137 MB');
-    keys({ off: KEYS.map((k) => k[1]).filter((l) => l !== 'HELP') });
+<span class="dim">Downloaded once, then kept by the browser.</span>
+<span class="crt-cur"></span>`;
   },
   writing: () => {
     setAddr(ADDR);
@@ -195,7 +197,7 @@ FIND finds the address of a text you type.</span>`);
   },
   find: () => {
     setAddr(ADDR);
-    $('findBox').hidden = false; $('find').value = FIND_TEXT;
+    $('addrBox').hidden = true; $('findBox').hidden = false; $('find').value = FIND_TEXT; refitFind?.();
     $('doc').innerHTML = doc(`<span class="dim">FOUND</span>
 
 ${toks(FIND_TEXT).join('')}
@@ -204,9 +206,9 @@ ${toks(FIND_TEXT).join('')}
 
 <a href="#">0.${FIND_ADDR}</a>
 
-<span class="dim">${FIND_ADDR.length} characters, 12 tokens, 88.9 bits. <span class="only-d">Press F2 to open it.</span><span class="only-m">OPEN opens it.</span></span>`);
+<span class="dim">${FIND_ADDR.length} characters, 12 tokens, 88.9 bits. <span class="only-d">F2 opens it, ESC goes back.</span><span class="only-m">OPEN opens it.</span></span>`);
     stat('FOUND', '<b>12</b> TOK', '<b>88.9</b> BITS', '<b>18</b> CHARS');
-    keys({ hot: ['FIND'], off: ['PREV', 'NEXT', 'STOP'] });
+    keys({ hot: ['FIND'], off: ['PREV', 'NEXT'] });
   },
   help: () => {
     STATES.page();
@@ -238,21 +240,26 @@ SHORTEST ADDRESS  <span class="inv">PASS</span>
 <span class="dim">Run it in another browser: the fingerprint must match.</span></div>`);
   },
   error: () => {
-    setAddr('');
-    $('doc').innerHTML = doc(`<span class="inv">COULD NOT LOAD THE MODEL</span>
+    body.classList.add('crt-boot');
+    $('boot').innerHTML = `<span class="inv">THE LIKELY LIBRARY</span>  <span class="dim">EDITION V1-POC</span>
+
+<span class="dim">MODEL     </span>SMOLLM2-135M Q8
+<span class="dim">FETCHING WEIGHTS</span>  <span class="inv">FAILED</span>
+
+COULD NOT LOAD THE MODEL
 
 <span class="dim">network error: failed to fetch onnx/model_quantized.onnx</span>
 
-Check the connection and reload the page.`);
-    stat('<span class="err">ERROR</span>', 'NOTHING LOADED');
-    keys({ off: KEYS.map((k) => k[1]).filter((l) => l !== 'HELP') });
+Check the connection and reload the page.
+<span class="crt-cur"></span>`;
   },
 };
 
-let refit;
+let refit, refitFind;
 function setAddr(a) { $('addr').value = a; refit?.(); }
 function show(state) {
-  $('findBox').hidden = true;
+  $('findBox').hidden = true; $('addrBox').hidden = false;
+  body.classList.remove('crt-boot');
   document.querySelectorAll('.crt-panel').forEach((p) => p.remove());
   (STATES[state] || STATES.page)();
   $('doc').scrollTop = 0;
@@ -283,9 +290,10 @@ addEventListener('hashchange', readHash);
 
 watchLayout(body, ({ mode, width, row }) => {
   $('info').textContent = `${innerWidth}×${innerHeight} · ${mode} · screen ${Math.round(width)}px · row ${row.toFixed(1)}px`;
-  refit?.();
+  refit?.(); refitFind?.();
 });
 refit = autoSize($('addr'));
+refitFind = autoSize($('find'));
 readHash();
 const tick = () => { $('clock').textContent = new Date().toTimeString().slice(0, 8); };
 tick(); setInterval(tick, 1000);

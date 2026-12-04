@@ -66,14 +66,16 @@ A grid of 26 rows that always fills the screen height, so the screen shows the s
 size, only bigger or smaller. Document text is at most 84 columns wide. Top to bottom:
 
 1. **Header (1 row).** `THE LIKELY LIBRARY` in inverse video, the edition, a clock.
-2. **Address box.** The address after a fixed `0.`. It wraps onto up to 3 lines and scrolls inside
-   the box after that. It's editable: typing or pasting an address and pressing F2 opens it. It's a
-   textarea that sizes to its text (`field-sizing: content`, or `autoSize()` from `crt-layout.js`
-   where that isn't supported).
-3. **Find box (only while finding, 1 line).** The text to find, and `[ENTER]`.
-4. **Document.** The page text. It scrolls if it doesn't fit (dense pages, or a 3-line address).
-5. **Status line (1 row).** What's going on and the numbers that matter.
-6. **Function keys (1 row).** `F1 HELP  F2 OPEN  F3 RANDOM  F4 FIND  ← PREV  → NEXT  ESC STOP`.
+2. **Address box.** The address after a fixed `0.` (kept on purpose: an address is a point in
+   [0, 1)). It wraps onto up to 3 lines and scrolls inside the box after that. It's editable: typing
+   or pasting an address and pressing F2 opens it. It's a textarea that sizes to its text
+   (`field-sizing: content`, or `autoSize()` from `crt-layout.js` where that isn't supported).
+   **While finding, the find box takes its place:** `FIND A TEXT`, a `>` prompt, the text (also up
+   to 3 lines, wrapping at words; class `prose`). ENTER finds; F2 opens the found address; ESC goes
+   back to the address box.
+3. **Document.** The page text. It scrolls if it doesn't fit (dense pages, or a 3-line address).
+4. **Status line (1 row).** What's going on and the numbers that matter.
+5. **Function keys (1 row).** `F1 HELP  F2 OPEN  F3 RANDOM  F4 FIND  ← PREV  → NEXT  ESC STOP`.
    They're buttons as well as keys. A key that does nothing in the current state is dimmed; the key
    that's in progress blinks.
 
@@ -94,18 +96,25 @@ Each one is in `reference.html#state=<name>`, and in `snaps/state-<name>.png`.
 | State | Document area | Status line | Keys |
 |---|---|---|---|
 | `home` | What the library is, and what F2 / F3 / F4 do | `NO DOCUMENT OPEN` | PREV, NEXT, STOP off |
-| `loading` | Model, revision, engine, download meter | `LOADING MODEL 74 / 137 MB` | only HELP |
+| `loading` | **Full screen** (boot screen): model, revision, engine, coder, download meter, cursor | (none) | (none) |
 | `writing` | The page as it's written, block cursor at the end | Page, meter, tokens, tok/s | STOP blinks; PREV, NEXT off |
 | `page` | The page | Page n/m, tokens, bits, address length | PREV off on page 1 |
 | `stopped` | The part written, then `── STOPPED · → TO CARRY ON ──` | Where it stopped | NEXT carries on |
 | `end` | Last page, `── END OF TEXT ──`, the shortest address as a link | Page n/n · END, shortest length | NEXT off |
 | `limit` | Last page, `── TOKEN LIMIT ──` and why it stops | Page 16/16 · LIMIT | NEXT off |
-| `find` | The text, and its address as a link | Found, tokens, bits, length | FIND lit |
+| `find` | Find box in the address box's place; the text, and its address as a link | Found, tokens, bits, length | FIND lit; ESC goes back |
 | `help` | Panel over the page: one-paragraph idea, the keys | (unchanged) | HELP lit; ESC closes |
 | `selftest` | Panel: pass/fail, address, bits, fingerprint, edition | (unchanged) | |
-| `error` | What failed, the raw error, what to do | `ERROR` in inverse | only HELP |
+| `error` | **Full screen** (boot screen): what failed, the raw error, what to do | (none) | (none) |
 
 How self-test is reached isn't designed yet (a key in help, or a link in the edition band).
+
+**Boot screen.** While the model loads, or if it fails to, the boot screen replaces the whole UI:
+header, address, status line and keys are gone, and the bands are hidden (they keep their space, so
+nothing jumps when the UI appears). Set `.crt-boot` on the root; the boot screen is the
+`.crt-boot-screen` element at the top of `.crt-tty`. It reads like a terminal starting up: the
+title, the edition's parts, a meter, a blinking cursor. Errors here are load errors; errors after
+loading (a failed decode) would show in the normal UI, which isn't designed yet.
 
 ## Not designed yet
 
@@ -114,4 +123,3 @@ How self-test is reached isn't designed yet (a key in help, or a link in the edi
 - How the reader changes the settings.
 - Page turning by swiping on phones.
 - Focus order and screen-reader labels (the keys are real buttons; the rest is untested).
-- Whether to keep `0.` in front of addresses.
