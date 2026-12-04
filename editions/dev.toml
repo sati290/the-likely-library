@@ -1,0 +1,109 @@
+# Edition record: dev (development, no stable addresses).
+#
+# What defines the weights: pinned sources, a pinned llama.cpp, and the commands that turn one into
+# the other. `tools/weights.py` fetches, builds and checks against this file (docs/DESIGN.md,
+# *Model and weights*). Until Phase 0.5 picks one, it lists all four candidates.
+
+[llama_cpp]
+repo = "https://github.com/ggml-org/llama.cpp"
+tag = "v1.1.1"
+commit = "1579b02545274244eb159d204218d8dfab37baf0"
+
+# Placeholders: {python}, {llama_cpp}, {bin}, {src}, {name}, {in}, {out}, {type}.
+# {src} must be a directory named after the repo (SmolLM2-135M): the converter derives
+# general.basename and general.finetune from the directory name, so it changes the GGUF's hash.
+[commands]
+convert = "{python} {llama_cpp}/convert_hf_to_gguf.py {src} --outtype f32 --model-name {name} --outfile {out}"
+# Tied embedding and output pinned to Q8_0, so they don't depend on llama.cpp's fallback rules.
+quantize = "{bin}/llama-quantize --token-embedding-type q8_0 --output-tensor-type q8_0 {in} {out} {type} 1"
+
+# Hugging Face repos at pinned commits. SHA-256 per file: from the Hub for LFS files, computed on
+# first fetch for the others.
+
+[sources.smollm2-135m]
+repo = "HuggingFaceTB/SmolLM2-135M"
+commit = "93efa2f097d58c2a74874c7e644dbc9b0cee75a2"
+license = "Apache-2.0"
+
+[sources.smollm2-135m.files]
+"README.md" = "d1ba68cae64a89b6b434b11526e6e2271ee5ffd2c914ec35ed515f9d84c6085c"
+"config.json" = "1d556eab73b69c7f11f64c557a2f9c6f440bd4c6b89bb2584a6b498c92603843"
+"generation_config.json" = "2056c988e990b0d13670f63f2f3b87b3b6d07edaf7a3416998ba27dab2d8a059"
+"merges.txt" = "0b54e8aa4e53d5383e2e4bc635a56b43f9647f7b13832d5d9ecd8f82dac4f510"
+"special_tokens_map.json" = "e786b595b9a23148bf1630df78d9037a048ea671e48bfd3549a1e3c233742bb3"
+"tokenizer.json" = "9ca9acddb6525a194ec8ac7a87f24fbba7232a9a15ffa1af0c1224fcd888e47c"
+"tokenizer_config.json" = "4bb9af56a342753d39374f4016a16574cab299fe088e896f425ce3c433f61424"
+"vocab.json" = "82b84012e3add4d01d12ba14442026e49b8cbbaead1f79ecf3d919784f82dc79"
+"model.safetensors" = "80521b40281d6ce74e35c9282c22539e75aa0ac8578892b2a59955ef78d55da1"
+
+[sources.smollm2-360m]
+repo = "HuggingFaceTB/SmolLM2-360M"
+commit = "f8027fd0eaeea54caa13c31d31b9fdc459c38b49"
+license = "Apache-2.0"
+
+[sources.smollm2-360m.files]
+"README.md" = "631f842e4a02262e07fc522ede86c816114541319dea53dbf86bac4539a24ac9"
+"config.json" = "34f7801487078de7e434e19162c497e5cc6ff397080e40e8586627cb68a5168a"
+"generation_config.json" = "2056c988e990b0d13670f63f2f3b87b3b6d07edaf7a3416998ba27dab2d8a059"
+"merges.txt" = "0b54e8aa4e53d5383e2e4bc635a56b43f9647f7b13832d5d9ecd8f82dac4f510"
+"special_tokens_map.json" = "e786b595b9a23148bf1630df78d9037a048ea671e48bfd3549a1e3c233742bb3"
+"tokenizer.json" = "9ca9acddb6525a194ec8ac7a87f24fbba7232a9a15ffa1af0c1224fcd888e47c"
+"tokenizer_config.json" = "4bb9af56a342753d39374f4016a16574cab299fe088e896f425ce3c433f61424"
+"vocab.json" = "82b84012e3add4d01d12ba14442026e49b8cbbaead1f79ecf3d919784f82dc79"
+"model.safetensors" = "7aaff6661428bed033abba9522bec81938678642cca3181fe752b6ca9e1e540f"
+
+# Third-party file, for the cross-check only (made by llama.cpp's maintainers from the same 135M
+# commit). Never an edition's weights.
+[sources.ggml-org-135m-q8_0]
+repo = "ggml-org/SmolLM2-135M-GGUF"
+commit = "1076b85d135017971845b19b8d07df1479155988"
+
+[sources.ggml-org-135m-q8_0.files]
+"SmolLM2-135M-Q8_0.gguf" = "813966e2b5e5aba261f6f198849a13b815db3c77bf4e389e72aa1e0f35a0d455"
+
+# Outputs, in build order. `from` is a source (convert) or an earlier output (quantize).
+# Checked 2026-12-04: rebuilds give the same SHA-256, and SmolLM2-135M-Q8_0's 272 tensors are
+# byte-identical to ggml-org's file (only metadata differs: general.basename and
+# tokenizer.ggml.clean_spaces, added by the newer converter).
+
+[[gguf]]
+name = "SmolLM2-135M-F32"
+from = "smollm2-135m"
+model_name = "SmolLM2-135M"
+size = 539845248
+sha256 = "78021ce9cd70dec6d466b5788af5da71b6ab5a33233909992a695bfa63edaa72"
+
+[[gguf]]
+name = "SmolLM2-135M-Q8_0"
+from = "SmolLM2-135M-F32"
+type = "Q8_0"
+size = 144810624
+sha256 = "025c4d364533a98855ad06afecc834155e1f28059f165d3a38f1d69452370bf5"
+
+[[gguf]]
+name = "SmolLM2-135M-Q4_0"
+from = "SmolLM2-135M-F32"
+type = "Q4_0"
+size = 91726464
+sha256 = "7fef5543c9cd29450c37385430aea157953219e72e97209de402b83ecb3b5965"
+
+[[gguf]]
+name = "SmolLM2-360M-F32"
+from = "smollm2-360m"
+model_name = "SmolLM2-360M"
+size = 1449070784
+sha256 = "fc8b787eada358f5ddfe233d0f599f654560675dc9f851f67fc5a4b9aab4526b"
+
+[[gguf]]
+name = "SmolLM2-360M-Q8_0"
+from = "SmolLM2-360M-F32"
+type = "Q8_0"
+size = 386404544
+sha256 = "6b689a046bdedaf276575c51e5b6289e77c897e0c22c5ddfdbb7cb24ad6b26f2"
+
+[[gguf]]
+name = "SmolLM2-360M-Q4_0"
+from = "SmolLM2-360M-F32"
+type = "Q4_0"
+size = 229118144
+sha256 = "4338cd87e3c376b4854e7de16fa92841eff33e6a67143a6662fb172126ce46fb"

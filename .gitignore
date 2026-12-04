@@ -1,2 +1,3 @@
 docs/design/snaps/
 engine/target/
+.cache/

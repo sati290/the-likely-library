@@ -163,11 +163,26 @@ the tokenizer), engine commit (every kernel's operation order, `exp`), coder con
   row before each matrix multiply (as ggml does on CPU): dot products are integer within each
   32-value block, combined through the fp16 scales in a fixed float order, and batch shape
   doesn't matter. KV cache in Q8_0. An f32 reference path exists natively, for checks only.
-- **Weights are not in git** (90–400 MB per edition). The repo holds the **edition record**: GGUF
-  source (repo + commit, or llama.cpp version + commands) and SHA-256. Public R2 holds the
-  canonical GGUF, with the model's license next to it; a private R2 archive keeps the source
-  safetensors (and any third-party file used). Locally, a script fetches into a git-ignored cache
-  and checks the hash.
+- **Every GGUF is made by us,** from HuggingFaceTB's base safetensors at a pinned commit, with
+  llama.cpp at a pinned release: `convert_hf_to_gguf.py --outtype f32` (lossless from bf16, and
+  the native f32 reference), then `llama-quantize` with the token embedding and output pinned to
+  Q8_0. Same recipe for every candidate, so they differ only in model and type. The build is
+  reproducible (same SHA-256 on a rebuild), and our 135M Q8_0's tensors are byte-identical to
+  ggml-org's file.
+  - **The converter reads metadata from the source directory's name** (`general.basename`,
+    `general.finetune`): the directory must be named after the repo (`SmolLM2-135M`), or the
+    hash changes. Found when a cache directory named `smollm2-135m@93efa2f` put
+    `general.finetune = "135m@93efa2f"` into the file.
+  - **Downloads come in parallel 8 MB chunks:** Hugging Face's CDN sometimes throttled a single
+    connection to ~35 KB/s, and eight fixed ranges still stalled on one slow connection.
+  - **Rejected: published GGUFs as the source.** ggml-org's covers only 135M; the third-party
+    360M files have sloppy metadata or no Q4_0, and a third party's file pins their recipe, not
+    ours. ggml-org's 135M Q8_0 (made from the same commit) is kept as a cross-check only.
+- **Weights are not in git** (90–400 MB per edition). The repo holds the **edition record**
+  (`editions/<edition>.toml`): sources (repo, commit, SHA-256 per file), llama.cpp tag and commit,
+  the commands, and each GGUF's SHA-256. `tools/weights.py` fetches into the git-ignored `.cache/`,
+  builds, and checks every hash. From Phase 2.5, public R2 holds the canonical GGUF, with the
+  model's license next to it, and a private R2 archive keeps the source safetensors.
 
 ## Engine
 
