@@ -24,8 +24,8 @@ done:
 
 1. llama.cpp cloned at the record's tag, checked against its commit (`.cache/llama.cpp/`).
 2. `tools/.venv`, synced with `uv sync --locked` to `tools/uv.lock` (see below).
-3. llama.cpp's tools: `llama-quantize` for the GGUFs, plus `llama-perplexity` and
-   `llama-completion` for Phase 0.5 (`.cache/llama.cpp/build/bin/`).
+3. llama.cpp's tools: `llama-quantize` for the GGUFs, plus `llama-perplexity` and the shared
+   `llama` library for `measure.py` (`.cache/llama.cpp/build/bin/`).
 4. The sources, downloaded with `huggingface_hub` (Xet, 8 parallel connections) at the pinned
    commit and hash-checked (`.cache/hf/`).
 5. The GGUFs, each checked against its pinned hash (`.cache/weights/`).
