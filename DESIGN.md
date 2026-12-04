@@ -281,6 +281,40 @@ speed or effort problem.
 - **WebGPU engines** (WebLLM, Transformers.js on WebGPU): ruled out for the mapping, since GPU
   float results vary between vendors and drivers.
 
+## Next: stack and hosting for the real project
+
+### Hosting: Cloudflare
+- **Workers with static assets** (not Pages, which Cloudflare is folding into Workers): one
+  `wrangler` config for the app files, an R2 binding and the response headers.
+- **Weights in R2, not static assets.** Static assets are capped at 25 MiB per file; the
+  weights are about 140 MB. R2 has free egress, which matters when every visitor downloads them.
+- **Served by the Worker on the same origin** (`/w/…` reads R2). With COOP/COEP on (needed for
+  WASM threads), a cross-origin weights URL would also need CORP/CORS headers; same origin avoids
+  that. The Worker sets `Cache-Control: immutable`, supports range requests and sends
+  `Content-Length`, so the boot meter shows real progress.
+- **Editions live in R2, apart from app deploys.** Each edition's weights *and* engine `.wasm` sit
+  under immutable, hash-named keys (`editions/v1/<sha256>.bin`). An app deploy can't change an
+  edition, and an old `#e=v1` link loads exactly the engine it was made with. The cost: the
+  worker message protocol has to stay backward compatible.
+- **Don't trust the bytes in transit.** Compression is fine; Rocket Loader and similar
+  optimisations stay off. The client checks the weights' hash after download.
+- **COOP/COEP on every response from day one**, R2-served files included. Easy to set from the
+  start, awkward to add later, even if the spike shows threads aren't worth it.
+
+### Front end: TypeScript, Vite, no framework
+- **Vite** for TypeScript, module Web Workers, `.wasm` and hashed filenames. Its dev server sends
+  COOP/COEP and replaces `serve.py`; `wrangler dev` for a production-like check.
+- **No UI framework.** A fixed grid with about ten states: plain TS modules and a small state
+  machine, reusing `crt.css` and `crt-layout.js` (ported to TS).
+- **No numerics in TypeScript.** Coder, `exp`, quantization and tokenizer all live in the Rust
+  engine, so the TS build (esbuild) can't affect any address.
+- **Rust → WASM via `wasm-bindgen`**, with a deliberately thin API: open, step, encode,
+  fingerprint. The Rust build runs before Vite.
+- **One repo, two toolchains:** a Cargo workspace (`engine/`) and a root `package.json`
+  (`app/`); one script builds the WASM, then the app.
+- **Tests:** Vitest for TS logic (paging, URL state, state machine); Playwright for the
+  cross-browser fingerprint check.
+
 ## Known limitations and open questions
 - **Not yet verified across browsers.** Firefox and Safari fingerprints are still untested.
 - **Non-canonical tokenizations:** the same text can be reached through

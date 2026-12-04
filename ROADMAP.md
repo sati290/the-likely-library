@@ -4,10 +4,10 @@ From the POC to the real app. The POC settled what the library *is* (the mapping
 paging) and how it *looks* (`design/`). What's left is a new engine, the app on top of it, and a
 first edition that never changes once published.
 
-Background: [DESIGN.md](DESIGN.md) (mapping, determinism, why a new engine) and
+Background: [DESIGN.md](DESIGN.md) (mapping, determinism, why a new engine, stack and hosting) and
 [design/UI.md](design/UI.md) (the screen and every state).
 
-## The one rule that shapes the plan
+## The rules that shape the plan
 
 **An edition is frozen the moment its first address is shared.** Model weights, quantization,
 every kernel's operation order, `exp`, the tokenizer, the coder constants and the token cap all
@@ -15,31 +15,36 @@ define it. So the plan front-loads everything that touches numerics, proves it b
 platforms, and only then builds UI on top. UI work can change forever; engine work after the freeze
 means a new edition.
 
+**The full loop works before any design.** An unstyled app (plain HTML, no CSS) runs the real
+engine, from the real hosting, end to end, before the CRT look is touched.
+
 ## Phases at a glance
 
 | # | Phase | Ends with | Gate |
 |---|---|---|---|
-| 0 | Decisions and setup | Repo layout, open questions answered | — |
+| 0 | Decisions and setup | Repo layout, toolchain, Cloudflare skeleton | — |
 | 1 | Engine spike | Go / no-go on our own Rust engine | **Go/no-go** |
 | 2 | Engine core | Native CLI that decodes and encodes, test vectors | Tests green natively |
 | 3 | WASM and worker | Engine in a Web Worker, bit-identical to native | **Cross-browser identical** |
-| 4 | App: core loop | The `design/` states, wired to the real engine | Usable end to end |
-| 5 | Edition freeze | `v1` constants fixed, weights hosted, vectors published | **Freeze** |
-| 6 | App: the rest | Bands, settings, self-test entry, a11y, swipe | — |
-| 7 | Launch | Public site | — |
-
-Phases 4 and 6 can overlap with 2–3 against a fake engine (the worker protocol is the seam).
+| 4 | Bare app | Full loop in an unstyled page, deployed to Cloudflare | **Full loop works** |
+| 5 | App: design | The `design/` states on top of the bare app | — |
+| 6 | Edition freeze | `v1` constants fixed, weights and engine in R2, vectors published | **Freeze** |
+| 7 | App: the rest | Bands, settings, self-test entry, a11y, swipe | — |
+| 8 | Launch | Public site | — |
 
 ## 0. Decisions and setup
 
-- **Repo.** Recommendation: keep this repo, add `engine/` (Rust crate, native + WASM targets) and
-  `app/` (the real front end); move the POC to `poc/` so it still runs as a reference.
+- **Repo.** Keep this repo: a Cargo workspace in `engine/`, the front end in `app/` with a root
+  `package.json`, the POC moved to `poc/` so it still runs as a reference.
+- **Toolchain.** TypeScript + Vite, no UI framework; Rust → WASM via `wasm-bindgen`; one script
+  builds the WASM, then the app. Vitest and Playwright. (Why: DESIGN.md, *stack and hosting*.)
+- **Cloudflare skeleton.** A Worker with static assets, an R2 bucket bound to it, a `/w/…` route
+  serving R2 from the same origin, COOP/COEP on every response. Deploy a hello-world page and a
+  dummy 140 MB file early, to check headers, range requests, caching and `Content-Length`.
 - **Model for edition 1.** SmolLM2-135M (known speed) vs 360M (better text, ~2.7× slower). Decide
   after the spike's numbers; the engine shouldn't care beyond config.
 - **Weights source.** Requantize from the original `HuggingFaceTB/SmolLM2-135M` safetensors at a
   pinned revision, not from the ONNX export.
-- **Hosting.** Static site plus a weights file on our own host/CDN (immutable URL, content hash in
-  the edition). Threads need COOP/COEP headers, so the host must be able to send them.
 
 ## 1. Engine spike (go/no-go)
 
@@ -69,7 +74,7 @@ One crate, `no_std`-friendly numerics, no libm on the coding path.
   HF `tokenizers` (Unicode, CJK, emoji, code, whitespace runs).
 - **Coder:** port the BigInt arithmetic coder exactly (2²⁴ totals, freq ≥ 1, shift at 2⁴⁰ by 32,
   last symbol absorbs remainder). Tested **without the model** by feeding synthetic frequency
-  tables and comparing against `coder.js` — the coder spec carries over unchanged.
+  tables and comparing against `coder.js`: the coder spec carries over unchanged.
 - **API:** `Document { open(address), step() -> (token, bits), page(n) }`, `encode(text) ->
   address`, fingerprint of every frequency table.
 - **Native CLI:** `decode <addr>`, `encode <text>`, `fingerprint`, `bench`. Generates the test
@@ -83,33 +88,55 @@ One crate, `no_std`-friendly numerics, no libm on the coding path.
   so results don't depend on thread count.
 - **Runs in a Web Worker.** The UI thread never blocks, so the POC's per-token yield trick goes
   away. Protocol: `load` (progress), `open(addr)`, `next` (streams `{token text, bits}`), `stop`,
-  `find(text)`, `selftest`. Same messages from a **fake engine** for UI work.
+  `find(text)`, `selftest`. The protocol must stay backward compatible: old editions' engines
+  keep being loaded by newer apps.
 - **Memory budget:** int8 KV cache ≈ 11.5 KB/token → ~47 MB at 4,096 (POC: ~190 MB). Weights
   ~140 MB. Keep 4 documents' state, evict LRU; regenerate on return (deterministic).
 - **Cross-platform check in CI:** native vs Node (WASM) vs headless Chrome and Firefox, same
   fingerprints. Safari checked by hand until automated (WebKit via Playwright).
 
-## 4. App: core loop
+## 4. Bare app (no CSS)
 
-Build on `design/crt.css` and `design/crt-layout.js` as they are; match `design/reference.html`.
+The whole loop, unstyled: plain HTML elements, browser defaults, no `crt.css`. The point is to
+prove the engine, the worker, the hosting and the app logic together before any design work.
 
-- Boot screen with real download progress; weights cached (Cache API) and verified by hash.
-- States `home`, `loading`, `retrieving`, `page`, `stopped`, `end`, `limit`, `find`, `help`,
-  `error`, with surprisal shading from real per-token bits (tune the 14-bit ceiling here).
-- URL `#a=<address>&p=<page>`, deep links, back/forward, keyboard and touch bar.
+- Served from Cloudflare (`wrangler dev`, then a real deploy): app from static assets, weights and
+  engine `.wasm` from R2 through the Worker, with COOP/COEP.
+- Load: download with progress, Cache API, hash check; a load error shown as text.
+- Open an address, a random document, find a text and open its address; Prev / Next / Stop;
+  end-of-text and token limit; self-test with fingerprints.
+- URL `#a=<address>&p=<page>`, deep links, back/forward, keyboard keys.
 - Paging on characters of the full text (no split emoji/CJK), as in the POC.
-- **Prefetch the next page in the background** while the reader reads the current one.
-- Error state inside the normal UI (a decode failing after load) — needs a small design pass.
+- Per-token bits available to the page (a plain number or `title` is enough here).
+- **App logic separate from the DOM:** a state machine (states as in design/UI.md) plus a thin
+  view. Phase 5 swaps the view; the logic, tested with Vitest, stays.
 
-## 5. Edition freeze (`v1`)
+**Done when:** on the deployed site, in Chrome, Firefox and Safari, a shared deep link opens the
+same page with the same self-test fingerprint, and find → open round-trips.
+
+## 5. App: design
+
+Build on `design/crt.css` and `design/crt-layout.js` (ported to TS); match
+`design/reference.html`. A new view over the bare app's state machine.
+
+- Boot screen with the real download meter.
+- States `home`, `loading`, `retrieving`, `page`, `stopped`, `end`, `limit`, `find`, `help`,
+  `selftest`, `error`, with surprisal shading from real per-token bits (tune the 14-bit ceiling
+  here).
+- Layout modes (wide, stacked, mobile), touch bar.
+- **Prefetch the next page in the background** while the reader reads the current one.
+- Error state inside the normal UI (a decode failing after load): needs a small design pass.
+
+## 6. Edition freeze (`v1`)
 
 - Lock: model + revision, weight file hash, engine commit, token cap (keep 4,096 unless the spike
   says otherwise), page size, coder constants. One `EDITION` record; the app shows it.
+- Upload the edition's weights and engine `.wasm` to R2 under immutable, hash-named keys
+  (`editions/v1/…`). App deploys never touch them.
+- Edition in the URL (`#e=v1&a=…`); the app loads the engine and weights that edition names.
 - Publish the test vectors and the native CLI, so anyone can check an address offline.
-- Decide what a future edition means for old links: recommendation, the edition goes in the URL
-  (`#e=v1&a=…`), and the site keeps serving old editions' weights and engine builds.
 
-## 6. App: the rest
+## 7. App: the rest
 
 The "not designed yet" list in design/UI.md, each a short design round then build:
 
@@ -118,10 +145,11 @@ The "not designed yet" list in design/UI.md, each a short design round then buil
 - Swipe to turn pages on phones; focus order and screen-reader labels.
 - Bundle the fonts (no Google Fonts at runtime).
 
-## 7. Launch
+## 8. Launch
 
-Static deploy with COOP/COEP, weights on an immutable URL, a service worker for offline use after
-the first visit, a short about/how-it-works page. Then: share addresses.
+Custom domain on the Cloudflare Worker, a service worker for offline use after the first visit,
+a short about/how-it-works page. Check Rocket Loader and similar optimisations are off. Then:
+share addresses.
 
 ## Open questions
 
