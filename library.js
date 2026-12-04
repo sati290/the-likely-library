@@ -3,8 +3,7 @@
 // rejects this export's GroupQueryAttention when the KV cache is empty.
 import { AutoTokenizer, AutoModelForCausalLM, Tensor, env }
   from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
-import { quantize, arrange, cumIn, Interval, symbolAt, toAddress, fromAddress, toIndex, fromIndex,
-         intervalToAddress, intervalFromAddress, toIndexInterval, fromIndexInterval } from './coder.js';
+import { quantize, Interval, cumOf, symbolAt, toAddress, fromAddress } from './coder.js';
 
 // ---- the "edition": everything that defines the mapping ------------------------
 export const EDITION = {
@@ -50,54 +49,34 @@ const freq = new Uint32Array(V);
 
 function log2(x) { return Math.log2(x); } // display only, never on the coding path
 
-// Two ways to read an address (see DESIGN.md):
-//  point:    the address is the point 0.<bits>000... ; decode until EOS or the page limit.
-//  interval: the address is the dyadic interval [v/2^n, (v+1)/2^n) whose midpoint is that
-//            point; the page is only the tokens the WHOLE interval agrees on, so its cost
-//            can never exceed the address length.
-export const MODES = ['point', 'interval'];
-export const ORDERS = ['vocab', 'rank'];
-
-export function indexOf(address, mode) { return mode === 'interval' ? toIndexInterval(address) : toIndex(address); }
-export function addressAt(i, mode) { return mode === 'interval' ? fromIndexInterval(i) : fromIndex(i); }
-function addrOf(span, mode) { return mode === 'interval' ? intervalToAddress(span) : toAddress(span); }
-
-// Decode an address into a page. onToken(text, tokens) streams progress.
-// end: 'eos' (model ended the text), 'limit' (page full), 'open' (interval mode:
-// the address doesn't decide the next token).
-export async function decode(address, { mode = 'point', order = 'vocab', onToken, signal, fingerprint } = {}) {
-  const { v, n } = mode === 'interval' ? intervalFromAddress(address) : fromAddress(address);
+// Decode an address into a page. The address is the point 0.<bits>000...;
+// decoding runs until EOS or the page limit. onToken(text, tokens) streams progress.
+// end: 'eos' (model ended the text) or 'limit' (page full).
+export async function decode(address, { onToken, signal, fingerprint } = {}) {
+  const { v, n } = fromAddress(address);
   const step = stepper();
   const iv = new Interval();
   const tokens = [];
-  let bits = 0, fp = 0x811c9dc5, end = 'limit', span = null;
+  let bits = 0, fp = 0x811c9dc5, end = 'limit';
   let logits = await step(EDITION.eos);
   for (let i = 0; i < EDITION.pageTokens; i++) {
     if (signal?.aborted) throw new DOMException('aborted', 'AbortError');
     const T = quantize(logits, freq);
     if (fingerprint) fp = fnv(fp, freq);
-    const { of, ord } = arrange(freq, order);          // frequencies in coding order
-    const { sym: k, cum } = symbolAt(of, iv.target(v, n, T));
-    if (mode === 'interval' && iv.targetHi(v, n, T) >= cum + of[k]) {
-      end = 'open';
-      span = iv.shortestStraddling(of, T);
-      break;
-    }
-    const sym = ord ? ord[k] : k;
-    iv.narrow(cum, of[k], T);
-    bits -= log2(of[k] / T);
+    const { sym, cum } = symbolAt(freq, iv.target(v, n, T));
+    iv.narrow(cum, freq[sym], T);
+    bits -= log2(freq[sym] / T);
     if (sym === EDITION.eos) { end = 'eos'; break; }
     tokens.push(sym);
     onToken?.(detok(tokens), tokens);
     if (i + 1 < EDITION.pageTokens) logits = await step(sym);
   }
-  if (!span) span = mode === 'interval' ? iv.largestInside() : iv.shortest();
-  return { text: detok(tokens), tokens, bits, end, shortest: addrOf(span, mode),
+  return { text: detok(tokens), tokens, bits, end, shortest: toAddress(iv.shortest()),
            fingerprint: (fp >>> 0).toString(16).padStart(8, '0') };
 }
 
 // Encode a complete text (followed by EOS unless it fills the page) into its shortest address.
-export async function encode(text, { mode = 'point', order = 'vocab', onProgress, signal } = {}) {
+export async function encode(text, { onProgress, signal } = {}) {
   const tokens = tokenizer.encode(text, { add_special_tokens: false });
   if (detok(tokens) !== text) throw new Error('tokenizer does not round-trip this text exactly');
   if (tokens.length > EDITION.pageTokens) throw new Error(`text is ${tokens.length} tokens; a page holds ${EDITION.pageTokens}`);
@@ -110,32 +89,13 @@ export async function encode(text, { mode = 'point', order = 'vocab', onProgress
     if (signal?.aborted) throw new DOMException('aborted', 'AbortError');
     const T = quantize(logits, freq);
     const s = syms[i];
-    iv.narrow(cumIn(freq, s, order), freq[s], T);
+    iv.narrow(cumOf(freq, s), freq[s], T);
     bits -= log2(freq[s] / T);
     onProgress?.(i + 1, syms.length);
     if (i + 1 < syms.length) logits = await step(s);
   }
-  const span = mode === 'interval' ? iv.largestInside() : iv.shortest();
-  return { address: addrOf(span, mode), tokens: tokens.length, bits };
+  return { address: toAddress(iv.shortest()), tokens: tokens.length, bits };
 }
-
-// Move to the neighbouring page in the ordering. A page's position is its shortest
-// address, so an address that is a longer duplicate of an earlier page is skipped.
-// dir = +1 (next) or -1 (prev). Returns null when there is nothing before `from`.
-export async function neighbour(from, dir, { mode = 'point', order = 'vocab', onSkip, onToken, signal } = {}) {
-  let i = indexOf(from, mode);
-  let skipped = 0;
-  for (;;) {
-    i += BigInt(dir);
-    if (i < 0n) return null;
-    const address = addressAt(i, mode);
-    const res = await decode(address, { mode, order, onToken, signal });
-    if (res.shortest === address) return { address, index: i, skipped, ...res };
-    skipped++;
-    onSkip?.(skipped, address, res.shortest);
-  }
-}
-
 
 function detok(tokens) {
   if (tokens.length === 0) return '';
