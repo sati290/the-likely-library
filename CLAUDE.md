@@ -10,6 +10,9 @@ How it works and why is in `docs/DESIGN.md`; the implementation plan is in `docs
 - `poc/`: the proof of concept in plain JS, kept runnable as a reference.
 - `engine/`: the Rust engine, compiled natively and to WASM.
 - `app/`: the TypeScript front end.
+- `editions/`: edition records (weights sources, commands, hashes).
+- `tools/`: `weights.py build` lazily sets up llama.cpp and builds an edition's GGUFs (see `tools/README.md`).
+- `.cache/` (git-ignored): llama.cpp, its venv, downloaded sources and built GGUFs.
 
 ## Rules
 
