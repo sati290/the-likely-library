@@ -1,18 +1,25 @@
 #!/usr/bin/env python3
-"""Fetch, build and check an edition's weights, as recorded in editions/<edition>.toml.
+"""Build, fetch and check an edition's weights, as recorded in editions/<edition>.toml.
 
-    python tools/weights.py fetch [--edition dev]    download the pinned sources, check hashes
-    python tools/weights.py build [--edition dev]    run the recorded commands, check output hashes
-    python tools/weights.py check [--edition dev]    re-hash everything in the cache
+    python tools/weights.py build [NAME...]          build what's missing or stale (default: all)
+    python tools/weights.py fetch                    download the pinned sources only
+    python tools/weights.py check                    re-hash everything in the cache
     python tools/weights.py compare A.gguf B.gguf    compare two GGUFs tensor by tensor
 
+`build` is lazy: it works out which GGUFs are missing, don't match their pinned hash, or have an
+input that was just rebuilt, and only then sets up what those need: the llama.cpp checkout at the
+pinned commit, the converter's venv, the compiled tools, the sources. Up to date means a no-op.
+NAME is a GGUF from the record; its inputs come along. All commands take --edition (default dev).
+
 Everything goes in the git-ignored .cache/: hf/ (sources), weights/ (GGUFs), llama.cpp/ (the
-pinned checkout, built by hand: see tools/README.md) and venv/ (the converter's Python).
-Standard library only, except `compare`, which uses the `gguf` package from the venv.
+pinned checkout and its build), venv/ (the converter's Python, CMake and Ninja) and stamps/.
+Needs git, uv and a C/C++ compiler (on Windows: Visual Studio with MSVC, found with vswhere).
+Standard library only, except `compare`, which runs itself in the venv.
 """
 
 import argparse
 import hashlib
+import os
 import shlex
 import shutil
 import subprocess
@@ -26,8 +33,23 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CACHE = ROOT / ".cache"
 LLAMA_CPP = CACHE / "llama.cpp"
-VENV_PYTHON = CACHE / "venv" / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
-BIN = LLAMA_CPP / "build" / "bin"
+VENV = CACHE / "venv"
+VENV_BIN = VENV / ("Scripts" if sys.platform == "win32" else "bin")
+VENV_PYTHON = VENV_BIN / ("python.exe" if sys.platform == "win32" else "python")
+BUILD = LLAMA_CPP / "build"
+BIN = BUILD / "bin"
+STAMPS = CACHE / "stamps"
+EXE = ".exe" if sys.platform == "win32" else ""
+
+# The llama.cpp tools: llama-quantize makes the GGUFs; llama-perplexity and llama-completion are
+# for Phase 0.5's measurements.
+TOOLS = ["llama-quantize", "llama-perplexity", "llama-completion"]
+CMAKE_OPTIONS = ["-DCMAKE_BUILD_TYPE=Release", "-DLLAMA_OPENSSL=OFF", "-DLLAMA_BUILD_TESTS=OFF",
+                 "-DLLAMA_BUILD_SERVER=OFF", "-DLLAMA_BUILD_EXAMPLES=OFF", "-DLLAMA_BUILD_APP=OFF"]
+
+
+class Failed(Exception):
+    pass
 
 
 def posix(path: Path) -> str:
@@ -40,6 +62,20 @@ def load(edition: str) -> dict:
         return tomllib.load(f)
 
 
+def run(cmd: list[str], log: Path | None = None, **kw) -> None:
+    print("  $ " + " ".join(shlex.quote(str(c)) for c in cmd))
+    if log:
+        with open(log, "w", encoding="utf-8") as f:
+            r = subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT, **kw)
+    else:
+        r = subprocess.run(cmd, **kw)
+    if r.returncode != 0:
+        raise Failed(f"failed ({r.returncode})" + (f", see {log}" if log else ""))
+
+
+# --- Hashes -------------------------------------------------------------------------------------
+# Every check re-hashes the bytes: ~2 s for all of dev's GGUFs, too little to be worth a cache.
+
 def sha256(path: Path) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -48,13 +84,7 @@ def sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def source_dir(key: str, src: dict) -> Path:
-    # The last part is the repo's own name (SmolLM2-135M): the converter derives metadata
-    # (general.basename, general.finetune, ...) from the directory name, so it reaches the GGUF.
-    return CACHE / "hf" / f"{key}@{src['commit'][:7]}" / src["repo"].split("/")[-1]
-
-
-def check_file(path: Path, expected: str) -> bool:
+def check_file(path: Path, expected: str, quiet: bool = False) -> bool:
     actual = sha256(path)
     if not expected:
         print(f"  {path.name}: {actual}  (not pinned yet: add it to the record)")
@@ -62,10 +92,12 @@ def check_file(path: Path, expected: str) -> bool:
     if actual != expected:
         print(f"  {path.name}: MISMATCH\n    expected {expected}\n    got      {actual}")
         return False
-    print(f"  {path.name}: ok")
+    if not quiet:
+        print(f"  {path.name}: ok")
     return True
 
 
+# --- Downloads ----------------------------------------------------------------------------------
 # Hugging Face's CDN sometimes throttles a connection (seen: ~35 KB/s), so large files come as
 # small chunks over parallel connections: a slow connection only holds back one chunk. Each chunk
 # is a file in <name>.chunks/, so an interrupted download resumes.
@@ -140,68 +172,191 @@ def download(url: str, dest: Path) -> None:
     shutil.rmtree(chunks_dir)
 
 
-def cmd_fetch(rec: dict, args) -> bool:
+# --- Sources ------------------------------------------------------------------------------------
+
+def source_dir(key: str, src: dict) -> Path:
+    # The last part is the repo's own name (SmolLM2-135M): the converter derives metadata
+    # (general.basename, general.finetune, ...) from the directory name, so it reaches the GGUF.
+    return CACHE / "hf" / f"{key}@{src['commit'][:7]}" / src["repo"].split("/")[-1]
+
+
+def fetch_source(key: str, src: dict) -> None:
+    """Download what's missing of one source and check every file's hash."""
+    print(f"{key}: {src['repo']} @ {src['commit'][:7]}")
+    d = source_dir(key, src)
     ok = True
-    for key, src in rec["sources"].items():
-        print(f"{key}: {src['repo']} @ {src['commit'][:7]}")
-        d = source_dir(key, src)
-        for name, expected in src["files"].items():
-            path = d / name
-            if not path.exists():
-                download(f"https://huggingface.co/{src['repo']}/resolve/{src['commit']}/{name}", path)
-            ok &= check_file(path, expected)
-    return ok
+    for name, expected in src["files"].items():
+        path = d / name
+        if not path.exists():
+            download(f"https://huggingface.co/{src['repo']}/resolve/{src['commit']}/{name}", path)
+        ok &= check_file(path, expected, quiet=True)
+    if not ok:
+        raise Failed(f"{key}: hash mismatch")
+    print("  all files ok")
 
 
-def check_llama_cpp(rec: dict) -> bool:
-    want = rec["llama_cpp"]["commit"]
-    try:
-        have = subprocess.run(["git", "-C", str(LLAMA_CPP), "rev-parse", "HEAD"],
-                              capture_output=True, text=True, check=True).stdout.strip()
-    except (subprocess.CalledProcessError, FileNotFoundError):
-        print(f"No llama.cpp checkout at {LLAMA_CPP}: see tools/README.md.")
-        return False
-    if have != want:
-        print(f"llama.cpp is at {have}, the record wants {want} ({rec['llama_cpp']['tag']}).")
-        return False
-    return True
+# --- Toolchain (lazy, each step stamped) --------------------------------------------------------
+
+def stamp_ok(name: str, key: str) -> bool:
+    p = STAMPS / name
+    return p.exists() and p.read_text() == key
 
 
-def cmd_build(rec: dict, args) -> bool:
-    if not check_llama_cpp(rec):
-        return False
-    out_dir = CACHE / "weights"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    ok = True
-    for g in rec["gguf"]:
-        if args.only and g["name"] not in args.only:
+def stamp(name: str, key: str) -> None:
+    STAMPS.mkdir(parents=True, exist_ok=True)
+    (STAMPS / name).write_text(key)
+
+
+def git_head() -> str | None:
+    r = subprocess.run(["git", "-C", str(LLAMA_CPP), "rev-parse", "HEAD"],
+                       capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
+def ensure_llama_cpp(rec: dict) -> None:
+    lc = rec["llama_cpp"]
+    if git_head() == lc["commit"]:
+        return
+    print(f"llama.cpp {lc['tag']}:")
+    if not (LLAMA_CPP / ".git").exists():
+        run(["git", "clone", "--depth", "1", "--branch", lc["tag"], lc["repo"], str(LLAMA_CPP)])
+    else:
+        run(["git", "-C", str(LLAMA_CPP), "fetch", "--depth", "1", "origin", "tag", lc["tag"]])
+        run(["git", "-C", str(LLAMA_CPP), "checkout", "--detach", lc["tag"]])
+    if git_head() != lc["commit"]:
+        raise Failed(f"llama.cpp {lc['tag']} is {git_head()}, the record wants {lc['commit']}")
+
+
+def ensure_venv(rec: dict) -> None:
+    """The converter's Python packages (from the pinned checkout's own requirements and gguf-py),
+    plus CMake and Ninja for building the tools."""
+    key = rec["llama_cpp"]["commit"]
+    if VENV_PYTHON.exists() and stamp_ok("venv", key):
+        return
+    if not shutil.which("uv"):
+        raise Failed("uv not found: https://docs.astral.sh/uv/")
+    print("venv:")
+    if not VENV_PYTHON.exists():
+        run(["uv", "venv", str(VENV)])
+    req = LLAMA_CPP / "requirements" / "requirements-convert_hf_to_gguf.txt"
+    run(["uv", "pip", "install", "-r", str(req), str(LLAMA_CPP / "gguf-py"), "cmake", "ninja"],
+        env={**os.environ, "VIRTUAL_ENV": str(VENV)})
+    stamp("venv", key)
+
+
+def msvc_env() -> list[str]:
+    """On Windows, a prefix that runs a command inside Visual Studio's x64 developer environment,
+    unless a compiler is already on PATH. Picks the newest MSVC that has a compiler (a partial
+    install can leave an empty newer version, which VsDevCmd would pick by default)."""
+    if sys.platform != "win32" or shutil.which("cl"):
+        return []
+    vswhere = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / \
+        "Microsoft Visual Studio" / "Installer" / "vswhere.exe"
+    if not vswhere.exists():
+        raise Failed("Visual Studio not found (no vswhere.exe); install it with the C++ workload")
+    paths = subprocess.run([str(vswhere), "-all", "-products", "*", "-property", "installationPath"],
+                           capture_output=True, text=True).stdout.split("\n")
+    for vs in (Path(p.strip()) for p in paths if p.strip()):
+        versions = sorted((v for v in (vs / "VC" / "Tools" / "MSVC").glob("*")
+                           if (v / "bin" / "Hostx64" / "x64" / "cl.exe").exists()),
+                          key=lambda v: [int(x) for x in v.name.split(".")], reverse=True)
+        devcmd = vs / "Common7" / "Tools" / "VsDevCmd.bat"
+        if versions and devcmd.exists():
+            ver = ".".join(versions[0].name.split(".")[:2])
+            return ["cmd", "/c", "call", str(devcmd), "-arch=x64", "-host_arch=x64",
+                    f"-vcvars_ver={ver}", ">nul", "&&"]
+    raise Failed("no MSVC compiler found in Visual Studio; install the C++ workload")
+
+
+def ensure_tools(rec: dict) -> None:
+    key = rec["llama_cpp"]["commit"] + " " + " ".join(CMAKE_OPTIONS + TOOLS)
+    if all((BIN / f"{t}{EXE}").exists() for t in TOOLS) and stamp_ok("tools", key):
+        return
+    print("llama.cpp tools:")
+    prefix = msvc_env()
+    env = {**os.environ, "PATH": str(VENV_BIN) + os.pathsep + os.environ["PATH"]}
+    run(prefix + ["cmake", "-S", str(LLAMA_CPP), "-B", str(BUILD), "-G", "Ninja", *CMAKE_OPTIONS],
+        log=CACHE / "llama-configure.log", env=env)
+    run(prefix + ["cmake", "--build", str(BUILD), "--target", *TOOLS],
+        log=CACHE / "llama-build.log", env=env)
+    stamp("tools", key)
+
+
+# --- GGUFs --------------------------------------------------------------------------------------
+
+def gguf_path(name: str) -> Path:
+    return CACHE / "weights" / f"{name}.gguf"
+
+
+def plan(rec: dict, names: list[str], force: bool) -> list[dict]:
+    """The GGUFs to (re)build, in order: the requested ones and their inputs, keeping only those
+    that are missing, don't match their pinned hash, or have an input being rebuilt."""
+    by_name = {g["name"]: g for g in rec["gguf"]}
+    unknown = [n for n in names if n not in by_name]
+    if unknown:
+        raise Failed(f"not in the record: {', '.join(unknown)} (have: {', '.join(by_name)})")
+    wanted: set[str] = set()
+
+    def want(n: str) -> None:
+        wanted.add(n)
+        if by_name[n]["from"] in by_name:
+            want(by_name[n]["from"])
+
+    for n in names or by_name:
+        want(n)
+    stale: set[str] = set()
+    for g in rec["gguf"]:  # record order is build order
+        if g["name"] not in wanted:
             continue
-        out = out_dir / f"{g['name']}.gguf"
-        if g["from"] in rec["sources"]:
-            key = g["from"]
-            cmd = rec["commands"]["convert"].format(
-                python=posix(VENV_PYTHON), llama_cpp=posix(LLAMA_CPP),
-                src=posix(source_dir(key, rec["sources"][key])), name=g["model_name"], out=posix(out))
-        else:
-            cmd = rec["commands"]["quantize"].format(
-                bin=posix(BIN), **{"in": posix(out_dir / f"{g['from']}.gguf")}, out=posix(out),
-                type=g["type"])
-        if out.exists() and not args.force:
-            print(f"{g['name']}: exists (--force to rebuild)")
-        else:
-            print(f"{g['name']}: {cmd}")
-            log = out.with_suffix(".log")
-            with open(log, "w", encoding="utf-8") as f:
-                r = subprocess.run(shlex.split(cmd, posix=True), stdout=f, stderr=subprocess.STDOUT)
-            if r.returncode != 0:
-                print(f"  failed, see {log}")
-                return False
-        print(f"  size {out.stat().st_size}")
-        ok &= check_file(out, g.get("sha256", ""))
-    return ok
+        out = gguf_path(g["name"])
+        if (force or g["from"] in stale or not out.exists()
+                or (g.get("sha256") and sha256(out) != g["sha256"])):
+            stale.add(g["name"])
+    return [g for g in rec["gguf"] if g["name"] in stale]
 
 
-def cmd_check(rec: dict, args) -> bool:
+def build_one(rec: dict, g: dict) -> None:
+    out = gguf_path(g["name"])
+    out.parent.mkdir(parents=True, exist_ok=True)
+    if g["from"] in rec["sources"]:
+        key = g["from"]
+        cmd = rec["commands"]["convert"].format(
+            python=posix(VENV_PYTHON), llama_cpp=posix(LLAMA_CPP),
+            src=posix(source_dir(key, rec["sources"][key])), name=g["model_name"], out=posix(out))
+    else:
+        cmd = rec["commands"]["quantize"].format(
+            bin=posix(BIN), **{"in": posix(gguf_path(g["from"]))}, out=posix(out), type=g["type"])
+    print(f"{g['name']}:")
+    tmp = out.with_name(out.name + ".tmp")
+    args = shlex.split(cmd.replace(posix(out), posix(tmp)), posix=True)
+    run(args, log=out.with_suffix(".log"))
+    tmp.replace(out)  # a failed or interrupted build never leaves a file that looks done
+    if not check_file(out, g.get("sha256", "")):
+        raise Failed(f"{g['name']}: the build doesn't reproduce the pinned hash")
+
+
+def cmd_build(rec: dict, args) -> None:
+    todo = plan(rec, args.names, args.force)
+    if not todo:
+        print("up to date")
+        return
+    print("to build: " + ", ".join(g["name"] for g in todo))
+    ensure_llama_cpp(rec)
+    ensure_venv(rec)
+    if any(g["from"] not in rec["sources"] for g in todo):
+        ensure_tools(rec)
+    for key in dict.fromkeys(g["from"] for g in todo if g["from"] in rec["sources"]):
+        fetch_source(key, rec["sources"][key])
+    for g in todo:
+        build_one(rec, g)
+
+
+def cmd_fetch(rec: dict, args) -> None:
+    for key, src in rec["sources"].items():
+        fetch_source(key, src)
+
+
+def cmd_check(rec: dict, args) -> None:
     ok = True
     for key, src in rec["sources"].items():
         d = source_dir(key, src)
@@ -212,16 +367,22 @@ def cmd_check(rec: dict, args) -> bool:
             else:
                 print(f"  {key}/{name}: missing")
     for g in rec["gguf"]:
-        path = CACHE / "weights" / f"{g['name']}.gguf"
+        path = gguf_path(g["name"])
         if path.exists():
             ok &= check_file(path, g.get("sha256", ""))
         else:
             print(f"  {path.name}: missing")
-    return ok
+    if not ok:
+        raise Failed("hash mismatch")
 
 
-def cmd_compare(rec, args) -> bool:
-    from gguf import GGUFReader  # from the venv: llama.cpp's own gguf-py
+def cmd_compare(rec, args) -> None:
+    try:
+        from gguf import GGUFReader  # llama.cpp's own gguf-py
+    except ImportError:
+        if not VENV_PYTHON.exists() or Path(sys.executable).resolve() == VENV_PYTHON.resolve():
+            raise Failed("no gguf package: run `build` first, to set up the venv")
+        os.execv(VENV_PYTHON, [str(VENV_PYTHON), *sys.argv])  # rerun in the venv
 
     a, b = GGUFReader(args.a), GGUFReader(args.b)
     ta = {t.name: t for t in a.tensors}
@@ -246,25 +407,32 @@ def cmd_compare(rec, args) -> bool:
     if fa != fb:
         print("metadata keys only in A:", sorted(fa - fb))
         print("metadata keys only in B:", sorted(fb - fa))
-    return ok
+    if not ok:
+        raise Failed("tensors differ")
 
 
 def main() -> int:
+    sys.stdout.reconfigure(line_buffering=True)  # keep our lines in order with subprocess output
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
-    for name in ("fetch", "build", "check"):
+    for name in ("build", "fetch", "check"):
         s = sub.add_parser(name)
         s.add_argument("--edition", default="dev")
         if name == "build":
-            s.add_argument("--force", action="store_true", help="rebuild outputs that exist")
-            s.add_argument("only", nargs="*", help="output names (default: all)")
+            s.add_argument("--force", action="store_true", help="rebuild even if up to date")
+            s.add_argument("names", nargs="*", help="GGUFs to build, with their inputs (default: all)")
     s = sub.add_parser("compare")
     s.add_argument("a")
     s.add_argument("b")
     args = p.parse_args()
     rec = load(args.edition) if args.cmd != "compare" else None
-    fn = {"fetch": cmd_fetch, "build": cmd_build, "check": cmd_check, "compare": cmd_compare}[args.cmd]
-    return 0 if fn(rec, args) else 1
+    fn = {"build": cmd_build, "fetch": cmd_fetch, "check": cmd_check, "compare": cmd_compare}[args.cmd]
+    try:
+        fn(rec, args)
+    except Failed as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":

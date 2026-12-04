@@ -175,13 +175,17 @@ the tokenizer), engine commit (every kernel's operation order, `exp`), coder con
     `general.finetune = "135m@93efa2f"` into the file.
   - **Downloads come in parallel 8 MB chunks:** Hugging Face's CDN sometimes throttled a single
     connection to ~35 KB/s, and eight fixed ranges still stalled on one slow connection.
+  - **Rejected: caching file hashes** by size and modification time. It made an up-to-date build
+    0.3 s instead of 1.9 s (2.7 GB of GGUFs, warm OS cache), not worth a state file and trusting
+    timestamps over bytes.
   - **Rejected: published GGUFs as the source.** ggml-org's covers only 135M; the third-party
     360M files have sloppy metadata or no Q4_0, and a third party's file pins their recipe, not
     ours. ggml-org's 135M Q8_0 (made from the same commit) is kept as a cross-check only.
 - **Weights are not in git** (90–400 MB per edition). The repo holds the **edition record**
   (`editions/<edition>.toml`): sources (repo, commit, SHA-256 per file), llama.cpp tag and commit,
-  the commands, and each GGUF's SHA-256. `tools/weights.py` fetches into the git-ignored `.cache/`,
-  builds, and checks every hash. From Phase 2.5, public R2 holds the canonical GGUF, with the
+  the commands, and each GGUF's SHA-256. One lazy command, `tools/weights.py build`, does the
+  rest in the git-ignored `.cache/`: llama.cpp at the pinned commit, the converter's venv, the
+  compiled tools, the sources, the GGUFs, each step only if missing or stale, every hash checked. From Phase 2.5, public R2 holds the canonical GGUF, with the
   model's license next to it, and a private R2 archive keeps the source safetensors.
 
 ## Engine

@@ -4,39 +4,41 @@
 
 The weights aren't in git. `editions/<edition>.toml` records where they come from (Hugging Face
 repos at pinned commits, with SHA-256s), the pinned llama.cpp, the commands that make each GGUF,
-and the GGUFs' SHA-256s. `weights.py` downloads, builds and checks against it, in the git-ignored
-`.cache/`.
+and the GGUFs' SHA-256s. `weights.py` builds and checks against it, in the git-ignored `.cache/`.
 
-### One-time setup: llama.cpp at the pinned tag
-
-The tag and commit are in the edition record (`[llama_cpp]`). Needs git, [uv](https://docs.astral.sh/uv/),
-and a C/C++ compiler (on Windows: Visual Studio's MSVC; CMake and Ninja come from the venv).
+Needs git, [uv](https://docs.astral.sh/uv/) and a C/C++ compiler. On Windows that's Visual
+Studio with the C++ workload: the script finds it with `vswhere` and builds inside its developer
+environment, so no special shell is needed.
 
 ```sh
-git clone --depth 1 --branch v1.1.1 https://github.com/ggml-org/llama.cpp .cache/llama.cpp
-uv venv .cache/venv
-VIRTUAL_ENV=.cache/venv uv pip install -r .cache/llama.cpp/requirements/requirements-convert_hf_to_gguf.txt ./.cache/llama.cpp/gguf-py cmake ninja
+python tools/weights.py build                       # everything in the dev edition
+python tools/weights.py build SmolLM2-360M-Q4_0     # one GGUF, with its inputs
+python tools/weights.py build --edition v1          # another edition
 ```
 
-Then build, with the venv's `Scripts` (Windows) or `bin` on `PATH`. On Windows, in a Developer
-shell for x64 (`VsDevCmd.bat -arch=x64`):
+`build` is lazy. It works out which GGUFs are missing, don't match their pinned hash, or have an
+input being rebuilt, and only then sets up what those need, each step skipped when it's already
+done:
+
+1. llama.cpp cloned at the record's tag, checked against its commit (`.cache/llama.cpp/`).
+2. A venv with the converter's requirements from that checkout, its `gguf-py`, CMake and Ninja
+   (`.cache/venv/`).
+3. llama.cpp's tools: `llama-quantize` for the GGUFs, plus `llama-perplexity` and
+   `llama-completion` for Phase 0.5 (`.cache/llama.cpp/build/bin/`).
+4. The sources, downloaded in parallel resumable chunks and hash-checked (`.cache/hf/`).
+5. The GGUFs, each checked against its pinned hash (`.cache/weights/`).
+
+Steps 2 and 3 are stamped with the llama.cpp commit (`.cache/stamps/`), so moving the record to a
+new llama.cpp redoes them. Every run re-hashes the files it checks, so an up-to-date build takes
+about 2 s for the dev edition.
+
+Other commands:
 
 ```sh
-cmake -S .cache/llama.cpp -B .cache/llama.cpp/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DLLAMA_OPENSSL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_APP=OFF
-cmake --build .cache/llama.cpp/build --target llama-quantize llama-perplexity llama-completion
+python tools/weights.py fetch                       # the sources only
+python tools/weights.py check                       # re-hash everything
+python tools/weights.py build --force NAME          # rebuild even if up to date
+python tools/weights.py compare A.gguf B.gguf       # tensor by tensor (runs in the venv)
 ```
 
-`llama-perplexity` and `llama-completion` are for Phase 0.5's measurements; the GGUFs only need
-`llama-quantize`.
-
-### Use
-
-```sh
-python tools/weights.py fetch     # sources into .cache/hf/, hashes checked
-python tools/weights.py build     # GGUFs into .cache/weights/, hashes checked
-python tools/weights.py check     # re-hash everything
-python tools/weights.py build --force SmolLM2-135M-Q8_0   # rebuild one
-.cache/venv/Scripts/python tools/weights.py compare A.gguf B.gguf   # tensor-by-tensor
-```
-
-A file whose hash isn't in the record yet is reported with its hash, to be added to the record.
+A GGUF whose hash isn't in the record yet is reported with its hash, to be added to the record.

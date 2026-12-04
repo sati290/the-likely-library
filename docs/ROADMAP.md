@@ -64,8 +64,8 @@ engine, from the real hosting, end to end, before the CRT look is touched.
   | `mradermacher/SmolLM2-{135M,360M}-GGUF` | Q8_0, K-quants, f16 | Third party (2025), no Q4_0 |
 
 - **Edition record and fetch script** (done): `editions/dev.toml` and `tools/weights.py`
-  (`fetch`, `build`, `check`, `compare`; setup in `tools/README.md`), into the git-ignored
-  `.cache/`. Until Phase 2.5 the sources come from Hugging Face; from 2.5 on, the GGUF also lives
+  (`tools/README.md`): `build [--edition E] [NAME…]` lazily sets up llama.cpp, its venv and
+  tools, fetches the sources and builds the GGUFs, into the git-ignored `.cache/`. Until Phase 2.5 the sources come from Hugging Face; from 2.5 on, the GGUF also lives
   in public R2 and the source safetensors in a private R2 archive.
 
 ## 0.5. Model and quantization choice (llama.cpp's tools)
