@@ -55,6 +55,8 @@ changes them (a settings screen, F-key) is not designed yet.
   VT323). Phones end up here, held either way.
   - The function keys become a touch bar: `◀ RANDOM FIND OPEN ▶`, at least 46px tall. While a page
     is being written, STOP takes RANDOM's place.
+    In find, help and self-test, BACK takes ◀'s place (◀ does nothing there anyway): it does what ESC
+    does on desktop.
   - The header drops the edition and the clock and shows a `≡` key. It opens the bands as a sheet.
   - Longer labels are shortened (`TOKENS` to `TOK`; the address length goes).
 
