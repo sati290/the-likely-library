@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Likely Library: CRT design exploration</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=VT323&family=IBM+Plex+Mono:wght@400;600&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+/* ---------------------------------------------------------------------------
+   Static mock: no model, fake documents and bit counts. Pick layout, phosphor,
+   font and effects in the bar at the top; the choice is kept in the URL hash.
+   --------------------------------------------------------------------------- */
+:root {
+  --fg: #4dff7a; --dim: #1f9c45; --faint: #0f5226; --bg: #020d05; --glow: rgba(60,255,120,.55);
+  --font: 'VT323', monospace; --size: 22px; --lh: 1.25;
+}
+body[data-phos="amber"] { --fg:#ffb43a; --dim:#b06e10; --faint:#5a3606; --bg:#0d0700; --glow:rgba(255,170,40,.5); }
+body[data-phos="white"] { --fg:#e6eeff; --dim:#8a94a8; --faint:#3a4050; --bg:#06070b; --glow:rgba(190,210,255,.4); }
+body[data-phos="cyan"]  { --fg:#5ff2ff; --dim:#1f8c99; --faint:#0c434a; --bg:#00090b; --glow:rgba(80,230,255,.45); }
+body[data-font="plex"]  { --font: 'IBM Plex Mono', monospace; --size: 15px; --lh: 1.5; }
+body[data-font="share"] { --font: 'Share Tech Mono', monospace; --size: 17px; --lh: 1.4; }
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: #000; color: var(--fg); font: var(--size)/var(--lh) var(--font); overflow: hidden; }
+
+/* ---- exploration toolbar (deliberately plain, not part of the design) ---- */
+#bar { position: fixed; top: 0; left: 0; right: 0; z-index: 10; display: flex; gap: 14px; flex-wrap: wrap; align-items: center;
+       padding: 6px 12px; background: #111; color: #aaa; font: 12px system-ui, sans-serif; border-bottom: 1px solid #222; }
+#bar label { display: inline-flex; gap: 4px; align-items: center; cursor: pointer; }
+#bar select { background: #222; color: #ddd; border: 1px solid #333; font: inherit; }
+#bar .grp { display: inline-flex; gap: 8px; align-items: center; }
+#bar .grp > span { color: #666; }
+
+/* ---- the screen ---- */
+#screen { position: fixed; inset: 34px 0 0 0; background: var(--bg); overflow: hidden; }
+#tube { position: absolute; inset: 0; padding: 24px 32px; overflow: hidden; display: flex; flex-direction: column; }
+body.fx-glow #tube { text-shadow: 0 0 1px var(--fg), 0 0 6px var(--glow); }
+body.fx-curve #screen { inset: 46px 12px 12px 12px; border-radius: 28px / 22px;
+  box-shadow: inset 0 0 80px rgba(0,0,0,.9), inset 0 0 18px rgba(0,0,0,.8), 0 0 0 10px #0b0b0b, 0 0 0 11px #222; }
+body.fx-curve #screen::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 3;
+  background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.55) 100%); }
+body.fx-scan #screen::before { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 2;
+  background: repeating-linear-gradient(to bottom, rgba(0,0,0,.28) 0 1px, transparent 1px 3px); }
+body.fx-flicker #tube { animation: flicker 4s infinite steps(1); }
+@keyframes flicker { 0%{opacity:1} 41%{opacity:.96} 42%{opacity:1} 77%{opacity:.98} 78%{opacity:1} }
+body.fx-roll #screen .roll { position: absolute; left: 0; right: 0; height: 120px; z-index: 2; pointer-events: none;
+  background: linear-gradient(to bottom, transparent, rgba(255,255,255,.035), transparent); animation: roll 7s linear infinite; }
+@keyframes roll { from { top: -120px } to { top: 100% } }
+
+::selection { background: var(--fg); color: var(--bg); text-shadow: none; }
+a { color: inherit; }
+.dim { color: var(--dim); }
+.faint { color: var(--faint); }
+.inv { background: var(--fg); color: var(--bg); text-shadow: none; padding: 0 .3em; }
+.cur { display: inline-block; width: .6em; height: 1em; background: var(--fg); vertical-align: -0.12em; animation: blink 1s steps(1) infinite; box-shadow: 0 0 6px var(--glow); }
+@keyframes blink { 50% { opacity: 0 } }
+.addr { word-break: break-all; }
+.doctext { white-space: pre-wrap; word-wrap: break-word; }
+/* surprisal shading: phosphor brightness = information content of the token */
+body.fx-surprisal .tok { opacity: calc(.38 + .62 * var(--s)); }
+body.fx-surprisal.fx-glow .tok { text-shadow: 0 0 calc(1px + 9px * var(--s)) var(--glow); }
+button.k { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-shadow: inherit; }
+button.k:hover .inv, button.k:focus-visible .inv { background: transparent; color: var(--fg); outline: 1px solid var(--fg); }
+input.line.sized { flex: none; width: 0; }
+input.line { flex: 1; font: inherit; color: var(--fg); background: transparent; border: 0; outline: none; caret-color: transparent;
+             text-shadow: inherit; padding: 0; min-width: 0; }
+
+/* ================= Layout A: shell session (REPL) ================= */
+#A { display: none; flex: 1; flex-direction: column; min-height: 0; }
+body[data-layout="shell"] #A { display: flex; }
+#A .log { flex: 0 1 auto; overflow-y: auto; scrollbar-width: none; min-height: 0; }
+#A .log > div { margin-bottom: .6em; }
+#A .prompt { display: flex; align-items: baseline; gap: .5ch; }
+#A .rule { color: var(--dim); white-space: pre; overflow: hidden; }
+#A .boot { color: var(--dim); }
+
+/* ================= Layout B: catalogue terminal (full-screen TUI) ================= */
+#B { display: none; flex: 1; flex-direction: column; min-height: 0; }
+body[data-layout="opac"] #B { display: flex; }
+#B .hdr, #B .ftr { display: flex; justify-content: space-between; gap: 2ch; white-space: nowrap; }
+#B .hdr { margin-bottom: .4em; }
+#B .box { border: 2px solid var(--dim); padding: .3em 1ch; position: relative; box-shadow: 0 0 6px var(--glow) inset, 0 0 4px var(--glow); }
+body:not(.fx-glow) #B .box { box-shadow: none; }
+#B .box > .ttl { position: absolute; top: -.75em; left: 1.5ch; background: var(--bg); padding: 0 1ch; color: var(--fg); }
+#B .field { display: flex; gap: 1ch; align-items: baseline; }
+#B .field .lbl { color: var(--dim); white-space: nowrap; }
+#B .doc { flex: 1; margin-top: 1em; overflow-y: auto; scrollbar-width: none; min-height: 0; }
+#B .stat { margin-top: .5em; display: flex; flex-wrap: wrap; gap: .2em 3ch; color: var(--dim); }
+#B .stat b { color: var(--fg); font-weight: normal; }
+#B .ftr { margin-top: .5em; flex-wrap: wrap; justify-content: flex-start; gap: .3em 2ch; }
+#B .find { margin-top: 1em; display: none; }
+#B.finding .find { display: block; }
+#B .meter { letter-spacing: -.05em; }
+
+/* ================= Layout C: split-pane workstation ================= */
+#C { display: none; flex: 1; min-height: 0; gap: 1.5ch; }
+body[data-layout="split"] #C { display: grid; grid-template-columns: minmax(0,1fr) 30ch; grid-template-rows: auto minmax(0,1fr) auto; }
+#C .top { grid-column: 1 / -1; display: flex; justify-content: space-between; border-bottom: 1px solid var(--dim); padding-bottom: .2em; }
+#C .main { overflow-y: auto; scrollbar-width: none; min-height: 0; }
+#C .side { border-left: 1px solid var(--dim); padding-left: 1.5ch; overflow: hidden; display: flex; flex-direction: column; gap: 1em; }
+#C .side h3 { font: inherit; margin: 0; color: var(--dim); }
+#C .bot { grid-column: 1 / -1; border-top: 1px solid var(--dim); padding-top: .2em; display: flex; gap: 1ch; align-items: baseline; }
+#C .spark { display: flex; align-items: flex-end; gap: 1px; height: 4em; }
+#C .spark i { flex: 1; background: var(--fg); box-shadow: 0 0 4px var(--glow); min-height: 1px; }
+#C .kv { display: grid; grid-template-columns: auto 1fr; gap: 0 1ch; }
+#C .kv span:nth-child(odd) { color: var(--dim); }
+</style>
+</head>
+<body data-layout="opac" data-phos="green" data-font="vt" class="fx-glow fx-scan fx-curve fx-flicker fx-surprisal">
+
+<div id="bar">
+  <span class="grp"><span>layout</span>
+    <select id="selLayout">
+      <option value="shell">A · shell session</option>
+      <option value="opac">B · catalogue terminal</option>
+      <option value="split">C · split-pane workstation</option>
+    </select></span>
+  <span class="grp"><span>phosphor</span>
+    <select id="selPhos">
+      <option value="green">P1 green</option><option value="amber">P3 amber</option>
+      <option value="white">P4 white</option><option value="cyan">cyan</option>
+    </select></span>
+  <span class="grp"><span>font</span>
+    <select id="selFont">
+      <option value="vt">VT323</option><option value="share">Share Tech Mono</option><option value="plex">IBM Plex Mono</option>
+    </select></span>
+  <span class="grp"><span>fx</span>
+    <label><input type="checkbox" data-fx="glow">glow</label>
+    <label><input type="checkbox" data-fx="scan">scanlines</label>
+    <label><input type="checkbox" data-fx="curve">bezel</label>
+    <label><input type="checkbox" data-fx="flicker">flicker</label>
+    <label><input type="checkbox" data-fx="roll">roll bar</label>
+    <label><input type="checkbox" data-fx="surprisal">surprisal shading</label>
+  </span>
+  <span style="margin-left:auto;color:#555">static mock · fake data</span>
+</div>
+
+<div id="screen"><div class="roll"></div><div id="tube">
+
+  <!-- A: shell session -->
+  <div id="A">
+    <div class="log" id="aLog"></div>
+    <div class="prompt"><span>lib&gt;</span><input class="line sized" id="aIn" spellcheck="false" autocomplete="off"><span class="cur" id="aCur"></span></div>
+  </div>
+
+  <!-- B: catalogue terminal -->
+  <div id="B">
+    <div class="hdr"><span class="inv">THE LIKELY LIBRARY</span><span class="dim">EDITION V1-POC · SMOLLM2-135M Q8</span><span class="dim" id="bClock"></span></div>
+    <div class="box"><span class="ttl">ADDRESS</span>
+      <div class="field"><span class="lbl">0.</span><input class="line addr" id="bAddr" spellcheck="false" autocomplete="off"></div>
+    </div>
+    <div class="box find"><span class="ttl">FIND A TEXT</span>
+      <div class="field"><span class="lbl">&gt;</span><input class="line" id="bFind" spellcheck="false" autocomplete="off" placeholder="type any text, ENTER to search"></div>
+    </div>
+    <div class="doc doctext" id="bDoc"></div>
+    <div class="stat" id="bStat"></div>
+    <div class="ftr" id="bKeys"></div>
+  </div>
+
+  <!-- C: split-pane workstation -->
+  <div id="C">
+    <div class="top"><span>LIKELY LIBRARY <span class="dim">// reading room</span></span><span class="dim" id="cTop"></span></div>
+    <div class="main"><div class="dim addr" id="cAddr"></div><div class="faint">────────</div><div class="doctext" id="cDoc"></div></div>
+    <div class="side">
+      <div><h3>// DOCUMENT</h3><div class="kv" id="cKv"></div></div>
+      <div><h3>// BITS PER TOKEN</h3><div class="spark" id="cSpark"></div></div>
+      <div><h3>// ADDRESS LENGTH</h3><div id="cLen"></div></div>
+      <div class="dim" style="margin-top:auto">←/→ page · R random<br>O open · F find · ESC stop</div>
+    </div>
+    <div class="bot"><span id="cMode">open&gt;</span><input class="line sized" id="cIn" spellcheck="false" autocomplete="off"><span class="cur"></span></div>
+  </div>
+
+</div></div>
+
+<script>
+// ---------------------------------------------------------------------------
+// Fake library: a few canned documents; bits per token are invented but follow
+// the real shape (common words cheap, rare words and names expensive).
+// ---------------------------------------------------------------------------
+const B32 = '0123456789abcdefghijklmnopqrstuv';
+const COMMON = new Set('the a an of and to in is was it that i on for with as at by he she they his her my we you be had have not but from or this which were there by its'.split(' '));
+let seed = 7; const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32);
+const randAddr = (n) => Array.from({ length: n }, () => B32[Math.floor(Math.random() * 32)]).join('');
+
+function tokenize(text) {
+  return (text.match(/\s*[A-Za-z']+|\s*\d+|\s*[^\sA-Za-z\d]|\s+$/g) || []).map((t) => {
+    const w = t.trim().toLowerCase();
+    let bits = !w ? 0.3 : /^[^a-z\d]$/.test(w) ? 0.4 + rnd() * 2 : COMMON.has(w) ? 0.3 + rnd() * 2.2
+             : /^[A-Z]/.test(t.trim()) ? 7 + rnd() * 9 : 2 + rnd() * 8 + w.length * .3;
+    return { t, bits };
+  });
+}
+
+const DOCS = [
+  { addr: '0lo3696n769hnf9fc2utrjh2ck5ck8olg', end: 'eos', pages: [
+    'The library is composed of an indefinite number of rooms, and every book in it is a sentence someone might have written.'] },
+  { addr: null, end: 'eos', pages: [
+`Re: best way to keep a sourdough starter alive while travelling?
+
+I keep mine in the fridge in a glass jar with a loose lid. Before I leave I feed it with a stiffer mix, about twice as much flour as water, and it will sit happily for two or three weeks. When I get back I take out a spoonful, feed it at room temperature for a day or two, and it is back to normal.
+
+If you are gone longer than a month, spread a thin layer on baking paper and let it dry completely. Break it into flakes and store them in a sealed bag. To revive it, soak a tablespoon of flakes in water for an hour, then feed as usual. It takes about four days to come back to full strength.
+
+One thing I would avoid is leaving it at room temperature with a big feed and hoping for the best. It will run out of food in a couple of days and the hooch on top gets very sour.`,
+`Thanks, that is really helpful. I did not know you could dry it. Does the flavour change after drying, or is it the same starter once it is active again?
+
+> Does the flavour change
+
+Slightly at first, in my experience. The first two loaves were a little milder, then it went back to how it was. The yeasts and bacteria that survive drying are mostly the same ones, just in different proportions for a while.`] },
+  { addr: null, end: 'cap', pages: [
+`CHAPTER IV
+
+The ferry left Harlow Point at six, and by the time Ines found a seat the mist had already closed over the water behind them. She had the letter in her coat pocket. She had read it on the train, and again in the waiting room, and she was not going to read it again until she was on the island.
+
+The man opposite her was asleep with a newspaper open on his knees. On the front page there was a photograph of the lighthouse, white against a grey sky, and underneath it a headline she could not quite make out without leaning forward.`,
+`"It was closed in the spring," said a voice beside her. A woman in a yellow raincoat was looking at the same photograph. "They say the keeper went to the mainland for supplies and never came back. The boat was found on the north shore. Empty."
+
+Ines said nothing. The letter in her pocket was dated the ninth of May, and it was signed by the keeper.`,
+`The island came out of the mist all at once, as if someone had drawn back a curtain. A stone jetty, a row of fishing huts, and above them, on the hill, the lighthouse itself, its lamp dark.`] },
+];
+for (const d of DOCS) {
+  d.toks = d.pages.map(tokenize);
+  d.bits = d.toks.flat().reduce((a, x) => a + x.bits, 0);
+  const n = Math.ceil(d.bits / 5);
+  d.addr ??= randAddr(n + 3 + Math.floor(rnd() * 12)); // a random address overshoots the shortest one
+  d.shortest = d.end === 'eos' ? (d === DOCS[0] ? d.addr : d.addr.slice(0, n)) : null;
+}
+const RANDOM_POOL = [1, 2];
+
+// ---- reader state shared by all layouts --------------------------------------
+const S = { doc: DOCS[0], k: 1, shown: 0, writing: null };
+let timer = null;
+const page = () => S.doc.toks[S.k - 1];
+const ntok = () => S.doc.toks.slice(0, S.k).reduce((a, p) => a + p.length, 0);
+const bitsSoFar = () => S.doc.toks.slice(0, S.k).flat().reduce((a, x) => a + x.bits, 0);
+
+function openDoc(doc, k = 1) {
+  clearInterval(timer);
+  S.doc = doc; S.k = k; S.shown = 0; S.writing = true;
+  renderAll();
+  const toks = page();
+  timer = setInterval(() => {
+    S.shown = Math.min(toks.length, S.shown + 1 + (Math.random() < .3));
+    if (S.shown >= toks.length) { clearInterval(timer); S.writing = false; }
+    renderAll();
+  }, 45);
+}
+function stop() { if (S.writing) { clearInterval(timer); S.writing = false; renderAll(); } }
+function turn(d) {
+  const k = S.k + d;
+  if (k < 1 || k > S.doc.pages.length || S.writing) return;
+  openDoc(S.doc, k);
+}
+function openAddr(a) {
+  a = a.trim().toLowerCase().replace(/^0\./, '');
+  openDoc(DOCS.find((d) => d.addr === a) || DOCS[RANDOM_POOL[a.length % 2]]);
+}
+function randomDoc() { openDoc(DOCS[RANDOM_POOL[Math.floor(Math.random() * 2)]]); }
+function find(text) {
+  const toks = tokenize(text), bits = toks.reduce((a, x) => a + x.bits, 0);
+  return { tokens: toks.length, bits, addr: randAddr(Math.max(1, Math.ceil(bits / 5))) };
+}
+
+function tokHTML(toks, n) {
+  const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  return toks.slice(0, n).map(({ t, bits }) =>
+    `<span class="tok" style="--s:${Math.min(1, bits / 14).toFixed(2)}">${esc(t)}</span>`).join('');
+}
+const meter = (frac, w = 24) => '█'.repeat(Math.round(frac * w)) + '░'.repeat(w - Math.round(frac * w));
+const endNote = () => S.doc.end === 'eos' ? 'END OF TEXT' : 'TOKEN LIMIT';
+const pageLabel = () => {
+  const n = S.doc.pages.length, last = S.k === n;
+  return `PAGE ${S.k}/${n}${last ? ' · ' + endNote() : ''}`;
+};
+
+// ---------------------------------------------------------------------------
+// Layout A: shell session
+// ---------------------------------------------------------------------------
+const aLog = document.getElementById('aLog'), aIn = document.getElementById('aIn');
+let aLive = null; // element currently being written into
+const aOut = (html, cls = '') => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; aLog.append(d); aLog.scrollTop = 1e9; return d; };
+const rule = (label) => `<div class="rule">── ${label} ${'─'.repeat(200)}</div>`;
+
+function aRender() {
+  if (!aLive) return;
+  const done = !S.writing;
+  aLive.innerHTML =
+    rule(`0.${S.doc.addr.slice(0, 20)}${S.doc.addr.length > 20 ? '…' : ''} · ${pageLabel().toLowerCase()}`) +
+    `<div class="doctext">${tokHTML(page(), S.shown)}${done ? '' : '<span class="cur"></span>'}</div>` +
+    (done ? `<div class="dim">${page().length} tok · ${bitsSoFar().toFixed(1)} bits so far` +
+      (S.k < S.doc.pages.length ? ' · <span class="inv">next</span> for more' : S.doc.end === 'eos'
+        ? ` · shortest address ${S.doc.shortest.length} chars` : ' · stops at 4096-token limit') + '</div>'
+      : `<div class="dim">writing… ${S.shown}/${page().length} tok</div>`);
+  aLog.scrollTop = 1e9;
+}
+function aBoot() {
+  aLog.innerHTML = '';
+  aOut(`<pre class="boot" style="margin:0;font:inherit">LIKELY LIBRARY  edition v1-poc
+model  SmolLM2-135M q8 · wasm · 1 thread · 137 MB cached
+every text has an address. the likelier the text, the shorter its address.</pre>`);
+  aOut(`<span class="dim">commands:</span> open &lt;addr&gt;  random  find &lt;text&gt;  next  prev  stop  clear  help`);
+}
+function aCmd(line) {
+  aOut(`<span class="dim">lib&gt;</span> ${line.replace(/</g, '&lt;')}`);
+  const [cmd, ...rest] = line.trim().split(/\s+/), arg = line.trim().slice(cmd.length).trim();
+  const docCmd = (fn) => { stop(); aLive = aOut(''); fn(); };
+  switch (cmd) {
+    case 'open': return arg ? docCmd(() => openAddr(arg)) : aOut('usage: open &lt;address&gt;', 'dim');
+    case 'random': case 'r': return docCmd(randomDoc);
+    case 'next': case 'n': return S.k < S.doc.pages.length ? docCmd(() => turn(1)) : aOut('no more pages', 'dim');
+    case 'prev': case 'p': return S.k > 1 ? docCmd(() => turn(-1)) : aOut('already on page 1', 'dim');
+    case 'stop': stop(); return aOut('stopped.', 'dim');
+    case 'clear': aLog.innerHTML = ''; return;
+    case 'find': case 'f': {
+      if (!arg) return aOut('usage: find &lt;text&gt;', 'dim');
+      const r = find(arg);
+      return aOut(`${r.tokens} tok · ${r.bits.toFixed(1)} bits · ${r.addr.length} chars<br><span class="addr">0.${r.addr}</span>`);
+    }
+    case 'help': case '?': return aOut(`open &lt;addr&gt;   read the document at an address
+random        open a random address
+find &lt;text&gt;   compute the address of a text
+next / prev   turn the page (also → / ←)
+stop          stop writing`.replace(/\n/g, '<br>'), 'dim');
+    case undefined: case '': return;
+    default: aOut(`${cmd}: unknown command. try <span class="inv">help</span>`, 'dim');
+  }
+}
+aIn.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { const v = aIn.value; aIn.value = ''; aCmd(v); }
+});
+
+// ---------------------------------------------------------------------------
+// Layout B: catalogue terminal
+// ---------------------------------------------------------------------------
+const $ = (id) => document.getElementById(id);
+const bKeys = [['F1', 'HELP'], ['F2', 'OPEN'], ['F3', 'RANDOM'], ['F4', 'FIND'], ['←', 'PREV'], ['→', 'NEXT'], ['ESC', 'STOP']];
+$('bKeys').innerHTML = bKeys.map(([k, l]) => `<button class="k" data-k="${k}"><span class="inv">${k}</span> ${l}</button>`).join('');
+$('bKeys').onclick = (e) => { const b = e.target.closest('button'); if (b) bKey(b.dataset.k); };
+function bKey(k) {
+  if (k === 'F2') openAddr($('bAddr').value);
+  if (k === 'F3') randomDoc();
+  if (k === 'F4') { $('B').classList.toggle('finding'); $('bFind').focus(); }
+  if (k === '←') turn(-1);
+  if (k === '→') turn(1);
+  if (k === 'ESC') stop();
+  if (k === 'F1') alert('F2 open the address · F3 random · F4 find · ←/→ pages · ESC stop');
+}
+$('bAddr').addEventListener('keydown', (e) => { if (e.key === 'Enter') bKey('F2'); });
+$('bFind').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  const r = find($('bFind').value);
+  $('bDoc').innerHTML = `<span class="dim">FOUND · ${r.tokens} TOKENS · ${r.bits.toFixed(1)} BITS · ${r.addr.length} CHARS</span>\n\n<span class="addr">0.${r.addr}</span>\n\n<span class="dim">PRESS F2 TO OPEN IT</span>`;
+  $('bAddr').value = r.addr; $('B').classList.remove('finding');
+});
+function bRender() {
+  if (document.activeElement !== $('bAddr')) $('bAddr').value = S.doc.addr;
+  $('bDoc').innerHTML = tokHTML(page(), S.shown) + (S.writing ? '<span class="cur"></span>' : '');
+  const b = bitsSoFar(), toks = ntok();
+  $('bStat').innerHTML = S.writing
+    ? `<span>WRITING PAGE ${S.k}</span><span class="meter">${meter(S.shown / 256)}</span><span><b>${S.shown}</b>/256 TOKENS</span>`
+    : `<span>${pageLabel()}</span><span><b>${toks}</b> TOKENS</span><span><b>${b.toFixed(1)}</b> BITS</span>` +
+      `<span>ADDRESS <b>${S.doc.addr.length}</b> CHARS</span>` +
+      (S.k === S.doc.pages.length && S.doc.shortest ? `<span>SHORTEST <b>${S.doc.shortest.length}</b></span>` : '');
+}
+setInterval(() => { $('bClock').textContent = new Date().toTimeString().slice(0, 8); }, 1000);
+
+// ---------------------------------------------------------------------------
+// Layout C: split-pane workstation
+// ---------------------------------------------------------------------------
+let cMode = 'open';
+function cRender() {
+  $('cAddr').textContent = '0.' + S.doc.addr;
+  $('cDoc').innerHTML = tokHTML(page(), S.shown) + (S.writing ? '<span class="cur"></span>' : '');
+  $('cTop').textContent = S.writing ? `writing ${S.shown}/256` : pageLabel().toLowerCase();
+  const toks = page().slice(0, S.shown);
+  $('cKv').innerHTML = [
+    ['page', `${S.k} / ${S.doc.pages.length}`], ['tokens', ntok() - page().length + S.shown],
+    ['bits', (bitsSoFar() - page().reduce((a, x) => a + x.bits, 0) + toks.reduce((a, x) => a + x.bits, 0)).toFixed(1)],
+    ['addr', `${S.doc.addr.length} ch`], ['ends', S.doc.end === 'eos' ? 'eos' : 'cap'],
+  ].map(([k, v]) => `<span>${k}</span><span>${v}</span>`).join('');
+  $('cSpark').innerHTML = toks.slice(-48).map((x) => `<i style="height:${Math.min(100, x.bits / 14 * 100)}%"></i>`).join('');
+  const mean = toks.length ? toks.reduce((a, x) => a + x.bits, 0) / toks.length : 0;
+  $('cLen').innerHTML = `<span class="meter">${meter(Math.min(1, mean / 8), 20)}</span><br><span class="dim">${mean.toFixed(2)} bits/tok avg</span>`;
+}
+$('cIn').addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { stop(); return; }
+  if (e.key !== 'Enter') return;
+  const v = $('cIn').value; $('cIn').value = '';
+  if (cMode === 'find') {
+    const r = find(v); $('cDoc').innerHTML = `<span class="dim">${r.tokens} tok · ${r.bits.toFixed(1)} bits</span>\n0.${r.addr}`;
+    cMode = 'open'; $('cMode').textContent = 'open>'; return;
+  }
+  v.trim() ? openAddr(v) : randomDoc();
+});
+
+// ---------------------------------------------------------------------------
+// global keys, toolbar, URL state
+// ---------------------------------------------------------------------------
+function renderAll() { aRender(); bRender(); cRender(); }
+document.addEventListener('keydown', (e) => {
+  const L = document.body.dataset.layout, inInput = e.target.tagName === 'INPUT' && e.target.value;
+  if (e.key === 'Escape') stop();
+  if (L === 'opac' && /^F[1-4]$/.test(e.key)) { e.preventDefault(); bKey(e.key); }
+  if (!inInput && e.key === 'ArrowRight') { L === 'shell' ? aCmd('next') : turn(1); }
+  if (!inInput && e.key === 'ArrowLeft') { L === 'shell' ? aCmd('prev') : turn(-1); }
+  if (L === 'split' && e.target.id === 'cIn' && !e.target.value) {
+    if (e.key === 'r' || e.key === 'R') { e.preventDefault(); randomDoc(); }
+    if (e.key === 'f' || e.key === 'F') { e.preventDefault(); cMode = 'find'; $('cMode').textContent = 'find>'; }
+  }
+});
+document.getElementById('tube').addEventListener('click', (e) => {
+  if (e.target.closest('button, a, input')) return;
+  const L = document.body.dataset.layout;
+  ({ shell: aIn, opac: $('bAddr'), split: $('cIn') })[L].focus();
+});
+
+function sizeInputs() { document.querySelectorAll('input.sized').forEach((el) => { el.style.width = el.value.length + 'ch'; }); }
+document.addEventListener('input', sizeInputs);
+document.addEventListener('keyup', sizeInputs);
+
+const FX = ['glow', 'scan', 'curve', 'flicker', 'roll', 'surprisal'];
+function saveState() {
+  const b = document.body;
+  const fx = FX.filter((f) => b.classList.contains('fx-' + f)).join(',');
+  history.replaceState(null, '', `#l=${b.dataset.layout}&p=${b.dataset.phos}&f=${b.dataset.font}&fx=${fx}`);
+}
+function loadState() {
+  const q = new URLSearchParams(location.hash.slice(1)), b = document.body;
+  if (q.get('l')) b.dataset.layout = q.get('l');
+  if (q.get('p')) b.dataset.phos = q.get('p');
+  if (q.get('f')) b.dataset.font = q.get('f');
+  if (q.has('fx')) { const on = q.get('fx').split(','); FX.forEach((f) => b.classList.toggle('fx-' + f, on.includes(f))); }
+  $('selLayout').value = b.dataset.layout; $('selPhos').value = b.dataset.phos; $('selFont').value = b.dataset.font;
+  document.querySelectorAll('[data-fx]').forEach((c) => { c.checked = b.classList.contains('fx-' + c.dataset.fx); });
+}
+$('selLayout').onchange = (e) => { document.body.dataset.layout = e.target.value; saveState(); renderAll(); };
+$('selPhos').onchange = (e) => { document.body.dataset.phos = e.target.value; saveState(); };
+$('selFont').onchange = (e) => { document.body.dataset.font = e.target.value; saveState(); };
+document.querySelectorAll('[data-fx]').forEach((c) => c.onchange = () => { document.body.classList.toggle('fx-' + c.dataset.fx, c.checked); saveState(); });
+
+loadState();
+aBoot();
+aLive = aOut('');
+openDoc(DOCS[+new URLSearchParams(location.hash.slice(1)).get('d') || 0] || DOCS[0]);
+</script>
+</body>
+</html>
