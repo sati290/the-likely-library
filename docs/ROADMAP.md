@@ -28,10 +28,11 @@ engine, from the real hosting, end to end, before the CRT look is touched.
 
 | # | Phase | Ends with | Gate |
 |---|---|---|---|
-| 0 | Decisions and setup | Licenses, engine workspace, Cloudflare skeleton | — |
+| 0 | Decisions and setup | Licenses, engine workspace, weights source | — |
 | 0.5 | Model and quantization | Model + GGUF chosen with llama.cpp's tools | **Choice made** |
 | 1 | Engine spike | Go / no-go on our own Rust engine | **Go/no-go** |
 | 2 | Engine core | Native CLI that decodes and encodes, test vectors | Tests green natively |
+| 2.5 | Cloudflare skeleton | Worker + R2 serving a ~400 MB file with the right headers | — |
 | 3 | WASM and worker | Engine in a Web Worker, bit-identical to native | **Cross-browser identical** |
 | 4 | Bare app | Full loop in an unstyled page, deployed to Cloudflare | **Full loop works** |
 | 5 | App: design | The `design/` states on top of the bare app | — |
@@ -51,10 +52,6 @@ engine, from the real hosting, end to end, before the CRT look is touched.
 - **Engine toolchain** (done): a Cargo workspace in `engine/` with one crate, `likely-engine`
   (`no_std`); Rust pinned in `engine/rust-toolchain.toml` with the `wasm32-unknown-unknown`
   target. `wasm-bindgen` joins in Phase 3.
-- **Cloudflare skeleton.** A Worker with static assets, an R2 bucket bound to it, a `/w/…` route
-  serving R2 from the same origin, COOP/COEP on every response. Deploy a hello-world page and a
-  dummy ~400 MB file early (the largest candidate GGUF is 386 MB), to check headers, range
-  requests, caching, `Content-Length`, and that it's served uncompressed.
 - **Weights source** (DESIGN.md, *Model and weights*): a published GGUF pinned to its repo
   commit, or one made with llama.cpp at a pinned version, with the commands recorded. Not from the
   POC's ONNX export. Available for the **base** models (checked 2026-12):
@@ -67,9 +64,11 @@ engine, from the real hosting, end to end, before the CRT look is touched.
 
   HuggingFaceTB publishes GGUFs only for the Instruct models (not wanted). For 360M, prefer
   making our own with llama.cpp over a third-party file.
-- **Edition record and fetch script:** the record (GGUF source, SHA-256) in the repo, the GGUF in
-  public R2, the source safetensors in a private R2 archive, a script that fetches into a
-  git-ignored cache and checks the hash.
+- **Edition record and fetch script:** the record (GGUF source, SHA-256) in the repo, and a
+  script that fetches into a git-ignored cache and checks the hash. Until Phase 2.5 the script
+  fetches from the pinned Hugging Face commit (for a GGUF we make ourselves: the pinned
+  safetensors, then the recorded llama.cpp commands); from 2.5 on, the GGUF also lives in public
+  R2 and the source safetensors in a private R2 archive.
 
 ## 0.5. Model and quantization choice (llama.cpp's tools)
 
@@ -166,6 +165,20 @@ One crate, `no_std`-friendly numerics, following DESIGN.md (*Coder*, *Determinis
   small vocab, a few KB), written as a GGUF with `gguf-py` by a script. Kernel, KV-cache,
   rolling-window (if 1b is kept) and coder tests run on it in milliseconds with no download; golden
   fingerprints and tokenizer vectors need the real GGUF (cached in CI).
+
+## 2.5. Cloudflare skeleton
+
+Not needed by anything before it: phases 0.5–2 run locally, and Phase 3's checks use a local
+server. Done here, before the browser phases, so hosting surprises show up before the app depends
+on them.
+
+- A Worker with static assets, an R2 bucket bound to it, a `/w/…` route serving R2 from the same
+  origin, COOP/COEP on every response.
+- Deploy a hello-world page and a ~400 MB file (the GGUF chosen in 0.5, or a dummy of the largest
+  candidate's size, 386 MB) to check headers, range requests, caching, `Content-Length`, and that
+  it's served uncompressed.
+- Upload the chosen GGUF to public R2 and the source safetensors to the private archive; the fetch
+  script switches to R2.
 
 ## 3. WASM and worker
 
