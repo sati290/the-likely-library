@@ -23,6 +23,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -109,19 +110,22 @@ def source_files(key: str, src: dict):
 
 
 def fetch_source(key: str, src: dict) -> None:
-    """Download what's missing of one source and check every file's hash."""
+    """Download the files of one source that are missing or don't match their pinned hash, then
+    check those (and print the hash of any not pinned yet)."""
     print(f"{key}: {src['repo']} @ {src['commit'][:7]}")
-    missing = [name for name, path, _ in source_files(key, src) if not path.exists()]
-    if missing:
+    files = list(source_files(key, src))
+    bad = [name for name, path, expected in files
+           if not path.exists() or (expected and sha256(path) != expected)]
+    if bad:
         from huggingface_hub import snapshot_download
 
-        snapshot_download(src["repo"], revision=src["commit"], allow_patterns=missing,
-                          local_dir=source_dir(key, src))
-    ok = True
-    for _, path, expected in source_files(key, src):
-        ok &= check_file(path, expected, quiet=True)
+        print(f"  downloading {', '.join(bad)}")
+        snapshot_download(src["repo"], revision=src["commit"], allow_patterns=bad,
+                          local_dir=source_dir(key, src), force_download=True)
+    ok = all([check_file(path, expected, quiet=True)
+              for name, path, expected in files if name in bad or not expected])
     if not ok:
-        raise Failed(f"{key}: hash mismatch")
+        raise Failed(f"{key}: hash mismatch after downloading (the pinned commit's file differs?)")
     print("  all files ok")
 
 
@@ -187,7 +191,8 @@ def msvc_env() -> dict[str, str]:
                            capture_output=True, text=True).stdout.split("\n")
     for vs in (Path(p.strip()) for p in paths if p.strip()):
         versions = sorted((v for v in (vs / "VC" / "Tools" / "MSVC").glob("*")
-                           if (v / "bin" / "Hostx64" / "x64" / "cl.exe").exists()),
+                           if re.fullmatch(r"\d+(\.\d+)*", v.name)
+                           and (v / "bin" / "Hostx64" / "x64" / "cl.exe").exists()),
                           key=lambda v: [int(x) for x in v.name.split(".")], reverse=True)
         devcmd = vs / "Common7" / "Tools" / "VsDevCmd.bat"
         if versions and devcmd.exists():
@@ -231,30 +236,34 @@ def gguf_path(name: str) -> Path:
 
 
 def plan(rec: dict, names: list[str], force: bool) -> list[dict]:
-    """The GGUFs to (re)build, in order: the requested ones and their inputs, keeping only those
-    that are missing, don't match their pinned hash, or have an input being rebuilt."""
+    """The GGUFs to (re)build, in record (build) order. A requested GGUF is rebuilt if forced,
+    missing, or not matching its pinned hash (unpinned: if its input is rebuilt). Its input only
+    comes in when it is rebuilt, and is itself rebuilt only if missing or mismatched."""
     by_name = {g["name"]: g for g in rec["gguf"]}
     unknown = [n for n in names if n not in by_name]
     if unknown:
         raise Failed(f"not in the record: {', '.join(unknown)} (have: {', '.join(by_name)})")
-    wanted: set[str] = set()
+    forced = set(names or by_name) if force else set()
+    stale: dict[str, bool] = {}
 
-    def want(n: str) -> None:
-        wanted.add(n)
-        if by_name[n]["from"] in by_name:
-            want(by_name[n]["from"])
+    def is_stale(n: str) -> bool:
+        if n not in stale:
+            g = by_name[n]
+            has_input = g["from"] in by_name
+            out = gguf_path(n)
+            if n in forced or not out.exists():
+                stale[n] = True
+            elif g.get("sha256"):
+                stale[n] = sha256(out) != g["sha256"]
+            else:
+                stale[n] = has_input and is_stale(g["from"])
+            if stale[n] and has_input:
+                is_stale(g["from"])  # needed to build it: rebuilt too if missing or mismatched
+        return stale[n]
 
     for n in names or by_name:
-        want(n)
-    stale: set[str] = set()
-    for g in rec["gguf"]:  # record order is build order
-        if g["name"] not in wanted:
-            continue
-        out = gguf_path(g["name"])
-        if (force or g["from"] in stale or not out.exists()
-                or (g.get("sha256") and sha256(out) != g["sha256"])):
-            stale.add(g["name"])
-    return [g for g in rec["gguf"] if g["name"] in stale]
+        is_stale(n)
+    return [g for g in rec["gguf"] if stale.get(g["name"])]
 
 
 def build_one(rec: dict, g: dict) -> None:
@@ -263,6 +272,8 @@ def build_one(rec: dict, g: dict) -> None:
     tmp = out.with_name(out.name + ".tmp")
     if g["from"] in rec["sources"]:
         src = rec["sources"][g["from"]]
+        if "metadata" not in src:
+            raise Failed(f"sources.{g['from']} has no metadata table (see the record's [commands])")
         metadata = out.with_suffix(".metadata.json")
         metadata.write_text(json.dumps({k: None for k in DIR_DERIVED} | src["metadata"], indent=2))
         cmd = rec["commands"]["convert"].format(
@@ -320,8 +331,12 @@ def gguf_info(path: str) -> tuple[dict, dict]:
     """(metadata values, tensors as {name: (type, shape, sha256)}), from gguf-py's own tools:
     gguf_dump for metadata and tensor types, gguf_hash for per-tensor hashes."""
     def tool(script: str, *args: str) -> str:
-        return subprocess.run([sys.executable, "-m", f"gguf.scripts.{script}", *args, path],
-                              capture_output=True, text=True, check=True).stdout
+        r = subprocess.run([sys.executable, "-m", f"gguf.scripts.{script}", *args, path],
+                           capture_output=True, text=True)
+        if r.returncode != 0:
+            last = (r.stderr.strip().splitlines() or [f"exit code {r.returncode}"])[-1]
+            raise Failed(f"{script} {path}: {last}")
+        return r.stdout
 
     dump = json.loads(tool("gguf_dump", "--json", "--json-array"))
     hashes = {}
@@ -329,7 +344,14 @@ def gguf_info(path: str) -> tuple[dict, dict]:
         kind, digest, where = line.split(maxsplit=2)
         if kind == "sha256" and where != path:
             hashes[where.rsplit(":", 1)[1]] = digest
-    tensors = {n: (t["type"], t["shape"], hashes.get(n)) for n, t in dump["tensors"].items()}
+    if hashes.keys() != dump["tensors"].keys():
+        # gguf_hash skips a few tensor names (attention biases, rotary inv_freq): hash those here.
+        from gguf import GGUFReader
+
+        for t in GGUFReader(path).tensors:
+            if t.name not in hashes:
+                hashes[t.name] = hashlib.sha256(t.data.tobytes()).hexdigest()
+    tensors = {n: (t["type"], t["shape"], hashes[n]) for n, t in dump["tensors"].items()}
     return {k: v.get("value") for k, v in dump["metadata"].items()}, tensors
 
 

@@ -193,10 +193,16 @@ the tokenizer), engine commit (every kernel's operation order, `exp`), coder con
 - **Weights are not in git** (90–400 MB per edition). The repo holds the **edition record**
   (`editions/<edition>.toml`): sources (repo, commit, SHA-256 per file), llama.cpp tag and commit,
   the commands, and each GGUF's SHA-256. One lazy command, `tools/weights.py build`, does the rest
-  in the git-ignored `.cache/`: llama.cpp at the pinned commit, the tools' Python environment (a uv
-  project in `tools/`, locked in `uv.lock`), the compiled tools, the sources, the GGUFs, each step
-  only if missing or stale, every hash checked. From Phase 2.5, public R2 holds the canonical GGUF,
-  with the model's license next to it, and a private R2 archive keeps the source safetensors.
+  in the git-ignored `.cache/`. It always syncs the tools' Python environment first (a uv project
+  in `tools/`, locked in `uv.lock`; quick when in sync), then, only for GGUFs that are missing or
+  don't match their hash: llama.cpp at the pinned commit, the compiled tools, the sources, the
+  GGUFs, every hash checked. From Phase 2.5, public R2 holds the canonical GGUF, with the model's
+  license next to it, and a private R2 archive keeps the source safetensors.
+  - **Rejected: an unlocked venv** (`uv pip install` of llama.cpp's own requirements file into
+    `.cache/venv`). That file pins torch and transformers but leaves numpy, sentencepiece,
+    protobuf, CMake and Ninja as ranges, so two machines could get different packages (only the
+    GGUF hashes would catch it, after the build). The locked project costs copying the converter's
+    pins by hand when an edition moves to a new llama.cpp.
 
 ## Engine
 
