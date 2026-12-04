@@ -52,23 +52,21 @@ engine, from the real hosting, end to end, before the CRT look is touched.
 - **Engine toolchain** (done): a Cargo workspace in `engine/` with one crate, `likely-engine`
   (`no_std`); Rust pinned in `engine/rust-toolchain.toml` with the `wasm32-unknown-unknown`
   target. `wasm-bindgen` joins in Phase 3.
-- **Weights source** (DESIGN.md, *Model and weights*): a published GGUF pinned to its repo
-  commit, or one made with llama.cpp at a pinned version, with the commands recorded. Not from the
-  POC's ONNX export. Available for the **base** models (checked 2026-12):
+- **Weights source** (done; DESIGN.md, *Model and weights*): all four candidates (135M and
+  360M, Q8_0 and Q4_0) made by us from HuggingFaceTB's base safetensors at pinned commits, with
+  llama.cpp `v1.1.1`: f32 GGUF, then `llama-quantize` with the tied embedding pinned to Q8_0.
+  Rebuilds give the same SHA-256. The published GGUFs (checked 2026-12) were rejected as sources:
 
   | Repo | Files | Notes |
   |---|---|---|
-  | `ggml-org/SmolLM2-135M-GGUF` | BF16, Q8_0 (145 MB), Q4_K_M | The llama.cpp project's own. **135M only.** All matrices Q8_0, norms F32. |
+  | `ggml-org/SmolLM2-135M-GGUF` | BF16, Q8_0 (145 MB), Q4_K_M | The llama.cpp project's own. **135M only.** Kept as a cross-check. |
   | `QuantFactory/SmolLM2-{135M,360M}-GGUF` | Q2_K…Q8_0, incl. Q4_0 | Third party (2024), sloppy metadata |
   | `mradermacher/SmolLM2-{135M,360M}-GGUF` | Q8_0, K-quants, f16 | Third party (2025), no Q4_0 |
 
-  HuggingFaceTB publishes GGUFs only for the Instruct models (not wanted). For 360M, prefer
-  making our own with llama.cpp over a third-party file.
-- **Edition record and fetch script:** the record (GGUF source, SHA-256) in the repo, and a
-  script that fetches into a git-ignored cache and checks the hash. Until Phase 2.5 the script
-  fetches from the pinned Hugging Face commit (for a GGUF we make ourselves: the pinned
-  safetensors, then the recorded llama.cpp commands); from 2.5 on, the GGUF also lives in public
-  R2 and the source safetensors in a private R2 archive.
+- **Edition record and fetch script** (done): `editions/dev.toml` and `tools/weights.py`
+  (`tools/README.md`): `build [--edition E] [NAME…]` lazily sets up llama.cpp, the locked tools
+  venv (`tools/uv.lock`) and llama.cpp's tools, fetches the sources and builds the GGUFs, into the git-ignored `.cache/`. Until Phase 2.5 the sources come from Hugging Face; from 2.5 on, the GGUF also lives
+  in public R2 and the source safetensors in a private R2 archive.
 
 ## 0.5. Model and quantization choice (llama.cpp's tools)
 
@@ -89,8 +87,8 @@ the embedding and the activations).
   - **Random samples at temperature 1,** read by eye (llama.cpp sampling): what readers see on
     random pages.
   - Peak memory: GGUF size + one KV slot at 4,096.
-- **Candidates** (Q8_0 KV at 34 bytes per 32 values, context 4,096). Weights are the real
-  published files; in the Q4_0 files the tied embedding stays Q8_0. Peak is before scratch
+- **Candidates** (Q8_0 KV at 34 bytes per 32 values, context 4,096). Weights are our own
+  files (`editions/dev.toml`); in the Q4_0 files the tied embedding stays Q8_0. Peak is before scratch
   buffers (DESIGN.md, *Memory*):
 
   | Model / weights | Weights | KV | Peak |
@@ -104,8 +102,7 @@ the embedding and the activations).
   confirm with `gguf-dump` on the ggml-org Q4_K_M file, and consider them only if Q4_0 loses too
   much and they turn out to apply.
 - **Pick** the lowest bits per token that fits the memory budget (to confirm on the oldest phone
-  we support). 360M Q4_0 is the interesting one: a better model at ~318 MB. If 135M Q8_0 wins,
-  the ggml-org file is used as is.
+  we support). 360M Q4_0 is the interesting one: a better model at ~318 MB.
 - **Speed** isn't part of this choice: it needs the real engine, and the spike measures it (its
   go/no-go is about the engine, at the model chosen here).
 
