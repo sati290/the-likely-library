@@ -135,7 +135,8 @@ These are the rules everything else depends on:
 - `coder.js`: deterministic `exp`, quantization, BigInt arithmetic coder, base32 addresses.
 - `bench.html`: benchmark/determinism tool. Decodes a fixed address with
   `?threads=N&tokens=…&dtype=…&addr=…` and prints tok/s plus a fingerprint every 256 tokens.
-- `design/crt.html`: static UI mock (fake data) for the visual direction; `design/snaps/` has screenshots.
+- `design/crt.html`, `design/layout.html`, `design/devices.html`: static UI mocks (fake data) for the
+  visual direction and page layout; `design/snaps/` has screenshots.
 - `serve.py`: static server with cross-origin isolation headers (needed only for `threads > 1`).
 - Run: `python -m http.server 8765 --bind 127.0.0.1` (or `python serve.py 8765`) in
   this folder, then open `http://127.0.0.1:8765/`.
@@ -213,6 +214,19 @@ and fonts (screenshots in `design/snaps/`):
 Worth keeping in any layout: **surprisal shading**. Each token's brightness follows how many bits
 it cost, so predictable text is dim and surprising words glow. It shows the library's idea right
 on the page, and the decoder already has every token's probability.
+
+**Page layout** (`design/layout.html`; `design/devices.html` shows it at phone and tablet sizes):
+
+- *Desktop:* the screen is a 4:3 monitor that fits the window height, capped at 1400px wide. The
+  bands on each side (about / edition / how it works on the left; instrument panel, stats, maybe the
+  full address on a paper tape on the right) are placeholders for now. If a band would be narrower
+  than 220px, both bands move under the monitor.
+- *Inside the screen:* a fixed character grid, 26 rows sized from the screen height, text at most
+  84 columns wide. The screen holds the same text at every window size, only bigger or smaller.
+- *Mobile:* when 4:3 would push the font under 15px (phones, either way round), the phone becomes
+  the terminal: the screen fills the viewport, the font is a fixed 20px (about 38 columns), the
+  document scrolls inside the screen, the function keys become a touch bar (◀ RANDOM FIND OPEN ▶),
+  and the side bands move into a sheet behind a ≡ key. Tablets keep the desktop layout, stacked.
 
 Still open: phosphor colour (amber and green both work), the font (VT323 has the most character
 but is tiring to read at length; IBM Plex Mono reads more easily), and whether to show addresses
