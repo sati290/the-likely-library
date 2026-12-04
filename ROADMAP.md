@@ -76,7 +76,10 @@ edition. If skipped, the 4,096-token cap stays as it is.
   matter). Sink keys are stored unrotated and rotated each step as if just before the window, so
   their distance never exceeds W. Positions grow without bound, so our own deterministic
   `sin`/`cos` (f64, fixed range reduction) instead of a table.
-- **Measure:** ms/token and perplexity on long texts at W = 1,024 and 2,048 vs full context.
+- **Window: W = 4,096** (decided on memory, not speed: see Phase 3's memory budget). Deep pages
+  are allowed to be slow; the reader decides whether to keep pressing NEXT.
+- **Measure:** perplexity on long texts at W = 4,096 vs full context, and ms/token at steady state
+  (for information, not a gate).
 - **If implemented, documents run on: no token cap.** The practical limit is the reader not
   pressing NEXT forever. Pages show `PAGE 12` instead of `12/16`; the `limit` state goes away.
   Find uses the same window rule, so texts of any length can be found. W and the number of sinks
@@ -121,8 +124,17 @@ One crate, `no_std`-friendly numerics, no libm on the coding path.
   away. Protocol: `load` (progress), `open(addr)`, `next` (streams `{token text, bits}`), `stop`,
   `find(text)`, `selftest`. The protocol must stay backward compatible: old editions' engines
   keep being loaded by newer apps.
-- **Memory budget:** int8 KV cache ≈ 11.5 KB/token → ~47 MB at 4,096 (POC: ~190 MB). Weights
-  ~140 MB. Keep 4 documents' state, evict LRU; regenerate on return (deterministic).
+- **Memory budget: decided by peak memory, not speed.** Context 4,096 (cap or rolling window),
+  int8 KV cache ≈ 11.5 KB/token → 47 MB (POC: ~190 MB). Weights ~140 MB. **Peak ≈ 190 MB.**
+  - **One KV slot: only the current document keeps decoder state.** Opening another document
+    reuses it. Caching previous documents' state (the POC kept 4) would cost 47 MB each for
+    little gain.
+  - Retrieved pages' *text* is kept for documents visited this session (tiny). Going back shows
+    them instantly; NEXT past them decodes that document again from the start.
+  - **Allocated once at load:** weights plus the one KV slot. WASM memory never shrinks, so a
+    fixed pool makes peak memory independent of what the reader does, and a device that can't
+    afford it fails on the boot screen, not mid-document.
+  - int8 KV quality to be confirmed in the spike; fp16 would double the KV (and is slow in WASM).
 - **Cross-platform check in CI:** native vs Node (WASM) vs headless Chrome and Firefox, same
   fingerprints. Safari checked by hand until automated (WebKit via Playwright).
 
@@ -185,7 +197,7 @@ share addresses.
 ## Open questions
 
 - 135M or 360M for edition 1? (After the spike.)
-- Lower the cap to 2,048 if deep pages are still slow, or keep 4,096?
-- Rolling context (1b): do it, and if so with what window? (If done: no cap, no deep links.)
+- Rolling context (1b): do it? (If done: W = 4,096, no cap, no deep links.)
+- Peak memory ≈ 190 MB: check it's fine on the oldest phone we want to support.
 - Canonical vs shortest tokenization for find (DESIGN.md, known limitations): leave as is for v1?
 - Borges-style hall/shelf/volume formatting of addresses: v1 or later?
