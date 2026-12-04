@@ -85,6 +85,7 @@ html:has(> .crt), .crt { margin: 0; height: 100%; }
 .crt-meter { letter-spacing: -.05em; white-space: pre; }
 
 /* ---- screen parts, top to bottom: header, address, [find], document, status, keys ---- */
+.crt-keys { margin-left: -.3em; } /* keys carry .3em padding for their hover block; keep caps on the text edge */
 .crt-hdr, .crt-stat, .crt-keys { flex: none; height: var(--row); display: flex; gap: 2.5ch; white-space: nowrap; overflow: hidden; }
 .crt-hdr { justify-content: space-between; align-items: center; }
 
@@ -113,7 +114,7 @@ html:has(> .crt), .crt { margin: 0; height: 100%; }
 .crt-stat b { color: var(--fg); font-weight: normal; }
 .crt-stat .err { background: var(--fg); color: var(--bg); text-shadow: none; padding: 0 .3em; }
 
-.crt-key { font: inherit; color: var(--fg); background: none; border: 0; padding: 0 .3em 0 0; cursor: pointer; text-shadow: inherit; white-space: nowrap; }
+.crt-key { font: inherit; color: var(--fg); background: none; border: 0; padding: 0 .3em; cursor: pointer; text-shadow: inherit; white-space: nowrap; }
 /* hover / keyboard focus, under trial (data-hover on the root):
    swap (default)  the key inverts, and its cap goes the other way: dark, with a lit label
    invert          the whole key turns into one inverse-video block
