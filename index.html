@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Likely Library (POC)</title>
+<style>
+  :root { --ink:#2a2520; --paper:#f4efe6; --muted:#7a6f62; --line:#d8cfc0; --accent:#8a3b12; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--paper); color:var(--ink); font: 16px/1.5 Georgia, serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 24px 20px 64px; }
+  h1 { font-weight: normal; letter-spacing: .04em; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; font-style: italic; }
+  .status { font: 13px/1.4 ui-monospace, Consolas, monospace; color: var(--muted); min-height: 1.4em; margin-bottom: 16px; }
+  section { border-top: 1px solid var(--line); padding: 16px 0; }
+  h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); font-weight: normal; margin: 0 0 10px; }
+  textarea { width: 100%; font: 13px/1.4 ui-monospace, Consolas, monospace; background: #fbf8f2; color: var(--ink);
+             border: 1px solid var(--line); border-radius: 4px; padding: 8px; resize: vertical; }
+  #addr { height: 4.5em; word-break: break-all; }
+  #query { height: 6em; font-family: Georgia, serif; font-size: 15px; }
+  .row { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; align-items: center; }
+  button { font: 14px Georgia, serif; padding: 6px 14px; border: 1px solid var(--accent); background: transparent;
+           color: var(--accent); border-radius: 4px; cursor: pointer; }
+  button:hover:not(:disabled) { background: var(--accent); color: var(--paper); }
+  button:disabled { opacity: .4; cursor: default; }
+  .page { white-space: pre-wrap; word-wrap: break-word; background: #fffdf8; border: 1px solid var(--line);
+          padding: 24px 28px; min-height: 12em; margin-top: 12px; font-size: 16px; line-height: 1.6; }
+  .meta { font: 12px/1.5 ui-monospace, Consolas, monospace; color: var(--muted); margin-top: 8px; word-break: break-all; }
+  .meta b { color: var(--ink); font-weight: normal; }
+  .err { color: #a11; }
+  .modes { font-size: 14px; margin-bottom: 10px; }
+  .modes label { margin-left: 10px; cursor: pointer; }
+  .modes .hint { color: var(--muted); font-style: italic; margin-left: 12px; font-size: 13px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>The Likely Library</h1>
+  <p class="sub">Every text has an address. The more likely the text, the shorter its address.</p>
+  <div class="modes" id="modes">
+    Read addresses as
+    <label><input type="radio" name="mode" value="point"> points</label>
+    <label><input type="radio" name="mode" value="interval"> intervals</label>
+    <span class="hint" id="modeHint"></span>
+    <br>Lay out tokens by
+    <label><input type="radio" name="order" value="vocab"> vocabulary id</label>
+    <label><input type="radio" name="order" value="rank"> probability</label>
+    <span class="hint" id="orderHint"></span>
+  </div>
+  <div class="status" id="status">Loading…</div>
+
+  <section>
+    <h2>Open an address</h2>
+    <textarea id="addr" spellcheck="false" placeholder="base32 address (0-9, a-v)"></textarea>
+    <div class="row">
+      <button id="open" disabled>Open</button>
+      <button id="random" disabled>Random page</button>
+      <button id="stop" disabled>Stop</button>
+      <span style="flex:1"></span>
+      <button id="first" disabled title="Page № 0">First</button>
+      <button id="prev" disabled title="Previous page (← key)">← Prev</button>
+      <button id="next" disabled title="Next page (→ key)">Next →</button>
+    </div>
+    <div class="page" id="page"></div>
+    <div class="meta" id="pageMeta"></div>
+  </section>
+
+  <section>
+    <h2>Find a text</h2>
+    <textarea id="query" placeholder="Type any text (up to one page, 256 tokens)"></textarea>
+    <div class="row">
+      <button id="find" disabled>Find its address</button>
+    </div>
+    <div class="meta" id="findMeta"></div>
+  </section>
+
+  <section>
+    <h2>Self-test</h2>
+    <div class="row">
+      <button id="selftest" disabled>Run round-trip + fingerprint</button>
+    </div>
+    <div class="meta" id="testMeta">Encodes a sample, decodes the address, checks they match, and prints a fingerprint of every
+      probability table used. Run it in two browsers: the fingerprints must be identical.</div>
+  </section>
+</main>
+
+<script type="module">
+import { load, decode, encode, neighbour, indexOf, addressAt, MODES, ORDERS, EDITION } from './library.js';
+import { randomAddress } from './coder.js';
+
+const $ = (id) => document.getElementById(id);
+const status = (s, cls) => { $('status').textContent = s; $('status').className = 'status ' + (cls || ''); };
+const btns = ['open', 'random', 'find', 'selftest', 'first', 'next'];
+let busy = null;
+let current = null; // shortest address of the page on screen = its position in the order
+
+// ---- mode: ?mode=point|interval, switchable on the page --------------------------
+const HINTS = {
+  point: 'the address is a point; the page runs to end-of-text or 256 tokens',
+  interval: 'the address is an interval; the page is only what the whole interval agrees on',
+};
+const ORDER_HINTS = {
+  vocab: 'sub-intervals in token-id order (the original layout)',
+  rank: 'most likely token at the bottom of every interval; trailing zeros mean "most likely"',
+};
+const params = new URLSearchParams(location.search);
+let mode = params.get('mode');
+if (!MODES.includes(mode)) mode = 'point';
+let order = params.get('order');
+if (!ORDERS.includes(order)) order = 'vocab';
+function syncMode() {
+  for (const r of document.querySelectorAll('input[name=mode]')) r.checked = r.value === mode;
+  for (const r of document.querySelectorAll('input[name=order]')) r.checked = r.value === order;
+  $('modeHint').textContent = HINTS[mode];
+  $('orderHint').textContent = ORDER_HINTS[order];
+  const q = new URLSearchParams(location.search); q.set('mode', mode); q.set('order', order);
+  history.replaceState(null, '', '?' + q + location.hash);
+}
+for (const r of document.querySelectorAll('input[name=mode], input[name=order]')) r.onchange = () => {
+  if (busy) busy.abort();
+  if (r.name === 'mode') mode = r.value; else order = r.value;
+  syncMode();
+  if (current !== null) openAddress($('addr').value.trim().toLowerCase());
+};
+
+function setBusy(ctrl) {
+  busy = ctrl;
+  for (const b of btns) $(b).disabled = !!ctrl;
+  $('prev').disabled = !!ctrl || current === null || indexOf(current, mode) === 0n;
+  $('stop').disabled = !ctrl;
+}
+
+function fmtIndex(i) {
+  const s = i.toString();
+  return s.length <= 24 ? s : `${s.slice(0, 10)}…${s.slice(-10)} (${s.length} digits)`;
+}
+
+const ENDS = { eos: 'ends with end-of-text', limit: 'page full', open: 'address undecided after this' };
+
+function showPage(res, addr, secs, extra = '') {
+  current = res.shortest;
+  $('page').textContent = res.text;
+  const canonical = res.shortest === addr;
+  const nt = res.tokens.length;
+  const rate = nt >= 16 && !extra ? ` · ${(nt / secs).toFixed(1)} tok/s` : '';
+  $('pageMeta').innerHTML =
+    `${mode} · ${order} · page № <b>${fmtIndex(indexOf(res.shortest, mode))}</b> · <b>${nt}</b> token${nt === 1 ? '' : 's'} ` +
+    `(${ENDS[res.end]}) · costs <b>${res.bits.toFixed(1)}</b> bits · address ${res.shortest.length * 5} bits max${rate}${extra}` +
+    (canonical ? '' : `<br>this address is a longer duplicate; the page's own address is ` +
+      `<a href="#a=${res.shortest}">${res.shortest || '(empty)'}</a> (${res.shortest.length} chars)`);
+}
+
+async function go(dir) {
+  const from = current ?? '';
+  $('pageMeta').textContent = '';
+  await run(async (signal) => {
+    const t0 = performance.now();
+    let skipped = 0;
+    const res = await neighbour(from, dir, {
+      signal, mode, order,
+      onSkip: (n) => { skipped = n; status(`Skipped ${n} duplicate address${n > 1 ? 'es' : ''}…`); },
+      onToken: (text, toks) => { $('page').textContent = text;
+        status(`Reading… ${toks.length}/${EDITION.pageTokens} tokens${skipped ? ` (skipped ${skipped})` : ''}`); },
+    });
+    if (!res) { status('This is the first page; there is nothing before it.'); return; }
+    navigating = true;
+    location.hash = 'a=' + res.address;
+    $('addr').value = res.address;
+    const secs = (performance.now() - t0) / 1000;
+    showPage(res, res.address, secs, skipped ? ` · skipped ${skipped} duplicate${skipped > 1 ? 's' : ''}` : '');
+    status(`Done in ${secs.toFixed(1)} s.`);
+  });
+}
+let navigating = false;
+
+async function run(fn) {
+  const ctrl = new AbortController();
+  setBusy(ctrl);
+  try { await fn(ctrl.signal); }
+  catch (e) { if (e.name !== 'AbortError') { status('Error: ' + e.message, 'err'); console.error(e); } else status('Stopped.'); }
+  finally { if (busy === ctrl) setBusy(null); }
+}
+
+async function openAddress(addr) {
+  location.hash = 'a=' + addr;
+  $('addr').value = addr;
+  $('page').textContent = '';
+  $('pageMeta').textContent = '';
+  await run(async (signal) => {
+    const t0 = performance.now();
+    status('Reading…');
+    const res = await decode(addr, {
+      signal, mode, order,
+      onToken: (text, toks) => {
+        $('page').textContent = text;
+        const s = (performance.now() - t0) / 1000;
+        status(`Reading… ${toks.length}/${EDITION.pageTokens} tokens, ${(toks.length / s).toFixed(1)} tok/s`);
+      },
+    });
+    const s = (performance.now() - t0) / 1000;
+    showPage(res, addr, s);
+    status(`Done in ${s.toFixed(1)} s.`);
+  });
+}
+
+$('open').onclick = () => openAddress($('addr').value.trim().toLowerCase());
+$('random').onclick = () => openAddress(randomAddress());
+$('stop').onclick = () => busy?.abort();
+$('first').onclick = () => openAddress(addressAt(0n, mode));
+$('next').onclick = () => go(+1);
+$('prev').onclick = () => go(-1);
+document.addEventListener('keydown', (e) => {
+  if (busy || e.target.tagName === 'TEXTAREA') return;
+  if (e.key === 'ArrowRight') go(+1);
+  if (e.key === 'ArrowLeft' && current) go(-1);
+});
+
+$('find').onclick = () => run(async (signal) => {
+  const text = $('query').value;
+  $('findMeta').textContent = '';
+  const t0 = performance.now();
+  const res = await encode(text, { signal, mode, order, onProgress: (i, n) => status(`Searching… ${i}/${n}`) });
+  $('findMeta').innerHTML =
+    `<b>${res.tokens}</b> tokens · <b>${res.bits.toFixed(1)}</b> bits · address is <b>${res.address.length}</b> characters` +
+    `<br><a href="#a=${res.address}">${res.address || '(empty)'}</a>`;
+  status(`Found in ${((performance.now() - t0) / 1000).toFixed(1)} s.`);
+});
+
+const SAMPLE = 'The library is composed of an indefinite number of rooms, and every book in it is a sentence someone might have written.';
+
+$('selftest').onclick = () => run(async (signal) => {
+  status('Self-test: encoding…');
+  const enc = await encode(SAMPLE, { signal, mode, order });
+  status('Self-test: decoding…');
+  const dec = await decode(enc.address, { signal, mode, order, fingerprint: true });
+  const ok = dec.text === SAMPLE && dec.shortest === enc.address;
+  $('testMeta').innerHTML =
+    `${ok ? '<b>PASS</b>' : '<b class="err">FAIL</b>'}: round-trip ${dec.text === SAMPLE ? 'ok' : 'MISMATCH'}, ` +
+    `shortest address ${dec.shortest === enc.address ? 'matches' : 'differs'}<br>` +
+    `${mode} · ${order} · address: ${enc.address}<br>bits: ${enc.bits.toFixed(1)} · fingerprint: <b>${dec.fingerprint}</b> · edition ${EDITION.name}` +
+    `<br>${navigator.userAgent}`;
+  status(ok ? 'Self-test passed.' : 'Self-test FAILED.', ok ? '' : 'err');
+});
+
+window.addEventListener('hashchange', () => {
+  if (navigating) { navigating = false; return; }
+  const m = location.hash.match(/^#a=([0-9a-v]*)$/);
+  if (m && !busy && m[1] !== $('addr').value) openAddress(m[1]);
+});
+
+syncMode();
+const files = {};
+status('Loading model (~137 MB, cached after the first visit)…');
+await load((p) => {
+  if (p.status === 'progress' && p.total) {
+    files[p.file] = [p.loaded, p.total];
+    const [l, t] = Object.values(files).reduce((a, [x, y]) => [a[0] + x, a[1] + y], [0, 0]);
+    status(`Loading model… ${(l / 1e6).toFixed(0)} / ${(t / 1e6).toFixed(0)} MB`);
+  }
+}).catch((e) => { status('Failed to load model: ' + e.message, 'err'); throw e; });
+status(`Ready. Edition ${EDITION.name}: ${EDITION.model.split('/')[1]} ${EDITION.dtype}, ${EDITION.pageTokens}-token pages, WASM, 1 thread.`);
+setBusy(null);
+const m = location.hash.match(/^#a=([0-9a-v]*)$/);
+if (m) openAddress(m[1]);
+</script>
+</body>
+</html>
