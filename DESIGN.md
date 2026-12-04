@@ -192,6 +192,71 @@ These are the rules everything else depends on:
   256 / 256 / 28 tokens; page 3 is marked as the end, and the pages join back to
   exactly the original text, with no broken characters.
 
+## Next: the engine for the real project
+
+The POC's engine (Transformers.js → ONNX Runtime Web) is not what the real project
+should use. The main reason is not speed but ownership of the numerics: the engine's
+exact floating-point behaviour *is* the library. A different engine version, kernel or
+reduction order gives different logits and re-addresses every document.
+
+What the POC taught us:
+- **Determinism belongs to the engine, not to JS.** We already needed one token per call
+  (q8 dynamic quantization) and a custom `dexp`. Any ONNX Runtime upgrade can change kernels.
+- **Plain WASM float maths is deterministic across machines:** IEEE-754, round-to-nearest,
+  no automatic FMA, fixed SIMD128 semantics. What breaks it is relaxed SIMD
+  (`relaxed_madd`, `relaxed_dot`), multithreaded reductions, and libraries that choose
+  code paths per CPU. An engine we own can avoid all three.
+- **The deep-page slowdown is the off-the-shelf design** (whole KV cache copied JS↔WASM
+  and concatenated every token, see Slowdown investigation). An engine that keeps the KV
+  cache in WASM memory and appends in place only pays for reading it during attention.
+- **The coding layer is cheap** (well under 1 ms per token in JS); moving it into WASM is
+  about a single source of truth, not speed.
+
+### First choice: our own engine (Rust → WASM)
+
+A custom forward pass for the Llama architecture (SmolLM2 is plain Llama: RMSNorm, RoPE,
+grouped-query attention, SwiGLU), with the quantization, arithmetic coder and tokenizer
+in the same module and a thin JS layer for the UI. Karpathy's `llama2.c` (`runq.c`, int8)
+shows the scale: roughly 1,000 lines of C; we expect 1–2k lines of Rust.
+
+- **Determinism by construction:** we fix the order of every operation, including `exp`
+  and softmax. The edition becomes "this source at this commit", not a pinned binary of
+  someone else's.
+- **Native build for free:** the same code compiled natively gives identical bits, so a
+  CLI/server for test vectors, bulk encoding and indexing.
+- **Threads become safe:** split matrix multiplies by output row, so each dot product is
+  still done by one thread in a fixed order. Results are identical for any thread count.
+- **Deliberate numerics:** int8 weights requantized to our own format, int8 activations with
+  a fixed scale (instead of dynamic quantization), int8/fp16 KV cache. Integer-only matrix
+  multiplies would make cross-platform exactness nearly trivial to argue.
+- **Tokenizer is part of the edition.** Decoding is concatenating bytes; encoding needs BPE
+  plus the pre-tokenizer regex (a few hundred lines), covered by the native test vectors.
+- **Speed estimate:** reading 135 MB of int8 weights per token bounds one thread at roughly
+  10–15 ms/token, about what ONNX Runtime does at the start. The gains are staying flat with
+  depth, and threads.
+
+**Spike before committing:**
+1. Port a `runq.c`-style forward pass for SmolLM2-135M to Rust, weights requantized to our int8 format.
+2. Check the logits are close to ONNX (close only: it is a new edition), and that the native
+   build and the WASM build in Chrome and Firefox are bit-identical.
+3. Measure ms/token at context 16 / 1024 / 4096, on 1 and 4 threads, against the POC numbers.
+
+### Second choice: llama.cpp / ggml built to WASM
+
+Our own build (or wllama), GGUF Q8_0, coding in JS. Same KV-cache benefit (stays in WASM
+memory; attention only reads it). Needs a small C binding to return the full logits every
+token. Determinism is good if pinned to one self-hosted binary on 1 thread, but we would be
+pinning someone else's code paths rather than owning them. Fallback if the spike shows a
+speed or effort problem.
+
+### Also considered
+- **ONNX Runtime Web directly** (without Transformers.js): least work, but keeps the KV-cache
+  copy and leaves determinism to their kernels.
+- **candle (Rust) to WASM:** in-WASM KV cache and pinnable, but its matrix-multiply library
+  picks kernels by itself.
+- **WebGPU engines** (WebLLM, Transformers.js on WebGPU): ruled out for the mapping, since GPU
+  float results vary between vendors and drivers.
+
 ## Known limitations and open questions
 - **Not yet verified across browsers.** Firefox and Safari fingerprints are still untested.
 - **Non-canonical tokenizations:** the same text can be reached through
@@ -200,8 +265,6 @@ These are the rules everything else depends on:
 - **Address position quirk:** EOS is token 0, so it owns the bottom of every
   interval. The empty address decodes to the empty page, which costs 24 bits by
   probability but has a 0-character address.
-- Multithreading (needs cross-origin isolation headers) could roughly double
-  speed if it keeps logits bit-identical. Not tested.
 - Documents are capped at 4,096 tokens. Going beyond would need a sliding context
   window, and re-reading the window must also go one token per call (batched
   prefill changes the logits, see Determinism), which would cost time at every slide.
