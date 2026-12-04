@@ -59,6 +59,37 @@ As planned in DESIGN.md, kept small and throwaway-friendly:
 **Go** if WASM 1-thread stays roughly flat with depth (target: ≤ 30 ms/token at 4,096, vs ~70+ now)
 and bits match. **No-go** falls back to llama.cpp/ggml in WASM (DESIGN.md, second choice).
 
+### 1b. Optional: rolling context (may be skipped)
+
+Lifts the link between context length and document length: keep decoding past the window with a
+fixed-size context. Deterministic as long as the window size and eviction rule are part of the
+edition. If skipped, the 4,096-token cap stays as it is.
+
+- **Approach: rolling KV cache with attention sinks** (StreamingLLM style). Keep the first token
+  (token 0 at position 0, a natural sink) plus the last W tokens; evict the oldest entry each step,
+  no recomputation. Cost per token stays at the cost at context W: flat speed, fixed memory.
+  Documents shorter than W are unchanged.
+- **Rejected alternatives:** re-reading the last W tokens every step (W model steps per token);
+  sliding in jumps (re-read W tokens every C − W tokens; needs deterministic batched prefill,
+  quality dips after each jump).
+- **RoPE positions:** window keys keep their absolute positions (rotated once, only distances
+  matter). Sink keys are stored unrotated and rotated each step as if just before the window, so
+  their distance never exceeds W. Positions grow without bound, so our own deterministic
+  `sin`/`cos` (f64, fixed range reduction) instead of a table.
+- **Measure:** ms/token and perplexity on long texts at W = 1,024 and 2,048 vs full context.
+- **If implemented, documents run on: no token cap.** The practical limit is the reader not
+  pressing NEXT forever. Pages show `PAGE 12` instead of `12/16`; the `limit` state goes away.
+  Find uses the same window rule, so texts of any length can be found. W and the number of sinks
+  join the edition.
+- **If implemented, nothing may jump straight to a deep page.** Page p means decoding every page
+  before it (page 1,000 ≈ 1¾ hours), so:
+  - The URL holds the address only, no page (`#a=<address>`, no `&p=`). Shared links open page 1.
+  - Back/forward and PREV/NEXT move one page at a time within what has already been retrieved.
+  - Reload, or returning to an evicted document, opens it at page 1.
+  - No "go to page" control, anywhere.
+  - Phases 4–5 follow this instead of the `&p=` deep links, and `reference.html`/UI.md get
+    updated.
+
 ## 2. Engine core
 
 One crate, `no_std`-friendly numerics, no libm on the coding path.
@@ -155,5 +186,6 @@ share addresses.
 
 - 135M or 360M for edition 1? (After the spike.)
 - Lower the cap to 2,048 if deep pages are still slow, or keep 4,096?
+- Rolling context (1b): do it, and if so with what window? (If done: no cap, no deep links.)
 - Canonical vs shortest tokenization for find (DESIGN.md, known limitations): leave as is for v1?
 - Borges-style hall/shelf/volume formatting of addresses: v1 or later?
