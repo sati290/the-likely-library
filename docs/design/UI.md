@@ -105,7 +105,7 @@ Each one is in `reference.html#state=<name>`, and in `snaps/state-<name>.png`.
 | State | Document area | Status line | Keys |
 |---|---|---|---|
 | `home` | What the library is, and what F2 / F3 / F4 do | `NO DOCUMENT OPEN` | PREV, NEXT, STOP off |
-| `loading` | **Full screen** (boot screen): model, revision, engine, coder, download meter, cursor | (none) | (none) |
+| `loading` | **Full screen** (boot screen): model, edition and weights hash, engine, coder, download meter, cursor | (none) | (none) |
 | `retrieving` | The page as it arrives, block cursor at the end | `RETRIEVING PAGE n` (`GETTING` on phones), meter, tokens, tok/s | STOP blinks; PREV, NEXT off |
 | `page` | The page | Page n/m, tokens, bits, address length | PREV off on page 1 |
 | `stopped` | The part retrieved, then `── STOPPED · → TO CARRY ON ──` | Where it stopped | NEXT carries on |

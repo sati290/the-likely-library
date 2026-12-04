@@ -4,24 +4,22 @@ From the POC to the real app. The POC settled what the library *is* (the mapping
 paging) and how it *looks* (`design/`). What's left is a new engine, the app on top of it, and a
 first edition that never changes once published.
 
-Background: [DESIGN.md](DESIGN.md) (mapping, determinism, why a new engine, stack and hosting) and
-[design/UI.md](design/UI.md) (the screen and every state).
+This file is the plan: phases, tasks, gates and open questions. How things work and why is in
+[DESIGN.md](DESIGN.md); the screen and every state in [design/UI.md](design/UI.md).
 
 ## The rules that shape the plan
 
-**An edition is frozen the moment its first address is shared.** Model weights, quantization,
-every kernel's operation order, `exp`, the tokenizer, the coder constants and the token cap all
-define it. So the plan front-loads everything that touches numerics, proves it bit-identical across
-platforms, and only then builds UI on top. UI work can change forever; engine work after the freeze
-means a new edition.
+**An edition is frozen the moment its first address is shared** (what defines one: DESIGN.md,
+*Determinism and editions*). So the plan front-loads everything that touches numerics, proves it
+bit-identical across platforms, and only then builds UI on top. UI work can change forever; engine
+work after the freeze means a new edition.
 
 **Prefer standards** (file formats, conventions, tools) throughout the pipeline, unless they
 carry a significant runtime performance or implementation cost. Example: weights as GGUF with
 standard ggml types, rather than a format of our own.
 
-**A toy first and foremost.** No long-term promises: old editions may be kept available, but
-nothing guarantees it, and until `v1` no address is stable (POC and development addresses can break at any
-time).
+**A toy first and foremost.** No long-term promises: old editions may or may not stay available,
+and until `v1` no address is stable (POC and development addresses can break at any time).
 
 **The full loop works before any design.** An unstyled app (plain HTML, no CSS) runs the real
 engine, from the real hosting, end to end, before the CRT look is touched.
@@ -43,24 +41,22 @@ engine, from the real hosting, end to end, before the CRT look is touched.
 
 ## 0. Decisions and setup
 
-- **Public repo, dual-licensed MIT OR Apache-2.0** (the Rust convention): `LICENSE-MIT` and
-  `LICENSE-APACHE` at the root. A `THIRD_PARTY_NOTICES` file credits SmolLM2 (Apache-2.0), ggml
-  (MIT, needed if engine code is ported from it), the fonts (OFL 1.1, bundled unmodified; check
-  the Reserved Font Name before subsetting) and the crates (generated with `cargo about`). The
-  model's license is served next to the weights in R2, and the about band credits the model. No
-  GPL dependencies; check the GGUF loader crate's license when picking it.
-- **Repo.** Keep this repo: a Cargo workspace in `engine/`, the front end in `app/` with a root
-  `package.json`, the POC moved to `poc/` so it still runs as a reference, the notes in `docs/`.
-- **Toolchain.** TypeScript + Vite, no UI framework; Rust → WASM via `wasm-bindgen`; one script
-  builds the WASM, then the app. Vitest and Playwright. (Why: DESIGN.md, *stack and hosting*.)
+- **License files:** `LICENSE-MIT` and `LICENSE-APACHE` at the root (dual MIT OR Apache-2.0, the
+  Rust convention). A `THIRD_PARTY_NOTICES` file credits SmolLM2 (Apache-2.0), ggml (MIT, needed
+  if engine code is ported from it), the fonts (OFL 1.1, bundled unmodified; check the Reserved
+  Font Name before subsetting) and the crates (generated with `cargo about`). No GPL
+  dependencies; check the GGUF loader crate's license when picking it.
+- **Repo layout** (DESIGN.md, *Stack and hosting*): `poc/` and `docs/` done; `engine/` and `app/`
+  still to create.
+- **Toolchain.** TypeScript + Vite, `wasm-bindgen`, one build script (WASM, then the app),
+  Vitest and Playwright.
 - **Cloudflare skeleton.** A Worker with static assets, an R2 bucket bound to it, a `/w/…` route
   serving R2 from the same origin, COOP/COEP on every response. Deploy a hello-world page and a
-  dummy 140 MB file early, to check headers, range requests, caching and `Content-Length`.
-- **Weights source: a standard GGUF, not our own requantization.** Either a published one,
-  pinned to its Hugging Face repo commit, or one made once with llama.cpp's own converter and
-  quantizer at a pinned version, with the commands recorded. Not from the POC's ONNX export.
-  The GGUF's hash defines the edition; the llama.cpp version only matters for rebuilding it.
-  No custom `requant` tool. Available for the **base** models (checked 2026-12):
+  dummy ~400 MB file early (the largest candidate GGUF is 386 MB), to check headers, range
+  requests, caching, `Content-Length`, and that it's served uncompressed.
+- **Weights source** (DESIGN.md, *Model and weights*): a published GGUF pinned to its repo
+  commit, or one made with llama.cpp at a pinned version, with the commands recorded. Not from the
+  POC's ONNX export. Available for the **base** models (checked 2026-12):
 
   | Repo | Files | Notes |
   |---|---|---|
@@ -70,17 +66,16 @@ engine, from the real hosting, end to end, before the CRT look is touched.
 
   HuggingFaceTB publishes GGUFs only for the Instruct models (not wanted). For 360M, prefer
   making our own with llama.cpp over a third-party file.
-- **Weights are not in git.** Too big (90–400 MB per edition; GitHub rejects files > 100 MB, LFS
-  quotas are small). The repo holds the edition record: GGUF source (repo + commit, or
-  llama.cpp version + commands), SHA-256 of the GGUF. Public R2 holds the canonical GGUF; a
-  private R2 archive keeps the source safetensors (and the third-party file, if one is used).
-  Locally, a script fetches from R2 into a git-ignored cache and checks the hash.
+- **Edition record and fetch script:** the record (GGUF source, SHA-256) in the repo, the GGUF in
+  public R2, the source safetensors in a private R2 archive, a script that fetches into a
+  git-ignored cache and checks the hash.
 
 ## 0.5. Model and quantization choice (llama.cpp's tools)
 
 Decide the model and GGUF *before* the engine, so the engine implements only the ggml types that
-GGUF uses (plus an f32 reference path, native only). No need for several formats in one engine
-build: each edition is pinned to its own engine build in R2, so old formats live in old builds.
+GGUF uses (plus an f32 reference path, native only). Each edition is pinned to its own engine
+build, which implements only its own edition's ggml types (a Q4_0 edition still needs Q8_0 for
+the embedding and the activations).
 
 - **How: llama.cpp's own tools on the candidate GGUFs**, no simulation of our own. Our engine
   adopts ggml's whole quantization scheme (weights, activations, KV), so llama.cpp measures what
@@ -88,34 +83,35 @@ build: each edition is pinned to its own engine build in R2, so old formats live
 - **Measure:**
   - **Bits per token on a varied text corpus:** `llama-perplexity`, bits/token = log₂(perplexity).
     Not just a quality proxy: it *is* the library's measure, the average address length per token.
-  - **KV cache:** the same with `-ctk q8_0 -ctv q8_0` vs f16, to confirm int8 KV holds up.
+  - **KV cache:** the same with `-ctk q8_0 -ctv q8_0` vs f16, to confirm int8 KV holds up. A
+    quantized V cache needs flash attention (`-fa on`) in llama.cpp; check against the pinned
+    version.
   - **Random samples at temperature 1,** read by eye (llama.cpp sampling): what readers see on
     random pages.
   - Peak memory: GGUF size + one KV slot at 4,096.
-- **Candidates** (Q8_0 KV, context 4,096; Q8_0 = int8 and Q4_0 = int4, both blocks of 32 with an
-  fp16 scale). Sizes are the real published files:
+- **Candidates** (Q8_0 KV at 34 bytes per 32 values, context 4,096). Weights are the real
+  published files; in the Q4_0 files the tied embedding stays Q8_0. Peak is before scratch
+  buffers (DESIGN.md, *Memory*):
 
   | Model / weights | Weights | KV | Peak |
   |---|---|---|---|
-  | 135M Q8_0 | 145 MB | 47 MB | ~195 MB |
-  | 135M Q4_0 | 92 MB | 47 MB | ~140 MB |
-  | 360M Q8_0 | 386 MB | 84 MB | ~470 MB |
-  | 360M Q4_0 | 229 MB | 84 MB | ~315 MB |
+  | 135M Q8_0 | 145 MB | 50 MB | ~195 MB |
+  | 135M Q4_0 | 92 MB | 50 MB | ~142 MB |
+  | 360M Q8_0 | 386 MB | 89 MB | ~475 MB |
+  | 360M Q4_0 | 229 MB | 89 MB | ~318 MB |
 
-  In the Q4_0 files the token embedding stays Q8_0: SmolLM2 ties it to the output layer, and
-  llama.cpp keeps that tensor at higher precision. The engine needs Q8_0 kernels in any case.
-  K-quants (Q4_K_M etc.) are better at the same size but cost more kernel work: consider them
-  only if Q4_0 loses too much.
+  K-quants (Q4_K_M etc.) likely give little on these models (DESIGN.md, *Model and weights*):
+  confirm with `gguf-dump` on the ggml-org Q4_K_M file, and consider them only if Q4_0 loses too
+  much and they turn out to apply.
 - **Pick** the lowest bits per token that fits the memory budget (to confirm on the oldest phone
-  we support). 360M Q4_0 is the interesting one: a better model at ~315 MB. If 135M Q8_0 wins,
+  we support). 360M Q4_0 is the interesting one: a better model at ~318 MB. If 135M Q8_0 wins,
   the ggml-org file is used as is.
-- **Speed** needs the real engine; it's measured in the spike, as information.
-- GGUF tensor types name the format, so a later edition can use another ggml type without
-  restructuring.
+- **Speed** isn't part of this choice: it needs the real engine, and the spike measures it (its
+  go/no-go is about the engine, at the model chosen here).
 
 ## 1. Engine spike (go/no-go)
 
-As planned in DESIGN.md, kept small and throwaway-friendly:
+Small and throwaway-friendly:
 
 1. `runq.c`-style forward pass for SmolLM2 in Rust: RMSNorm, RoPE, GQA, SwiGLU; weights in the
    GGUF chosen in 0.5; KV cache that lives in WASM memory and is appended in place.
@@ -123,104 +119,63 @@ As planned in DESIGN.md, kept small and throwaway-friendly:
 2. Logits close to the f32 reference (top-k agreement, KL on a few hundred tokens), and close to
    **llama.cpp running the same GGUF** (an independent implementation on identical weights);
    native vs WASM in Chrome and Firefox **bit-identical**.
-3. ms/token at context 16 / 1,024 / 4,096, 1 and 4 threads, against the POC table.
+3. ms/token at context 16 / 1,024 / 4,096, 1 and 4 threads, against the POC baseline (DESIGN.md,
+   *Baseline measurements*). Estimate: reading every weight once per token bounds one thread at
+   roughly 10–15 ms/token for 135M Q8_0 (145 MB) and 15–23 ms/token for 360M Q4_0 (229 MB).
 
-**Go** if WASM 1-thread stays roughly flat with depth (target: ≤ 30 ms/token at 4,096, vs ~70+ now)
-and bits match. **No-go** falls back to llama.cpp/ggml in WASM (DESIGN.md, second choice).
+**Go** if WASM 1-thread stays roughly flat with depth (target: ≤ 30 ms/token at 4,096, vs ≈ 88 for
+the POC by its fit)
+and bits match. **No-go** falls back to llama.cpp/ggml in WASM (DESIGN.md, *Engine*).
 
 ### 1b. Optional: rolling context (may be skipped)
 
-Lifts the link between context length and document length: keep decoding past the window with a
-fixed-size context. Deterministic as long as the window size and eviction rule are part of the
-edition. If skipped, the 4,096-token cap stays as it is.
+The design is in DESIGN.md, *Rolling context*. If skipped, the 4,096-token cap stays.
 
-- **Approach: rolling KV cache with attention sinks** (StreamingLLM style). Keep the first token
-  (token 0 at position 0, a natural sink) plus the last W tokens; evict the oldest entry each step,
-  no recomputation. Cost per token stays at the cost at context W: flat speed, fixed memory.
-  Documents shorter than W are unchanged.
-- **Rejected alternatives:** re-reading the last W tokens every step (W model steps per token);
-  sliding in jumps (re-read W tokens every C − W tokens; needs deterministic batched prefill,
-  quality dips after each jump).
-- **RoPE positions:** window keys keep their absolute positions (rotated once, only distances
-  matter). Sink keys are stored unrotated and rotated each step as if just before the window, so
-  their distance never exceeds W. Positions grow without bound, so our own deterministic
-  `sin`/`cos` (f64, fixed range reduction) instead of a table.
-- **Window: W = 4,096** (decided on memory, not speed: see Phase 3's memory budget). Deep pages
-  are allowed to be slow; the reader decides whether to keep pressing NEXT.
-- **Measure:** perplexity on long texts at W = 4,096 vs full context, and ms/token at steady state
-  (for information, not a gate).
-- **If implemented, documents run on: no token cap.** The practical limit is the reader not
-  pressing NEXT forever. Pages show `PAGE 12` instead of `12/16`; the `limit` state goes away.
-  Find uses the same window rule, so texts of any length can be found. W and the number of sinks
-  join the edition.
-- **If implemented, nothing may jump straight to a deep page.** Page p means decoding every page
-  before it (page 1,000 ≈ 1¾ hours), so:
-  - The URL holds the address only, no page (`#a=<address>`, no `&p=`). Shared links open page 1.
-  - Back/forward and PREV/NEXT move one page at a time within what has already been retrieved.
-  - Reload, or returning to an evicted document, opens it at page 1.
-  - No "go to page" control, anywhere.
-  - Phases 4–5 follow this instead of the `&p=` deep links, and `reference.html`/UI.md get
-    updated.
+- Build the rolling KV cache with an attention sink, and the sink re-rotation with our own
+  `sin`/`cos`.
+- **Measure:** perplexity on long texts at W = 4,096 vs full context (texts up to 8,192 tokens,
+  the trained context), and ms/token at steady state (for information, not a gate).
+- **If kept:** W and the sink rule join the edition; phases 4–5 drop the `&p=` deep links and
+  the `limit` state; the cap-length tests become past-W tests; `reference.html`/UI.md get
+  updated.
 
 ## 2. Engine core
 
-One crate, `no_std`-friendly numerics, no libm on the coding path.
+One crate, `no_std`-friendly numerics, following DESIGN.md (*Coder*, *Determinism and editions*,
+*Model and weights*, *Engine*).
 
-- **Numerics module:** our own `exp` (port of `coder.js`'s `dexp`), softmax, RMSNorm, fixed
-  reduction order everywhere. No FMA contraction, no relaxed SIMD, no per-CPU code paths.
-- **Weights file: GGUF with standard ggml types** (Q8_0 / Q4_0, per 0.5). Standards through the
-  whole pipeline: llama.cpp can run our exact weights as a cross-check, the fallback engine
-  loads the same file, standard tools (`gguf-dump`, the HF viewer) can inspect it, and the
-  tokenizer lives in the same file. The engine reads llama.cpp's conventions: tensor names
-  (`blk.0.attn_q.weight`, …), metadata keys, and Q/K weights already permuted by its HF converter
-  for RoPE (an easy trap: apply RoPE the way llama.cpp does for these files).
-- **Loader:** a light GGUF crate (e.g. `ggus`, `gguf-rs`; check maturity), else our own parser
-  (~250 lines). Parsing doesn't touch the numerics, so a library costs no determinism. Not
-  candle just for this (it pulls in all of `candle-core`). Unaligned Q8_0 blocks (34 bytes) are
-  fine: WASM `v128.load` needs no alignment.
-- **Activation quantization: ggml's scheme.** As ggml does on CPU for Q8_0 and Q4_0 weights,
-  activations are quantized to Q8_0 blocks of 32 before each matrix multiply. It's per-row,
-  within one token, so a batched prefill is identical to one-token-at-a-time steps (the POC's
-  dynamic quantization was per-batch, which forced one token per call). Verify it; if true,
-  **find gets batched and much faster**. KV cache: Q8_0 as well (per 0.5).
-- **Tokenizer:** byte-level BPE + the pre-tokenizer regex, vocab 49,152, with vocab and merges
-  read from the GGUF metadata (one file, one hash for weights *and* tokenizer); test vectors
-  against HF `tokenizers` (Unicode, CJK, emoji, code, whitespace runs).
-- **Coder:** port the BigInt arithmetic coder exactly (2²⁴ totals, freq ≥ 1, shift at 2⁴⁰ by 32,
-  last symbol absorbs remainder). Tested **without the model** by feeding synthetic frequency
-  tables and comparing against `coder.js`: the coder spec carries over unchanged.
-- **API:** `Document { open(address), step() -> (token, bits), page(n) }`, `encode(text) ->
-  address`, fingerprint of every frequency table.
-- **Native CLI:** `decode <addr>`, `encode <text>`, `fingerprint`, `bench`. Generates the test
-  vectors.
-- **Tests:** round-trip (empty, Unicode, gibberish, cap-length), coder vectors, tokenizer vectors,
+- **Numerics module:** `exp` (port of `coder.js`'s `dexp`), softmax, RMSNorm, fixed reduction
+  order, no FMA or relaxed SIMD, no per-CPU code paths.
+- **GGUF loader:** pick a light crate (check maturity and license) or write our own. Unaligned
+  Q8_0 blocks (34 bytes) are fine: WASM `v128.load` needs no alignment.
+- **ggml's activation quantization;** verify that a batched prefill equals one-token steps. If it
+  does, **find gets batched and much faster**; if not, find stays one token per call.
+- **Streaming load:** the GGUF streamed into pre-allocated memory, hashed with a streaming
+  SHA-256 on the way.
+- **Tokenizer** from the GGUF metadata, with test vectors against HF `tokenizers` (Unicode, CJK,
+  emoji, code, whitespace runs). These need the real GGUF's metadata: the tiny test model can't
+  carry the 49k vocabulary.
+- **Coder:** an exact port, tested **without the model** by feeding synthetic frequency tables and
+  comparing against `coder.js`.
+- **API and native CLI** (`decode <addr>`, `encode <text>`, `fingerprint`, `bench`); the CLI
+  generates the test vectors.
+- **Tests:** round-trip (empty, Unicode, gibberish, cap-length or past-W), coder vectors, tokenizer vectors,
   golden decode fingerprints at 256 / 1,024 / 4,096 tokens.
 - **Tiny test model in the repo:** same architecture, random weights from a fixed seed (2 layers,
-  small vocab, a few KB), written as a GGUF with `gguf-py` by a script. Kernel, KV-cache, rolling-window and coder tests run on it in
-  milliseconds with no download; only golden fingerprints need the real weights (cached in CI).
+  small vocab, a few KB), written as a GGUF with `gguf-py` by a script. Kernel, KV-cache,
+  rolling-window (if 1b is kept) and coder tests run on it in milliseconds with no download; golden
+  fingerprints and tokenizer vectors need the real GGUF (cached in CI).
 
 ## 3. WASM and worker
 
-- `wasm32` build with SIMD128 (fixed semantics); threads optional, splitting matmuls by output row
-  so results don't depend on thread count.
-- **Runs in a Web Worker.** The UI thread never blocks, so the POC's per-token yield trick goes
-  away. Protocol: `load` (progress), `open(addr)`, `next` (streams `{token text, bits}`), `stop`,
-  `find(text)`, `selftest`. Old editions' engines are served for as long as the app still
-  supports their protocol; no promise beyond that.
-- **Memory budget: decided by peak memory, not speed.** Context 4,096 (cap or rolling window),
-  Q8_0 KV cache ≈ 11.5 KB/token → 47 MB (POC: ~190 MB). Weights 145 MB. **Peak ≈ 195 MB.**
-  (Figures for 135M Q8_0; the model and GGUF chosen in 0.5 set the real ones.)
-  - **One KV slot: only the current document keeps decoder state.** Opening another document
-    reuses it. Caching previous documents' state (the POC kept 4) would cost 47 MB each for
-    little gain.
-  - Retrieved pages' *text* is kept for documents visited this session (tiny). Going back shows
-    them instantly; NEXT past them decodes that document again from the start.
-  - **Allocated once at load:** weights plus the one KV slot. WASM memory never shrinks, so a
-    fixed pool makes peak memory independent of what the reader does, and a device that can't
-    afford it fails on the boot screen, not mid-document.
-  - int8 KV quality is checked in 0.5; fp16 would double the KV (and is slow in WASM).
+- `wasm32` build with SIMD128; threads optional, splitting matmuls by output row.
+- **The worker** and its protocol (DESIGN.md, *Engine*).
+- **Memory** as in DESIGN.md, *Memory*: one KV slot, retrieved text kept, everything allocated
+  once at load, the download streamed into it; a device that can't afford it fails on the boot
+  screen.
 - **Cross-platform check in CI:** native vs Node (WASM) vs headless Chrome and Firefox, same
-  fingerprints. Safari checked by hand until automated (WebKit via Playwright).
+  fingerprints. Safari checked by hand: Playwright's WebKit is a useful extra, but it isn't
+  Safari.
 
 ## 4. Bare app (no CSS)
 
@@ -231,15 +186,17 @@ prove the engine, the worker, the hosting and the app logic together before any 
   engine `.wasm` from R2 through the Worker, with COOP/COEP.
 - Load: download with progress, Cache API, hash check; a load error shown as text.
 - Open an address, a random document, find a text and open its address; Prev / Next / Stop;
-  end-of-text and token limit; self-test with fingerprints.
-- URL `#a=<address>&p=<page>`, deep links, back/forward, keyboard keys.
-- Paging on characters of the full text (no split emoji/CJK), as in the POC.
+  end-of-text, and the token limit (unless 1b is kept); self-test with fingerprints.
+- Pages and URL as in DESIGN.md, *Pages and navigation*: deep links (unless 1b is kept),
+  back/forward, keyboard keys, cuts on characters. Prefetch waits for Phase 5. The URL carries a
+  development edition tag (`e=dev`); Phase 6 makes it `v1`.
 - Per-token bits available to the page (a plain number or `title` is enough here).
 - **App logic separate from the DOM:** a state machine (states as in design/UI.md) plus a thin
   view. Phase 5 swaps the view; the logic, tested with Vitest, stays.
 
-**Done when:** on the deployed site, in Chrome, Firefox and Safari, a shared deep link opens the
-same page with the same self-test fingerprint, and find → open round-trips.
+**Done when:** on the deployed site, in Chrome, Firefox and Safari, a shared link (a deep link,
+unless 1b is kept) opens the same page with the same self-test fingerprint, and find → open
+round-trips.
 
 ## 5. App: design
 
@@ -250,23 +207,21 @@ Build on `design/crt.css` and `design/crt-layout.js` (ported to TS); match
 - States `home`, `loading`, `retrieving`, `page`, `stopped`, `end`, `limit`, `find`, `help`,
   `selftest`, `error`, with surprisal shading from real per-token bits (tune the 14-bit ceiling
   here).
-- Layout modes (wide, stacked, mobile), touch bar.
-- **Prefetch the next page in the background** while the reader reads the current one.
+- Layout modes (desktop, stacked, mobile), touch bar.
+- **Prefetch the next page in the background,** one page ahead only, while the reader reads the
+  current one.
 - Error state inside the normal UI (a decode failing after load): needs a small design pass.
-- Unsupported-edition warning (Phase 6): the page in the current edition plus a warning; needs a
-  small design pass (likely the status line or a line above the page).
+- Unsupported-edition warning: needs a small design pass (likely the status line or a line above
+  the page).
 
 ## 6. Edition freeze (`v1`)
 
-- Lock: model + revision, GGUF hash (weights and tokenizer), engine commit, token cap (keep 4,096 unless the spike
-  says otherwise), page size, coder constants. One `EDITION` record; the app shows it.
+- Lock the `v1` edition record (DESIGN.md, *Determinism and editions*): the 4,096 cap, or the
+  rolling-window rule if 1b was kept. The app shows the edition.
 - Upload the edition's weights and engine `.wasm` to R2 under immutable, hash-named keys
-  (`editions/v1/…`). App deploys never touch them.
-- **Edition in the URL** (`#e=v1&a=…`). If that edition is still supported, the app serves it
-  (its own engine and weights from R2). **If not, it opens the address in the current edition
-  and shows a warning** that the link came from an older edition, so the page differs from what
-  was shared. The URL then names the current edition, so sharing it again is consistent. Old
-  editions may be kept, but no promises (see the rules above).
+  (`editions/v1/…`).
+- The URL's edition goes from `dev` to `v1`, and the unsupported-edition fallback and warning go
+  in.
 - Publish the test vectors and the native CLI, so anyone can check an address offline.
 
 ## 7. App: the rest
@@ -280,11 +235,14 @@ The "not designed yet" list in design/UI.md, each a short design round then buil
 
 ## 8. Launch
 
-Custom domain on the Cloudflare Worker (name: *The Likely Library* for now, may change), a service worker for offline use after the first visit,
-a short about/how-it-works page. Check Rocket Loader and similar optimisations are off. Check the notices are complete:
-`THIRD_PARTY_NOTICES` matches what actually ships (regenerate the crate list, fonts, ggml if
-ported), the model license sits next to the weights in R2, and the about band credits the model. Then:
-share addresses.
+- Custom domain on the Cloudflare Worker (name: *The Likely Library* for now, may change).
+- A service worker for offline use after the first visit.
+- A short about/how-it-works page.
+- Check Rocket Loader and similar optimisations are off.
+- Check the notices are complete: `THIRD_PARTY_NOTICES` matches what actually ships (regenerate
+  the crate list, fonts, ggml if ported), the model license sits next to the weights in R2, and
+  the about band credits the model.
+- Then: share addresses.
 
 ## Open questions
 
@@ -298,13 +256,3 @@ share addresses.
   showing any text "from the library". A note on the about page, a report path, or nothing?
 - Privacy: find runs entirely in the browser, so searched text never leaves the device. Keep it
   that way (no server-side find, no logging of addresses) and say so?
-
-## Decided
-
-- **Find returns the standard tokenization's address,** which may not be the shortest (DESIGN.md,
-  known limitations). Left as is for v1.
-- **Addresses stay base32 after a fixed `0.`.** No Borges-style hall/shelf/volume formatting.
-- **Old editions: might be kept, no promises.** The edition is in every link; a supported
-  edition is served; an unsupported one opens in the current edition with a warning. No stable addresses before `v1`.
-- **Public repo, dual-licensed MIT OR Apache-2.0.**
-- **Name:** *The Likely Library*, may still change.
