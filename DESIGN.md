@@ -133,15 +133,52 @@ These are the rules everything else depends on:
 - `library.js`: model loading, the one-token stepper, `Document` (on-demand pages),
   `encode` and `decode`, edition constants.
 - `coder.js`: deterministic `exp`, quantization, BigInt arithmetic coder, base32 addresses.
-- Run: `python -m http.server 8765 --bind 127.0.0.1` in this folder, then open `http://127.0.0.1:8765/`.
+- `bench.html`: benchmark/determinism tool. Decodes a fixed address with
+  `?threads=N&tokens=…&dtype=…&addr=…` and prints tok/s plus a fingerprint every 256 tokens.
+- `serve.py`: static server with cross-origin isolation headers (needed only for `threads > 1`).
+- Run: `python -m http.server 8765 --bind 127.0.0.1` (or `python serve.py 8765`) in
+  this folder, then open `http://127.0.0.1:8765/`.
 
 ## Measured (Chromium-based browser in the Claude desktop app, Windows, 1 thread)
 - **About 44 tok/s** on the first page (about 6 s), **slowing with depth**:
   page 1 → 10 of a random document ran at 43.6, 40.6, 32.9, 29.7, 26.8, 24.2, 22.1,
-  20.4, 19.0, 17.8 tok/s (page 10 ≈ 14 s). The likely cause: the ONNX export
-  returns a fresh `present` KV tensor every step (past + new, concatenated), so
-  each token copies the whole cache (~46 KB × context length; ~110 MB at 2,400 tokens).
-  Expect roughly 10 tok/s near the 4,096 cap. A fixed-size, in-place KV cache would remove this.
+  20.4, 19.0, 17.8 tok/s (page 10 ≈ 14 s). Expect roughly 10 tok/s near the 4,096 cap.
+
+### Slowdown investigation
+- **Profile** (KV cache built to a given context, then 20 single-token steps):
+
+  | context | ms/token | KV cache |
+  |---|---|---|
+  | 16 | 20.7 | 2 MB |
+  | 512 | 27.1 | 25 MB |
+  | 1,024 | 34.0 | 48 MB |
+  | 2,048 | 51.8 | 95 MB |
+  | 3,072 | 71.3 | 142 MB |
+
+  ≈ 20.5 ms + 16.5 µs per context token. Essentially all of it is inside the
+  model call; our overhead (`getPastKeyValues`, attention mask) is < 0.05 ms.
+- **Cause:** mostly **copying the KV cache**. Each step ONNX Runtime Web copies
+  the whole cache from JS into WASM memory, the attention op concatenates
+  past + new into a fresh tensor, and the result is copied back out to JS. A
+  142 MB copy measured 14–18 ms in this browser, so three of them account for
+  most of the +50 ms at 3,072. The rest is attention arithmetic. ORT Web's WASM
+  backend has no way to keep outputs inside WASM memory between runs
+  (`preferredOutputLocation` only covers GPU/WebNN).
+- **Multithreading** (`serve.py` adds the COOP/COEP headers that WASM threads
+  need; `bench.html?threads=N`): **deterministic**, with the same fingerprints at 256, 512,
+  768 and 1,024 tokens for 1 and 4 threads, but **no real gain**: 48.6 vs 43.7 tok/s on
+  the first page and 29.7 vs 30.0 by token 1,024. Single-token matrix-vector work
+  is too small to split well, and threads don't touch the copies.
+- **fp16 KV cache** (`q4f16` variant, half the bytes to copy; also a different
+  model, so a new library): unusable. It hadn't finished 256 tokens after 2½
+  minutes (q8: 6 s), likely because the WASM CPU backend has no native fp16
+  arithmetic and converts back and forth.
+- **Not available here:** a recurrent model with a fixed-size state (RWKV,
+  Mamba), which Transformers.js 3.8 doesn't run; and a sliding window, which would
+  need a full one-token-per-call re-read of the window at each slide.
+- **What's left:** lower the cap (2,048 → worst ~52 ms/token, ~19 tok/s), and/or
+  hide the latency by writing the next page in the background while the current
+  one is being read (a page takes longer to read than to write until roughly page 10).
 - Random documents rarely end on their own: one ran 2,560 tokens (13,842 bits)
   with no end-of-text. Temperature-1 samples from a small model drift into
   high-entropy text and seldom produce EOS.
