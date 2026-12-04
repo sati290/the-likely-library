@@ -1,3 +1,4 @@
 docs/design/snaps/
 engine/target/
 .cache/
+tools/.venv/

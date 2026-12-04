@@ -8,13 +8,14 @@
 
 `build` is lazy: it works out which GGUFs are missing, don't match their pinned hash, or have an
 input that was just rebuilt, and only then sets up what those need: the llama.cpp checkout at the
-pinned commit, the converter's venv, the compiled tools, the sources. Up to date means a no-op.
+pinned commit, the tools venv, the compiled tools, the sources. Up to date means a no-op.
 NAME is a GGUF from the record; its inputs come along. All commands take --edition (default dev).
 
 Everything goes in the git-ignored .cache/: hf/ (sources), weights/ (GGUFs), llama.cpp/ (the
-pinned checkout and its build), venv/ (the converter's Python, CMake and Ninja) and stamps/.
+pinned checkout and its build) and stamps/. The Python environment (the converter's packages,
+CMake, Ninja) is the uv project in tools/, locked in tools/uv.lock and synced into tools/.venv.
 Needs git, uv and a C/C++ compiler (on Windows: Visual Studio with MSVC, found with vswhere).
-Standard library only, except `compare`, which runs itself in the venv.
+This script is standard library only, except `compare`, which reruns itself in tools/.venv.
 """
 
 import argparse
@@ -33,7 +34,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CACHE = ROOT / ".cache"
 LLAMA_CPP = CACHE / "llama.cpp"
-VENV = CACHE / "venv"
+TOOLS_DIR = ROOT / "tools"
+VENV = TOOLS_DIR / ".venv"
 VENV_BIN = VENV / ("Scripts" if sys.platform == "win32" else "bin")
 VENV_PYTHON = VENV_BIN / ("python.exe" if sys.platform == "win32" else "python")
 BUILD = LLAMA_CPP / "build"
@@ -62,8 +64,9 @@ def load(edition: str) -> dict:
         return tomllib.load(f)
 
 
-def run(cmd: list[str], log: Path | None = None, **kw) -> None:
-    print("  $ " + " ".join(shlex.quote(str(c)) for c in cmd))
+def run(cmd: list[str], log: Path | None = None, echo: bool = True, **kw) -> None:
+    if echo:
+        print("  $ " + " ".join(shlex.quote(str(c)) for c in cmd))
     if log:
         with open(log, "w", encoding="utf-8") as f:
             r = subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT, **kw)
@@ -227,21 +230,11 @@ def ensure_llama_cpp(rec: dict) -> None:
         raise Failed(f"llama.cpp {lc['tag']} is {git_head()}, the record wants {lc['commit']}")
 
 
-def ensure_venv(rec: dict) -> None:
-    """The converter's Python packages (from the pinned checkout's own requirements and gguf-py),
-    plus CMake and Ninja for building the tools."""
-    key = rec["llama_cpp"]["commit"]
-    if VENV_PYTHON.exists() and stamp_ok("venv", key):
-        return
+def ensure_venv() -> None:
+    """tools/.venv, synced to tools/uv.lock: quick when it already is."""
     if not shutil.which("uv"):
         raise Failed("uv not found: https://docs.astral.sh/uv/")
-    print("venv:")
-    if not VENV_PYTHON.exists():
-        run(["uv", "venv", str(VENV)])
-    req = LLAMA_CPP / "requirements" / "requirements-convert_hf_to_gguf.txt"
-    run(["uv", "pip", "install", "-r", str(req), str(LLAMA_CPP / "gguf-py"), "cmake", "ninja"],
-        env={**os.environ, "VIRTUAL_ENV": str(VENV)})
-    stamp("venv", key)
+    run(["uv", "sync", "--locked", "--quiet", "--project", str(TOOLS_DIR)], echo=False)
 
 
 def msvc_env() -> list[str]:
@@ -275,7 +268,10 @@ def ensure_tools(rec: dict) -> None:
     print("llama.cpp tools:")
     prefix = msvc_env()
     env = {**os.environ, "PATH": str(VENV_BIN) + os.pathsep + os.environ["PATH"]}
-    run(prefix + ["cmake", "-S", str(LLAMA_CPP), "-B", str(BUILD), "-G", "Ninja", *CMAKE_OPTIONS],
+    # Ninja's path is passed every time: CMake caches it, and a stale one (the venv moved) fails.
+    ninja = VENV_BIN / f"ninja{EXE}"
+    run(prefix + ["cmake", "-S", str(LLAMA_CPP), "-B", str(BUILD), "-G", "Ninja",
+                  f"-DCMAKE_MAKE_PROGRAM={posix(ninja)}", *CMAKE_OPTIONS],
         log=CACHE / "llama-configure.log", env=env)
     run(prefix + ["cmake", "--build", str(BUILD), "--target", *TOOLS],
         log=CACHE / "llama-build.log", env=env)
@@ -342,7 +338,7 @@ def cmd_build(rec: dict, args) -> None:
         return
     print("to build: " + ", ".join(g["name"] for g in todo))
     ensure_llama_cpp(rec)
-    ensure_venv(rec)
+    ensure_venv()
     if any(g["from"] not in rec["sources"] for g in todo):
         ensure_tools(rec)
     for key in dict.fromkeys(g["from"] for g in todo if g["from"] in rec["sources"]):
@@ -380,8 +376,9 @@ def cmd_compare(rec, args) -> None:
     try:
         from gguf import GGUFReader  # llama.cpp's own gguf-py
     except ImportError:
-        if not VENV_PYTHON.exists() or Path(sys.executable).resolve() == VENV_PYTHON.resolve():
-            raise Failed("no gguf package: run `build` first, to set up the venv")
+        if Path(sys.executable).resolve() == VENV_PYTHON.resolve():
+            raise Failed("no gguf package in tools/.venv")
+        ensure_venv()
         os.execv(VENV_PYTHON, [str(VENV_PYTHON), *sys.argv])  # rerun in the venv
 
     a, b = GGUFReader(args.a), GGUFReader(args.b)

@@ -21,15 +21,14 @@ input being rebuilt, and only then sets up what those need, each step skipped wh
 done:
 
 1. llama.cpp cloned at the record's tag, checked against its commit (`.cache/llama.cpp/`).
-2. A venv with the converter's requirements from that checkout, its `gguf-py`, CMake and Ninja
-   (`.cache/venv/`).
+2. `tools/.venv`, synced with `uv sync --locked` to `tools/uv.lock` (see below).
 3. llama.cpp's tools: `llama-quantize` for the GGUFs, plus `llama-perplexity` and
    `llama-completion` for Phase 0.5 (`.cache/llama.cpp/build/bin/`).
 4. The sources, downloaded in parallel resumable chunks and hash-checked (`.cache/hf/`).
 5. The GGUFs, each checked against its pinned hash (`.cache/weights/`).
 
-Steps 2 and 3 are stamped with the llama.cpp commit (`.cache/stamps/`), so moving the record to a
-new llama.cpp redoes them. Every run re-hashes the files it checks, so an up-to-date build takes
+Step 3 is stamped with the llama.cpp commit (`.cache/stamps/`), so moving the record to a new
+llama.cpp rebuilds the tools. Every run re-hashes the files it checks, so an up-to-date build takes
 about 2 s for the dev edition.
 
 Other commands:
@@ -38,7 +37,17 @@ Other commands:
 python tools/weights.py fetch                       # the sources only
 python tools/weights.py check                       # re-hash everything
 python tools/weights.py build --force NAME          # rebuild even if up to date
-python tools/weights.py compare A.gguf B.gguf       # tensor by tensor (runs in the venv)
+python tools/weights.py compare A.gguf B.gguf       # tensor by tensor (reruns itself in tools/.venv)
 ```
 
 A GGUF whose hash isn't in the record yet is reported with its hash, to be added to the record.
+
+## The Python environment
+
+`tools/` is a uv project (`pyproject.toml`, `uv.lock`, `.python-version`): llama.cpp's converter
+dependencies, `gguf` for `compare`, and CMake and Ninja, all locked. `weights.py` syncs it before
+use; by hand, `uv sync --project tools`.
+
+The converter's pins are copied from the pinned llama.cpp's
+`requirements/requirements-convert_hf_to_gguf.txt`. When an edition moves to a new llama.cpp,
+compare them again, update `pyproject.toml` and run `uv lock`.
