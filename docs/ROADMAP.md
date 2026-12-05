@@ -193,10 +193,10 @@ Builds on Phase 1's crates (ENGINE.md), following DESIGN.md (*Coder*, *Determini
   SHA-256 on the way.
 - [ ] **Tokenizer** from the GGUF metadata. Its vectors need the real GGUF's metadata: the tiny
   test model can't carry the 49k vocabulary.
-- [ ] **Coder:** a port of `coder.js`, tested without the model.
-  - **To review first:** whether the coder must match `coder.js` bit for bit (ENGINE.md, *Coder*,
-    says so today). What an edition needs is a coder consistent with itself on every platform;
-    compatibility with the POC can be dropped if that makes the coder simpler or faster.
+- [ ] **Coder:** a port of `coder.js`'s algorithm with `num-bigint`, tested without the model,
+  against `coder.js` on synthetic frequency tables (ENGINE.md, *Coder*).
+  - [x] **Reviewed:** the coder must be consistent with itself, not with the POC; it keeps the
+    POC's algorithm since nothing in it needs changing (DESIGN.md, *Coder*).
 - [ ] **API and native CLI** (its commands: ENGINE.md, *Crates*); the CLI generates the test
   vectors.
 - [ ] **Tiny test model in the repo,** written as a GGUF with `gguf-py` by a script (rolling-window

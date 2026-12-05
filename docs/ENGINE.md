@@ -13,7 +13,7 @@ choices are settled below. Rejected ideas go in DESIGN.md, except crates checked
 
 | Crate | Kind | What |
 |---|---|---|
-| `likely-engine` | `no_std` + `alloc` | GGUF parsing, kernels, forward pass, KV cache; later coder and tokenizer. No dependencies |
+| `likely-engine` | `no_std` + `alloc` | GGUF parsing, kernels, forward pass, KV cache; later coder and tokenizer. No dependencies yet; the coder brings `num-bigint` |
 | `likely-cli` | native binary (`likely`) | `info`, `logits`, `compare`, `ppl`, `bench`, `fingerprint`, `trace`; later `decode`, `encode`. Uses `rayon` and `lexopt` |
 | `likely-wasm` | `cdylib` | The WASM build: raw `extern "C"` exports for now, for the bench page; Phase 3 moves it to `wasm-bindgen` and adds the worker |
 
@@ -162,10 +162,10 @@ reference path has its own f32 cache.
 
 ## Coder
 
-*Under review (ROADMAP, Phase 2, Coder): the coder must be consistent with itself everywhere, not
-necessarily with the POC.* Bit for bit as `dexp`, `quantize` and `fnv` in the POC (`poc/coder.js`, `poc/library.js`), the
-reference the port is tested against on synthetic frequency tables (why each choice, DESIGN.md,
-*Coder*):
+The POC's algorithm: `dexp`, `quantize` and `fnv` in `poc/coder.js` and `poc/library.js`, which
+the port is tested against on synthetic frequency tables. This file and the edition's test
+vectors define the coder, not the POC (why each choice, and why the POC isn't binding:
+DESIGN.md, *Coder*). The exact interval uses `num-bigint` (`no_std` + `alloc`, MIT/Apache):
 
 - **`exp(x)`, f64, for x ≤ 0:** `0` if x < −50. Otherwise `k = round(x × INV_LN2)` with JS
   `Math.round` semantics (nearest, **ties toward +∞**; Rust's `f64::round` rounds ties away from

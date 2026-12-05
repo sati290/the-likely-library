@@ -67,10 +67,12 @@ What follows from that:
 
 ## Coder
 
-An arithmetic coder over exact integers, driven by the model's logits, in the Rust engine and
-**bit for bit the POC's** (`poc/coder.js`, `poc/library.js`), which is the reference the port is
-tested against. The procedure and its constants are in [ENGINE.md](ENGINE.md), *Coder*. What it
-guarantees, and why:
+An arithmetic coder over exact integers, driven by the model's logits, in the Rust engine. It
+must be **consistent with itself on every platform**: the edition's test vectors define it, not
+the POC. It keeps **the POC's algorithm and constants** (`poc/coder.js`, `poc/library.js`) anyway,
+since nothing in them is slow or worth changing, so `coder.js` serves as an independent test
+oracle for the port. The procedure and its constants are in [ENGINE.md](ENGINE.md), *Coder*. What
+it guarantees, and why:
 
 - **Our own `exp`, in f64,** from `+ − × ÷` and rounding only, since `Math.exp` may differ
   between browsers (The POC) and libm between platforms.
@@ -82,6 +84,15 @@ guarantees, and why:
   the interval and **every point decodes**.
 - **Fingerprint:** a 32-bit hash over every frequency table used, in order. Same fingerprint =
   same library; it is the cross-platform check and the self-test.
+- **Rejected: matching `coder.js` as a requirement.** POC addresses don't open the same documents
+  anyway (another model, per-batch activation quantization), so compatibility preserves no
+  library; it only gives a test oracle. If the coder ever needs to differ before `v1`, it may,
+  and the change is recorded here. Nothing pushes it yet: per token the coder costs about 1M
+  flops (49k `exp`s) against about 270M for the forward pass.
+- **Not needed: a fixed-width coder** (a 64-bit window with carry propagation instead of
+  arbitrary-precision `low`). It gives the same intervals without a bigint crate, but is more
+  intricate, and the bigint's cost is negligible: `low` grows to about 20k bits at the
+  4,096-token cap.
 
 ## Determinism and editions
 
