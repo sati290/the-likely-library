@@ -236,6 +236,7 @@ def cmd_trace(rec, cfg, args) -> None:
 
 TINY = weights.ROOT / "engine" / "testdata"
 TINY_N = 32  # inputs: the tests read tiny.n32.*
+# Also in engine/likely-engine/tests/tiny.rs (TEXT), to check the tokenizer.
 TINY_TEXT = "The library holds every text there is, and each one has an address of its own."
 
 

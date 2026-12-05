@@ -190,7 +190,9 @@ Builds on Phase 1's crates (ENGINE.md), following DESIGN.md (*Coder*, *Determini
   - [x] **Reviewed:** the coder must be consistent with itself, not with the POC; it keeps the
     POC's algorithm since nothing in it needs changing (DESIGN.md, *Coder*).
 - [ ] **API and native CLI** (its commands: ENGINE.md, *Crates*); the CLI generates the test
-  vectors.
+  vectors. The document rules join the coder in the engine, so the CLI and the app share them:
+  start at token 0, stop at end-of-text or the 4,096 cap; find appends end-of-text below the cap
+  (DESIGN.md, *Mapping*).
 - [x] **Tiny test model in the repo,** written as a GGUF with `gguf-py` by a script
   (`tools/tiny.py`, 81 KB), with llama.cpp's logits on it. With it, tests for the `likely`
   commands that run a model: `logits`, `ppl`, `bench`, `fingerprint`, `trace`; and the engine's

@@ -320,8 +320,11 @@ Fast tests run on every change with no download; the rest need the real GGUF (ca
     threads), `ppl` (against the same sum on llama.cpp's logits), `bench`, `fingerprint` (1 and 4
     threads), `trace` (llama.cpp's tensor names and sizes).
 - **Tokenizer** (done): unit tests without a model (byte map, classes, pre-tokenizer, BPE on a
-  tiny vocabulary), then *Tokenizer*'s vectors on the real vocabulary: pieces and ids against HF
-  `tokenizers`, and detokenizing gives back the input bytes, less those no token has.
+  tiny vocabulary); the tiny test model's tokenizer read from its GGUF (300 tokens, 43 merges) and
+  checked against llama.cpp's tokens for the text behind `tiny.n32.inputs.npy`, with no download
+  (`likely-engine/tests/tiny.rs`); then *Tokenizer*'s vectors on the real vocabulary: pieces and
+  ids against HF `tokenizers`, and detokenizing gives back the input bytes, less those no token
+  has.
 - **Real model:** the spike's criteria 1–3 (ENGINE-SPIKE.md) stay as regression tests (on fewer tokens); golden
   logit and coder fingerprints at 256 / 1,024 / 4,096 tokens for fixed addresses; round trips
   (empty, Unicode, gibberish, cap-length): encode, decode, same text, and the shortest
