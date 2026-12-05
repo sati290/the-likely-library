@@ -256,8 +256,10 @@ Fast tests run on every change with no download; the rest need the real GGUF (ca
   the other dumps). Tested in milliseconds, with no download:
   - the engine (`likely-engine/tests/tiny.rs`, natively and under wasmtime, scalar and SIMD128):
     within 1e-3 of llama.cpp's logits at every position, the same top-1 (measured: 1e-6 or
-    less, the Q8_0 roundings all agree), and the logit fingerprint over 256 greedy steps against
-    a golden value, also with the work split and run out of order;
+    less, the Q8_0 roundings all agree); logit fingerprints against golden values, also with the
+    work split and run out of order: over 256 greedy steps (`fingerprint()` itself, though greedy
+    decoding repeats one token from step 1 on this model), and over 256 fixed tokens spread over
+    the vocabulary, which must give at least 32 distinct top-1 predictions;
   - every `likely` command that runs a model (`likely-cli/tests/cli.rs`): `logits` (1 and 3
     threads), `ppl` (against the same sum on llama.cpp's logits), `bench`, `fingerprint` (1 and 4
     threads), `trace` (llama.cpp's tensor names and sizes).

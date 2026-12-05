@@ -3,7 +3,7 @@
 //! (ENGINE.md, *Validation*).
 
 use likely_engine::gguf::Gguf;
-use likely_engine::{Engine, Forward, Parallel, Serial, argmax, fingerprint};
+use likely_engine::{Engine, Fnv, Forward, Parallel, Serial, argmax, fingerprint};
 
 const GGUF: &[u8] = include_bytes!("../../testdata/tiny.gguf");
 /// llama.cpp's logits (`tools/reference.py tiny`), with their input tokens.
@@ -71,6 +71,51 @@ fn matches_llama_cpp() {
         assert!(delta < 1e-3, "position {i}: max |Δlogit| {delta}");
         assert_eq!(argmax(got), argmax(want), "position {i}");
     }
+}
+
+/// The logit fingerprint over [`forced`]'s 256 tokens: changes as [`FINGERPRINT`] does.
+const FORCED_FINGERPRINT: u32 = 0x37a9_76d9;
+
+/// 256 tokens spread over the vocabulary (an LCG's high bits), fed in whatever the model
+/// predicts: greedy decoding locks onto one token from step 1 on this model, so it reaches long
+/// positions with only two distinct inputs.
+fn forced(vocab: usize) -> Vec<u32> {
+    let mut x = 1u32;
+    (0..256)
+        .map(|_| {
+            x = x.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            (x >> 16) % vocab as u32
+        })
+        .collect()
+}
+
+/// The fingerprint over `tokens`, and the number of distinct top-1 predictions.
+fn forced_run(e: &mut Engine, tokens: &[u32], par: &dyn Parallel) -> (u32, usize) {
+    e.reset();
+    let mut fp = Fnv::default();
+    let mut top = std::collections::BTreeSet::new();
+    for &t in tokens {
+        let l = e.step(t, par);
+        fp.floats(l);
+        top.insert(argmax(l));
+    }
+    (fp.0, top.len())
+}
+
+#[test]
+fn forced_fingerprint() {
+    let mut e = engine(256);
+    let tokens = forced(e.cfg().vocab);
+    // Guards against a sequence or model that stops exercising varied inputs and outputs.
+    let inputs = tokens
+        .iter()
+        .collect::<std::collections::BTreeSet<_>>()
+        .len();
+    let (fp, top) = forced_run(&mut e, &tokens, &Serial);
+    assert!(inputs >= 128, "{inputs} distinct inputs");
+    assert!(top >= 32, "{top} distinct predictions");
+    assert_eq!(fp, FORCED_FINGERPRINT, "{fp:08x}");
+    assert_eq!(forced_run(&mut e, &tokens, &Reversed).0, FORCED_FINGERPRINT);
 }
 
 #[test]
