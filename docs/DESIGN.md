@@ -2,7 +2,8 @@
 
 How the library works and why: the reference for the implementation. The plan (phases, open
 questions, measurements still to make) is in [ROADMAP.md](ROADMAP.md); the screen and every state
-are in [design/UI.md](design/UI.md). The proof of concept that settled most of this is in `poc/`;
+are in [design/UI.md](design/UI.md); the engine's internals (kernels, operation order, layouts) in
+[ENGINE.md](ENGINE.md). The proof of concept that settled most of this is in `poc/`;
 what it measured and what it ruled out is at the end ([The POC](#the-poc)).
 
 ## The idea
@@ -230,7 +231,8 @@ the tokenizer), engine commit (every kernel's operation order, `exp`), coder con
 ## Engine
 
 Our own forward pass in Rust, compiled natively and to WASM: about `llama2.c`'s `runq.c` in size
-(1–2k lines). Quantization, coder and tokenizer are in the same crate.
+(1–2k lines). Quantization, coder and tokenizer are in the same crate. How it computes, down to
+the operation order, is in [ENGINE.md](ENGINE.md).
 
 - **KV cache in WASM memory, appended in place:** attention only reads it. (The POC's slowdown with
   depth was the off-the-shelf design copying the whole cache every token.)

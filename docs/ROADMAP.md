@@ -5,7 +5,7 @@ paging) and how it *looks* (`design/`). What's left is a new engine, the app on 
 first edition that never changes once published.
 
 This file is the plan: phases, tasks, gates and open questions. How things work and why is in
-[DESIGN.md](DESIGN.md); the screen and every state in [design/UI.md](design/UI.md).
+[DESIGN.md](DESIGN.md); the engine's internals in [ENGINE.md](ENGINE.md); the screen and every state in [design/UI.md](design/UI.md).
 
 ## The rules that shape the plan
 
@@ -113,21 +113,41 @@ go/no-go is about the engine, at the model chosen here).
 
 ## 1. Engine spike (go/no-go)
 
-Small and throwaway-friendly:
+A `runq.c`-style forward pass for SmolLM2-135M Q8_0 in Rust, checked against llama.cpp and
+timed in browsers. The engine details (crates, kernels, operation order, KV layout, how each
+check works) are in [ENGINE.md](ENGINE.md); results go there too. Parser, kernels and forward
+pass are meant to carry into Phase 2; the WASM exports and the harness page are throwaway.
+Tokenizer and coder wait for Phase 2: the spike feeds token ids tokenized by llama.cpp.
 
-1. [ ] `runq.c`-style forward pass for SmolLM2 in Rust: RMSNorm, RoPE, GQA, SwiGLU; weights in the
-   GGUF chosen in 0.5; KV cache that lives in WASM memory and is appended in place.
-   Confirms the choice (bits per token close to `llama-perplexity`'s) rather than making it.
-2. [ ] Logits close to the f32 reference (top-k agreement, KL on a few hundred tokens), and close to
-   **llama.cpp running the same GGUF** (an independent implementation on identical weights);
-   native vs WASM in Chrome and Firefox **bit-identical**.
-3. [ ] ms/token at context 16 / 1,024 / 4,096, 1 and 4 threads, against the POC baseline (DESIGN.md,
-   *Baseline measurements*). Estimate: reading every weight once per token bounds one thread at
-   roughly 10–15 ms/token for 135M Q8_0 (145 MB) and 15–23 ms/token for 360M Q4_0 (229 MB).
+1. [ ] **Scaffold:** `likely-cli` (native binary `likely`) and `likely-spike-wasm` (raw
+   `extern "C"` exports, no `wasm-bindgen` yet) in the workspace; `likely-engine` gets `alloc`.
+2. [ ] **GGUF parser,** zero-copy, F32 and Q8_0; `likely info` lists metadata and tensors, checked
+   against gguf-py's dump of both 135M files.
+3. [ ] **llama.cpp reference dumps:** a `tools/` command (reusing `measure.py`'s `llama.dll`
+   bindings) that tokenizes corpus text and writes token ids and llama.cpp's logits for the F32
+   and Q8_0 GGUFs into `.cache/`.
+4. [ ] **f32 reference path** (native only, F32 GGUF, scalar, f32 KV): logits close to llama.cpp's
+   on the F32 GGUF over a few hundred tokens from token 0. Proves the architecture (RoPE mode,
+   GQA mapping, norms) before quantization enters.
+5. [ ] **Q8_0 path:** activation quantization, Q8_0 matvec, Q8_0 KV cache appended in place, in
+   the operation order of ENGINE.md. Against llama.cpp on the Q8_0 GGUF and against our f32 path:
+   max |Δlogit|, KL, top-1/top-5 agreement. Expected: much closer to llama.cpp than to f32.
+6. [ ] **Bits per token:** `likely ppl` with `llama-perplexity`'s chunking on the corpus, against
+   `measure.py`'s 3.216 (or on a subset of chunks, against llama-perplexity's running estimate).
+7. [ ] **WASM:** SIMD128 kernels (scalar path in the same order, tests check they agree), the
+   harness page `engine/spike/`; the logit fingerprint over 4,096 steps equal natively, in
+   Deno or Node, Chrome and Firefox.
+8. [ ] **Speed and memory:** ms/token at context 16 / 1,024 / 4,096; native 1 and 4 threads, WASM 1
+   thread (4 if `-Zbuild-std` threads work, ENGINE.md, *WASM build*); peak WASM memory against
+   the 200 MB budget. Compared with the POC baseline (DESIGN.md, *Baseline measurements*).
+   Estimate: reading every weight once per token bounds one thread at roughly 10–15 ms/token
+   (145 MB); attention over a full 4,096-token Q8_0 cache adds about as much work again.
+9. [ ] **Decide** go/no-go: results in ENGINE.md, the decision in DESIGN.md (*Engine*), and the
+   spike's open choices (`exp` precision, RoPE angles, block order, WASM threads) settled.
 
 **Go** if WASM 1-thread stays roughly flat with depth (target: ≤ 30 ms/token at 4,096, vs ≈ 88 for
-the POC by its fit)
-and bits match. **No-go** falls back to llama.cpp/ggml in WASM (DESIGN.md, *Engine*).
+the POC by its fit), bits per token match llama-perplexity's, and native vs WASM in Chrome and
+Firefox are bit-identical. **No-go** falls back to llama.cpp/ggml in WASM (DESIGN.md, *Engine*).
 
 ### 1b. Optional: rolling context (may be skipped)
 
