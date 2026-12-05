@@ -2,3 +2,4 @@ docs/design/snaps/
 engine/target/
 .cache/
 tools/.venv/
+__pycache__/
