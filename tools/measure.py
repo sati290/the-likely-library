@@ -419,13 +419,8 @@ def cmd_report(rec, cfg, args) -> None:
 
 
 def main() -> int:
-    if Path(sys.prefix).resolve() != weights.VENV.resolve():
-        try:
-            weights.ensure_venv()
-        except Failed as e:
-            print(f"error: {e}", file=sys.stderr)
-            return 1
-        return subprocess.run([weights.VENV_PYTHON, __file__, *sys.argv[1:]]).returncode
+    if (code := weights.rerun_in_venv(__file__)) is not None:
+        return code
     sys.stdout.reconfigure(line_buffering=True, encoding="utf-8")
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--edition", default="dev")

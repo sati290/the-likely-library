@@ -293,6 +293,19 @@ the operation order, is in [ENGINE.md](ENGINE.md).
     numpy writes and reads it, any tool can look inside, and the CLI's reader checks every
     length, so a bad file is an error rather than a panic. Reference files: ENGINE.md,
     *Validation*.
+- **A tiny test model in the repo** (ENGINE.md, *Validation*), so every change runs the forward
+  pass against llama.cpp with no download. Rejected for it:
+  - **SmolLM2's own tokenizer:** its 49,152 tokens and merges are 1.8 MB of metadata, and the
+    embedding grows with them. A byte-level vocabulary of 300 still loads in llama.cpp; the
+    tokenizer's tests use the real GGUF.
+  - **SmolLM2's head size (64) and 3:1 GQA:** about three times the size. Head size 32 and 2:1
+    still exercise GQA and every kernel; two Q8_0 blocks per head are covered by the real model.
+  - **numpy's random generators:** numpy doesn't promise their streams across versions. Python's
+    `random.Random` does, for `random()`.
+  - **A golden fingerprint from llama.cpp:** its float order isn't ours, so its logits agree only
+    to about 1e-6. The fingerprint is our engine's; llama.cpp's logits are checked to a tolerance.
+  - **An F32 copy for the f32 reference path:** that path only checks the engine, against the real
+    model; not worth a second file.
 - **Crates where they're as good:** our own code only where a crate can't give what an edition
   needs (`no_std`, fixed operation order, bits written down in our docs); each case and its
   reason is in ENGINE.md, *Our own code, and why*.
