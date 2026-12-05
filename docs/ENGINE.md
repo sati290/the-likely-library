@@ -16,9 +16,6 @@ choices are settled below. Rejected ideas go in DESIGN.md, not here.
 | `likely-cli` | native binary (`likely`) | `info`, `logits`, `compare`, `ppl`, `bench`, `fingerprint`, `trace`; later `decode`, `encode` |
 | `likely-wasm` | `cdylib` | The WASM build: raw `extern "C"` exports for now, for the bench page; Phase 3 moves it to `wasm-bindgen` and adds the worker |
 
-The spike builds the foundation the later phases extend, not a prototype: if it says go, Phase 2
-carries on from this code.
-
 ## Model shape
 
 The engine follows llama.cpp's conventions for these files: tensor names, metadata keys, and
@@ -53,8 +50,8 @@ The F32 file has the same tensors, all F32.
 - Q8_0 blocks are 34 bytes (fp16 scale `d`, then 32 × i8), so unaligned; read bytewise, and WASM
   loads need no alignment anyway.
 - Metadata is 1.8 MB of the file, nearly all the tokenizer (Phase 2).
-- *(Phase 2)* keep our parser or switch to a light crate (`ggus`, `gguf-rs`); the spike only
-  needs ours.
+- *(Phase 2)* keep our parser or switch to a light crate (`ggus`, `gguf-rs`); ours is enough so
+  far.
 
 ## Forward pass (one token)
 
@@ -163,10 +160,10 @@ reference the port is tested against on synthetic frequency tables (why each cho
 
 ## Validation
 
-Two jobs: decide the spike's go/no-go, then keep the engine correct and deterministic from Phase 2
-to the freeze and after. "Correct" means close to llama.cpp on the same GGUF (an independent
-implementation on identical weights); "deterministic" means bit-identical everywhere, which is
-what an edition needs.
+Keeping the engine correct and deterministic from Phase 2 to the freeze and after. "Correct"
+means close to llama.cpp on the same GGUF (an independent implementation on identical weights);
+"deterministic" means bit-identical everywhere, which is what an edition needs. The spike's
+go/no-go criteria and results are in [ENGINE-SPIKE.md](ENGINE-SPIKE.md).
 
 ### Tools
 
@@ -190,38 +187,6 @@ what an edition needs.
 - **`likely bench`** and the bench page: fill the KV cache to depth `n`, then time 20
   single-token steps; `n` = 16, 1,024, 4,076 (so the timed steps end at 4,096).
 
-### The spike's go/no-go
-
-**Go** when all of these hold:
-
-1. **The architecture is right:** our f32 path against llama.cpp on the F32 GGUF, a few hundred
-   tokens from token 0: top-1 agreement everywhere except where llama.cpp's two best logits are
-   closer than the max |Δlogit| at that position, and max |Δlogit| at the level of float summation order.
-2. **The quantization matches ggml's:** our Q8_0 path against llama.cpp's Q8_0 run (KV rotation
-   off). On token 0, every intermediate tensor agrees at the level of float summation order up
-   to the first Q8_0 activation rounding that differs, and that one is a near-tie. Over the
-   dumps, our KL to llama.cpp's F32 run is no larger than llama.cpp's own Q8_0 run's (within
-   10%), and top-1 disagreements with llama.cpp's Q8_0 run happen only at near-ties, as above.
-   (Rewritten during the spike: the first version can't be met by any engine that doesn't copy
-   ggml's float order, DESIGN.md, *Engine*.)
-3. **Bits per token match:** `likely ppl` within 0.005 bits/token of `llama-perplexity` with a
-   Q8_0 KV cache, per corpus slice, on the same chunks: a few chunks per slice are enough,
-   against llama-perplexity's running estimate after those chunks (for scale, a Q8_0 instead of
-   f16 KV cache costs 0.002).
-4. **Bit-identical:** the logit fingerprint over 4,096 steps is the same natively, in Deno or
-   Node, in Chrome and in Firefox; scalar and SIMD kernels agree; 1 and 4 threads agree
-   (natively, and in WASM if threads build).
-5. **Fast enough:** WASM, 1 thread, ≤ 30 ms/token at depth 4,096 (the POC's fit gives ≈ 88).
-   Time grows with depth only through attention, never through copying: ms/token is linear in
-   depth, and a profile at 4,096 puts the rise from depth 16 in attention. Estimate: reading
-   every weight once per token bounds one thread at roughly 10–15 ms/token (145 MB), and
-   attention at 4,096 adds about as much work again (*Kernels and operation order*).
-6. **Fits:** peak WASM memory ≤ 200 MB (DESIGN.md, *Memory*).
-
-A failed 1–4 is a bug to find, not a verdict, unless it turns out to be inherent to our
-approach. **No-go** if 5 or 6 can't be met after the spike's open choices are tried (block order,
-`exp` precision, threads): fall back to llama.cpp in WASM (DESIGN.md, *Engine*).
-
 ### Correctness from Phase 2 on
 
 Fast tests run on every change with no download; the rest need the real GGUF (cached in CI).
@@ -237,7 +202,7 @@ Fast tests run on every change with no download; the rest need the real GGUF (ca
   the same file once, and its logit fingerprint.
 - **Tokenizer:** vectors against HF `tokenizers` (Unicode, CJK, emoji, code, whitespace runs);
   detokenizing gives back the input bytes.
-- **Real model:** the spike's checks 1–3 stay as regression tests (on fewer tokens); golden
+- **Real model:** the spike's criteria 1–3 (ENGINE-SPIKE.md) stay as regression tests (on fewer tokens); golden
   logit and coder fingerprints at 256 / 1,024 / 4,096 tokens for fixed addresses; round trips
   (empty, Unicode, gibberish, cap-length or past W): encode, decode, same text, and the shortest
   address decodes to it.

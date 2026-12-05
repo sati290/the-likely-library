@@ -233,14 +233,14 @@ the operation order, is in [ENGINE.md](ENGINE.md).
   moves by a whole quantization step, and from there the two runs carry independent rounding
   noise, as far apart as each is from f32. The criterion now checks agreement up to the first
   differing rounding, and that our quantization is no worse than llama.cpp's against f32
-  (ENGINE.md, *Validation*).
+  (ENGINE-SPIKE.md, *Criteria*).
 
 - **KV cache in WASM memory, appended in place:** attention only reads it. (The POC's slowdown with
   depth was the off-the-shelf design copying the whole cache every token.)
   - **Rejected expectation: ms/token flat with depth** (the spike's first go criterion). Without
     the copy the POC's slowdown goes, but attention still reads every cached position, about as
     much work as the weights at 4,096, so time per token still grows with depth. The criterion is
-    now ≤ 30 ms/token at 4,096, growing through attention only (ENGINE.md, *Validation*).
+    now ≤ 30 ms/token at 4,096, growing through attention only (ENGINE-SPIKE.md, *Criteria*).
 - **Native build, same bits:** a CLI for test vectors, bulk encoding and offline checks of any
   address.
 - **GGUF loader:** ours or a light crate; parsing doesn't touch the numerics.

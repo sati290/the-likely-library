@@ -115,8 +115,8 @@ go/no-go is about the engine, at the model chosen here).
 ## 1. Engine spike (go/no-go) ✅
 
 A `runq.c`-style forward pass for SmolLM2-135M Q8_0 in Rust, checked against llama.cpp and timed in
-browsers. The engine details (crates, kernels, operation order, KV layout) and the go/no-go criteria
-with how each is checked are in [ENGINE.md](ENGINE.md) (*Validation*); results in [ENGINE-SPIKE.md](ENGINE-SPIKE.md). Parser,
+browsers. The engine details (crates, kernels, operation order, KV layout) and the tools are in
+[ENGINE.md](ENGINE.md); the go/no-go criteria, results and decision in [ENGINE-SPIKE.md](ENGINE-SPIKE.md). Parser,
 kernels and forward pass, the native CLI and the WASM crate are the start of the real engine, which
 later phases extend. Tokenizer and coder wait for Phase 2: the spike feeds token ids tokenized by
 llama.cpp.
@@ -141,7 +141,7 @@ llama.cpp.
 9. [x] **Decide** go/no-go: results and the decision in [ENGINE-SPIKE.md](ENGINE-SPIKE.md), and the
    spike's open choices (`exp` precision, RoPE angles, block order, WASM threads) settled.
 
-**Go** when ENGINE.md's six criteria (*Validation*) hold. **No-go** falls back to llama.cpp/ggml in
+**Go** when ENGINE-SPIKE.md's six criteria hold. **No-go** falls back to llama.cpp/ggml in
 WASM (DESIGN.md, *Engine*). **Decided: go** (2026-12-05; ENGINE-SPIKE.md). Left over: the
 Firefox fingerprint (criterion 4), at the latest with Phase 3's cross-browser CI.
 
