@@ -168,6 +168,14 @@ Builds on Phase 1's crates (ENGINE.md), following DESIGN.md (*Coder*, *Determini
   `Model` enum and ad hoc file formats (reference dumps, tokens); tests for what the spike only
   checked by hand (SIMD vs scalar kernels under a WASM runtime, `likely` commands); and
   `dexp`, already in `math.rs` for RoPE, tested against `coder.js` as the coder's `exp`.
+- [ ] **Drift check in CI** (GitHub Actions, on changes to `engine/`): the logit fingerprint over
+  256 steps natively (1 and 4 threads) and in Deno (scalar and SIMD128 builds), against a golden
+  value in the repo; an intended change updates it in the same commit. The weights are
+  ggml-org's pinned Q8_0 GGUF (`editions/dev.toml`), downloaded once and cached: its tensors are
+  byte-identical to ours and its fingerprint the same. A few minutes per run, mostly building.
+  Optional: a 4,096-step run weekly or by hand, and a macOS ARM runner. The tiny test model
+  (below) adds a no-download check later; the llama.cpp comparisons (ENGINE.md, *Validation*)
+  stay local.
 - [ ] **Numerics:** the coder's f64 `exp` (port of `coder.js`'s `dexp`) next to Phase 1's kernels;
   fixed reduction order, no FMA or relaxed SIMD, no per-CPU code paths.
 - [ ] **GGUF loader:** keep Phase 1's own parser or switch to a light crate (check maturity and
