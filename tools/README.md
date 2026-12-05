@@ -98,6 +98,7 @@ What the engine is checked against (docs/ENGINE.md, *Validation*), from the same
 python tools/reference.py tokens                    # each slice's tokens, as llama-perplexity sees them
 python tools/reference.py logits                    # llama.cpp's logits, 512 tokens per slice, Q8_0 and F32
 python tools/reference.py trace                     # token 0 through llama.cpp and `likely trace`
+python tools/reference.py tiny                      # the tiny test model's golden logits, into engine/testdata/
 ```
 
 The files are `.npy` (layouts: docs/ENGINE.md, *Validation*). Then, from `engine/` after
@@ -109,6 +110,19 @@ so the dumps run with it off (`LLAMA_ATTN_ROT_DISABLE=1`, set in the environment
 process, since llama.dll's C runtime doesn't see later `os.environ` changes). `--rot` leaves it on,
 into files tagged `.rot`. `trace` needs the release `likely` binary and prints, tensor by tensor,
 how far the two runs are apart, up to the first Q8_0 rounding that differs.
+
+## `tiny.py`: the tiny test model
+
+Writes `engine/testdata/tiny.gguf`, the engine's test model (shape and what tests it:
+docs/ENGINE.md, *Validation*), with gguf-py from `tools/.venv` (the version the pinned llama.cpp
+has), and prints its SHA-256. Random weights from Python's `random.Random` with a fixed seed, whose
+stream Python keeps stable, so a rerun writes the same bytes: `git status` shows no change. After
+changing it, rerun `reference.py tiny` and update the golden fingerprint in
+`engine/likely-engine/tests/tiny.rs`.
+
+```sh
+python tools/tiny.py
+```
 
 ## `coder-vectors.js`: test vectors for the coder (Phase 2)
 
