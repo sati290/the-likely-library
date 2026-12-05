@@ -469,3 +469,57 @@ fn trace() {
         .collect();
     assert_eq!(tensors, want);
 }
+
+/// `decode` and `encode` round-trip; the summary on stderr. The library's own tests are in
+/// `likely-engine/tests/library.rs`.
+#[test]
+fn decode_and_encode() {
+    let g = testdata(TINY);
+    let text = "The library holds every text.";
+    let out = likely(&["encode", &g, text]);
+    let address = stdout(&out).trim().to_string();
+    assert!(!address.is_empty());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("-bit address"));
+    // From stdin, the same.
+    let mut child = Command::new(env!("CARGO_BIN_EXE_likely"))
+        .args(["encode", &g])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    std::io::Write::write_all(&mut child.stdin.take().unwrap(), text.as_bytes()).unwrap();
+    assert_eq!(stdout(&child.wait_with_output().unwrap()).trim(), address);
+
+    let out = likely(&["decode", &g, &address]);
+    assert_eq!(stdout(&out), text);
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains("ended by end-of-text")
+            && err.contains(&format!("shortest address \"{address}\"")),
+        "{err}"
+    );
+    // One line per token: id, bits, escaped bytes; end-of-text last.
+    let lines = stdout(&likely(&["decode", &g, &address, "--tokens"]));
+    let last = lines.lines().last().unwrap();
+    assert!(last.starts_with("0\t") && last.ends_with('\t'), "{last:?}");
+    // The cap.
+    let out = likely(&["decode", &g, "vutsrq", "--cap", "3"]);
+    assert!(String::from_utf8_lossy(&out.stderr).contains("3 tokens"));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("ended by the cap"));
+}
+
+#[test]
+fn bad_decode_and_encode() {
+    let g = testdata(TINY);
+    fails_with(
+        &likely(&["decode", &g, "xyz"]),
+        "\"x\" is not an address character",
+    );
+    fails_with(&likely(&["decode", &g]), "likely decode GGUF ADDRESS");
+    fails_with(&likely(&["decode", &g, "a", "--cap", "0"]), "token cap");
+    fails_with(&likely(&["encode", &g, "a", "--cap", "9000"]), "token cap");
+    fails_with(
+        &likely(&["encode", &g, "The library holds", "--cap", "2"]),
+        "a document holds at most 2",
+    );
+}

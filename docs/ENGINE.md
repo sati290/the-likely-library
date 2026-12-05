@@ -13,13 +13,16 @@ choices are settled below. Rejected ideas go in DESIGN.md, except crates checked
 
 | Crate | Kind | What |
 |---|---|---|
-| `likely-engine` | `no_std` + `alloc` | GGUF parsing, kernels, forward pass, KV cache, tokenizer, coder. One dependency: `num-bigint` (with `num-integer` and `num-traits`), for the coder |
-| `likely-cli` | native binary (`likely`) | `info`, `logits`, `compare`, `ppl`, `bench`, `fingerprint`, `trace`; later `decode`, `encode`. Uses `rayon` and `lexopt` |
+| `likely-engine` | `no_std` + `alloc` | GGUF parsing, kernels, forward pass, KV cache, tokenizer, coder, the API (*API*). One dependency: `num-bigint` (with `num-integer` and `num-traits`), for the coder |
+| `likely-cli` | native binary (`likely`) | `info`, `logits`, `compare`, `ppl`, `bench`, `fingerprint`, `trace`, `decode`, `encode`. Uses `rayon` and `lexopt` |
 | `likely-wasm` | `cdylib` | The WASM build: raw `extern "C"` exports for now, for the bench page; Phase 3 moves it to `wasm-bindgen` and adds the worker |
 
-Both paths, the Q8_0 `Engine` and the f32 `Reference`, implement one trait, `Forward` (`step`,
-`reset`, `cfg`, `name`); `open` picks one for a GGUF, and `fingerprint` and `argmax` work on
-either. Threads come from outside through
+Both paths, the Q8_0 `Engine` and the f32 `Reference`, implement one trait, `Forward` (`state`,
+`step`, `cfg`, `name`). A path holds only the weights, never changed after loading; each
+document's KV cache, position and scratch are a `State` of their own (`reset`),
+made by `state(max_ctx)` and passed to every `step`. So any number of documents run on one copy
+of the weights, interleaved or on several threads natively. `Model::open` picks the path for a
+GGUF (an enum over both, with `ModelState`); `fingerprint` and `argmax` work on either. Threads come from outside through
 `Parallel` (the CLI's is rayon), since the engine is `no_std`.
 
 ## Our own code, and why
@@ -117,7 +120,7 @@ tokenizes; decoding only looks up each token's bytes (DESIGN.md, *Determinism an
 - **Bytes no token has** (DESIGN.md, *Model and weights*) are dropped, as HF does: the
   pre-tokenizer still sees them, then BPE leaves them out of the piece before merging, so their
   neighbours in the piece can merge. llama.cpp drops them only after merging, so they keep their
-  neighbours apart (`==`, U+0004, `==`: one token `====` in HF, two `==` in llama.cpp).
+  neighbours apart (`==`, U+0004, `==`: one token `====` in HF, two `==` in llama.cpp). `encode` returns whether any were dropped, for find's warning.
 - **Decoding:** `token_bytes(id)` is the token's text with the byte map undone. A control token
   (ids 0–16, such as `<|endoftext|>`) gives its text; the decoder decides what token 0 does.
 - **Special-token strings in a text are plain text:** `<|endoftext|>` typed into find is
@@ -247,6 +250,35 @@ interval uses `num-bigint` 0.5 (`no_std` + `alloc`, MIT/Apache):
 - **Fingerprint:** 32-bit FNV-1a (offset basis `0x811c9dc5`, prime `0x01000193`), XORing in each
   whole 32-bit frequency (not bytes), over every frequency table used, in order.
 
+## API
+
+`library.rs`, on top of the rest; the document rules (DESIGN.md, *Mapping*) live here, so the CLI
+and the app share them. Pages are the app's business, not the engine's.
+
+- **`Library`**: the forward pass, the tokenizer and the token cap (`CAP` = 4,096 for the
+  edition; at least 1 and within `llama.context_length`). Never changed after it's made;
+  `Library::open(gguf, cap)` for a GGUF, `Library::new` for a path chosen by the caller.
+- **Two kinds of slot,** each with its own `State` (a KV cache for the cap), frequency table and
+  interval, so neither affects the other and any number of each can run: `lib.decoder()` and
+  `lib.encoder()`. A slot is generic over the state type and takes `&lib` on every call rather
+  than borrowing it, so it carries no lifetime (for the Phase 3 worker's wrapper); it must only be
+  used with the library that made it.
+- **`Decoder`** (address → document): `open(address)`, then `next(&lib, par)` until it returns
+  `None`. Each call runs one token and returns it: id, bytes, and `freq` / `total` as the coder
+  saw them (bits = log₂(total / freq), left to the caller: display only, and `no_std` has no
+  `log2`). Token 0 is run first; the model choosing end-of-text ends the document, and it is
+  returned too (no bytes; its cost is part of the address); so does the cap's last token, so the
+  KV cache never needs more than cap positions. Then `end()` (`Eot` or `Cap`), `shortest()` and
+  `fingerprint()` (the coder fingerprint, as the self-test checks it). Control tokens other than
+  end-of-text (ids 1–16) give their text.
+- **`Encoder`** (text → address, find): `start(&lib, text)` tokenizes the text and appends
+  end-of-text unless it has cap tokens; more is `TooLong`. Then `step(&lib, par, max)` codes up to
+  `max` tokens per call, so the worker can report progress (`progress()`) and stop between calls,
+  and batched prefill can later take `max` as its batch. The last call returns `Found`: the
+  shortest address, the token count, and `dropped` if bytes no token has were left out.
+- **The coder's own types** are `coder::{IntervalDecoder, IntervalEncoder}`: one step per
+  frequency table, model-free (*Coder*).
+
 ## Validation
 
 Keeping the engine correct and deterministic from Phase 2 to the freeze and after. "Correct"
@@ -325,6 +357,16 @@ Fast tests run on every change with no download; the rest need the real GGUF (ca
   (`likely-engine/tests/tiny.rs`); then *Tokenizer*'s vectors on the real vocabulary: pieces and
   ids against HF `tokenizers`, and detokenizing gives back the input bytes, less those no token
   has.
+- **API, on the tiny test model** (done; `likely-engine/tests/library.rs`, natively and under
+  wasmtime): golden coder fingerprints for two fixed addresses (one ends at end-of-text, one at a
+  cap of 256); a random address's shortest address, and the address with zeros appended, decode
+  to the same document; find then open gives the text back, and find's address is the
+  document's shortest; any `step` chunk size gives the same address; the empty text and address;
+  the cap (a text of exactly cap tokens gets no end-of-text and decodes back, one more is
+  `TooLong`, random documents stop there); bad caps refused; idle slots; two decoders and an
+  encoder stepped in turn give what each gives alone, and (natively) a decoder and an encoder on
+  two threads. The CLI's `decode` and `encode` (`likely-cli/tests/cli.rs`): round trip, stdin,
+  `--tokens`, `--cap`, and errors.
 - **Real model:** the spike's criteria 1–3 (ENGINE-SPIKE.md) stay as regression tests (on fewer tokens); golden
   logit and coder fingerprints at 256 / 1,024 / 4,096 tokens for fixed addresses; round trips
   (empty, Unicode, gibberish, cap-length): encode, decode, same text, and the shortest

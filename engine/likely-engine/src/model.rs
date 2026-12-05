@@ -4,11 +4,11 @@
 use alloc::vec;
 use alloc::vec::Vec;
 
-use crate::Forward;
 use crate::gguf::{Error, GGML_TYPE_F32, GGML_TYPE_Q8_0, Gguf, Q8_0_BYTES, QK, Value};
 use crate::kernels::{self, Q8Vec};
 use crate::math;
 use crate::par::{Parallel, SyncPtr};
+use crate::{Forward, State};
 
 /// The shape, read from `llama.*` metadata.
 #[derive(Clone, Debug, PartialEq)]
@@ -203,17 +203,21 @@ impl<'a> Weights<'a> {
     }
 }
 
-/// The Q8_0 engine: weights borrowed from the GGUF buffer, plus one KV slot and scratch,
-/// allocated once.
+/// The Q8_0 engine: weights borrowed from the GGUF buffer, shared by every [`EngineState`] (its
+/// KV cache and scratch). Never changed after loading, so any number of states can step at once.
 pub struct Engine<'a> {
     cfg: Config,
-    max_ctx: usize,
     f16: Vec<f32>,
     inv_freq: Vec<f64>,
     w: Weights<'a>,
+}
+
+/// One slot of the Q8_0 engine: a KV cache for `max_ctx` positions, the position, and scratch,
+/// allocated once.
+pub struct EngineState {
+    max_ctx: usize,
     kv: Vec<u8>,
     pos: usize,
-    // Scratch.
     x: Vec<f32>,
     h: Vec<f32>,
     hq: Q8Vec,
@@ -232,19 +236,189 @@ pub struct Engine<'a> {
     logits: Vec<f32>,
 }
 
+impl State for EngineState {
+    fn reset(&mut self) {
+        self.pos = 0;
+    }
+}
+
+/// Byte offset of position `t`'s blocks for (layer, K or V, KV head) in a cache of `max_ctx`
+/// positions.
+#[inline]
+fn kv_at(c: &Config, max_ctx: usize, layer: usize, which: usize, head: usize, t: usize) -> usize {
+    let bph = c.head_dim / QK;
+    ((((layer * 2 + which) * c.n_kv_head + head) * max_ctx + t) * bph) * Q8_0_BYTES
+}
+
 impl<'a> Engine<'a> {
-    /// The engine for a Q8_0 GGUF (F32 norms, every matrix Q8_0), with a KV cache for `max_ctx`
-    /// positions.
-    pub fn new(g: &Gguf<'a>, max_ctx: usize) -> Result<Self, Error> {
+    /// The engine for a Q8_0 GGUF (F32 norms, every matrix Q8_0).
+    pub fn new(g: &Gguf<'a>) -> Result<Self, Error> {
         let cfg = Config::from_gguf(g)?;
-        let (d, kvd, f) = (cfg.dim, cfg.kv_dim(), cfg.ffn);
-        let kv_bytes = cfg.n_layer * 2 * max_ctx * kvd / QK * Q8_0_BYTES;
         Ok(Engine {
-            max_ctx,
             f16: crate::f16::table(),
             inv_freq: cfg.inv_freq(),
             w: Weights::load(g, &cfg, GGML_TYPE_Q8_0)?,
-            kv: vec![0; kv_bytes],
+            cfg,
+        })
+    }
+
+    /// [`Forward::step`], calling `trace` with each intermediate tensor's llama.cpp name
+    /// (`attn_norm`, `Qcur`, …, `l_out`), its layer and its values, in the order llama.cpp
+    /// computes them (ENGINE.md, *Validation*).
+    pub fn step_traced<'s>(
+        &self,
+        st: &'s mut EngineState,
+        token: u32,
+        par: &dyn Parallel,
+        mut trace: impl FnMut(&str, usize, &[f32]),
+    ) -> &'s [f32] {
+        self.forward(st, token, par, &mut trace)
+    }
+
+    /// One token; `trace` sees the intermediate tensors (a no-op closure for [`Forward::step`],
+    /// which compiles away).
+    fn forward<'s, T: FnMut(&str, usize, &[f32])>(
+        &self,
+        st: &'s mut EngineState,
+        token: u32,
+        par: &dyn Parallel,
+        trace: &mut T,
+    ) -> &'s [f32] {
+        assert!(st.pos < st.max_ctx, "KV cache full");
+        assert!((token as usize) < self.cfg.vocab);
+        let (n_layer, dim, eps) = (self.cfg.n_layer, self.cfg.dim, self.cfg.eps);
+        let row_bytes = dim / QK * Q8_0_BYTES;
+        let row = &self.w.embd[token as usize * row_bytes..(token as usize + 1) * row_bytes];
+        for (b, blk) in row.chunks_exact(Q8_0_BYTES).enumerate() {
+            let d = kernels::scale_of(blk, &self.f16);
+            for j in 0..QK {
+                st.x[b * QK + j] = (blk[2 + j] as i8 as f32) * d;
+            }
+        }
+        rope_table(&self.inv_freq, st.pos, &mut st.cs);
+        for l in 0..n_layer {
+            self.attention(st, l, par, trace);
+            let ly = &self.w.layers[l];
+            kernels::rmsnorm(&st.x, &ly.ffn_norm, eps, &mut st.h);
+            trace("ffn_inp", l, &st.x);
+            trace("ffn_norm", l, &st.h);
+            kernels::quantize(&st.h, &mut st.hq);
+            kernels::matvec(ly.gate, &st.hq, &mut st.g, &self.f16, par);
+            kernels::matvec(ly.up, &st.hq, &mut st.u, &self.f16, par);
+            trace("ffn_gate", l, &st.g);
+            trace("ffn_up", l, &st.u);
+            kernels::swiglu(&st.g, &st.u, &mut st.a);
+            trace("ffn_swiglu", l, &st.a);
+            kernels::quantize(&st.a, &mut st.aq);
+            kernels::matvec(ly.down, &st.aq, &mut st.o, &self.f16, par);
+            trace("ffn_out", l, &st.o);
+            for i in 0..dim {
+                st.x[i] += st.o[i];
+            }
+            trace("l_out", l, &st.x);
+        }
+        kernels::rmsnorm(&st.x, &self.w.output_norm, eps, &mut st.h);
+        kernels::quantize(&st.h, &mut st.hq);
+        kernels::matvec(self.w.embd, &st.hq, &mut st.logits, &self.f16, par);
+        st.pos += 1;
+        &st.logits
+    }
+
+    fn attention<T: FnMut(&str, usize, &[f32])>(
+        &self,
+        st: &mut EngineState,
+        l: usize,
+        par: &dyn Parallel,
+        trace: &mut T,
+    ) {
+        let c = &self.cfg;
+        let (hd, bph) = (c.head_dim, c.head_dim / QK);
+        let ly = &self.w.layers[l];
+        kernels::rmsnorm(&st.x, &ly.attn_norm, c.eps, &mut st.h);
+        kernels::quantize(&st.h, &mut st.hq);
+        kernels::matvec(ly.q, &st.hq, &mut st.q, &self.f16, par);
+        kernels::matvec(ly.k, &st.hq, &mut st.k, &self.f16, par);
+        kernels::matvec(ly.v, &st.hq, &mut st.v, &self.f16, par);
+        trace("attn_norm", l, &st.h);
+        trace("Qcur", l, &st.q);
+        trace("Vcur", l, &st.v);
+        rope(&mut st.q, hd, &st.cs);
+        rope(&mut st.k, hd, &st.cs);
+        let (pos, max_ctx) = (st.pos, st.max_ctx);
+        for g in 0..c.n_kv_head {
+            let head = g * hd..(g + 1) * hd;
+            let (kat, vat) = (
+                kv_at(c, max_ctx, l, 0, g, pos),
+                kv_at(c, max_ctx, l, 1, g, pos),
+            );
+            store_kv(&mut st.kv, kat, &st.k[head.clone()]);
+            store_kv(&mut st.kv, vat, &st.v[head]);
+        }
+        kernels::quantize(&st.q, &mut st.qq);
+        let rep = c.n_head / c.n_kv_head;
+        let n = pos + 1;
+        let att = SyncPtr(st.att.as_mut_ptr());
+        let o = SyncPtr(st.o.as_mut_ptr());
+        let scale = 1.0 / math::sqrt(hd as f32);
+        let (kv, qq, f16) = (&st.kv, &st.qq, &self.f16);
+        par.for_each(c.n_head, &|h| {
+            let g = h / rep;
+            // Safety: head h owns att[h·max_ctx..][..n] and o[h·hd..][..hd].
+            let s = unsafe { core::slice::from_raw_parts_mut(att.get().add(h * max_ctx), n) };
+            let oh = unsafe { core::slice::from_raw_parts_mut(o.get().add(h * hd), hd) };
+            let kbytes = bph * Q8_0_BYTES;
+            let kbase = kv_at(c, max_ctx, l, 0, g, 0);
+            let (hq, hdq) = (&qq.q[h * hd..(h + 1) * hd], &qq.d[h * bph..(h + 1) * bph]);
+            // A head's keys are a Q8_0 matrix with one row per position.
+            kernels::matvec_rows(&kv[kbase..kbase + n * kbytes], hq, hdq, s, f16);
+            for st in s.iter_mut() {
+                *st *= scale;
+            }
+            let mut m = f32::NEG_INFINITY;
+            for &v in s.iter() {
+                if v > m {
+                    m = v;
+                }
+            }
+            let sum = kernels::exp_sub_sum(s, m);
+            for st in s.iter_mut() {
+                *st /= sum;
+            }
+            let vbase = kv_at(c, max_ctx, l, 1, g, 0);
+            kernels::weighted_sum_q8(oh, s, &kv[vbase..vbase + n * kbytes], f16);
+        });
+        trace("kqv_out", l, &st.o);
+        kernels::quantize(&st.o, &mut st.hq);
+        kernels::matvec(ly.o, &st.hq, &mut st.h, &self.f16, par); // h is free again
+        trace("attn_out", l, &st.h);
+        for i in 0..c.dim {
+            st.x[i] += st.h[i];
+        }
+    }
+}
+
+/// Quantizes one KV head's vector into its Q8_0 blocks at byte `at` of the cache.
+fn store_kv(kv: &mut [u8], at: usize, x: &[f32]) {
+    for (b, xb) in x.chunks_exact(QK).enumerate() {
+        kernels::quantize_block(xb, &mut kv[at + b * Q8_0_BYTES..at + (b + 1) * Q8_0_BYTES]);
+    }
+}
+
+impl Forward for Engine<'_> {
+    type State = EngineState;
+
+    fn cfg(&self) -> &Config {
+        &self.cfg
+    }
+    fn name(&self) -> &'static str {
+        "Q8_0 engine"
+    }
+    fn state(&self, max_ctx: usize) -> EngineState {
+        let cfg = &self.cfg;
+        let (d, kvd, f) = (cfg.dim, cfg.kv_dim(), cfg.ffn);
+        EngineState {
+            max_ctx,
+            kv: vec![0; cfg.n_layer * 2 * max_ctx * kvd / QK * Q8_0_BYTES],
             pos: 0,
             x: vec![0.0; d],
             h: vec![0.0; d],
@@ -261,170 +435,9 @@ impl<'a> Engine<'a> {
             aq: Q8Vec::new(f),
             cs: vec![(0.0, 0.0); cfg.head_dim / 2],
             logits: vec![0.0; cfg.vocab],
-            cfg,
-        })
-    }
-
-    /// [`Forward::step`], calling `trace` with each intermediate tensor's llama.cpp name
-    /// (`attn_norm`, `Qcur`, …, `l_out`), its layer and its values, in the order llama.cpp
-    /// computes them (ENGINE.md, *Validation*).
-    pub fn step_traced(
-        &mut self,
-        token: u32,
-        par: &dyn Parallel,
-        mut trace: impl FnMut(&str, usize, &[f32]),
-    ) -> &[f32] {
-        self.forward(token, par, &mut trace)
-    }
-
-    /// Byte offset of position `t`'s blocks for (layer, K or V, KV head).
-    #[inline]
-    fn kv_at(&self, layer: usize, which: usize, head: usize, t: usize) -> usize {
-        let bph = self.cfg.head_dim / QK;
-        ((((layer * 2 + which) * self.cfg.n_kv_head + head) * self.max_ctx + t) * bph) * Q8_0_BYTES
-    }
-
-    /// One token; `trace` sees the intermediate tensors (a no-op closure for [`Forward::step`],
-    /// which compiles away).
-    fn forward<T: FnMut(&str, usize, &[f32])>(
-        &mut self,
-        token: u32,
-        par: &dyn Parallel,
-        trace: &mut T,
-    ) -> &[f32] {
-        assert!(self.pos < self.max_ctx, "KV cache full");
-        assert!((token as usize) < self.cfg.vocab);
-        let (n_layer, dim, eps) = (self.cfg.n_layer, self.cfg.dim, self.cfg.eps);
-        let row_bytes = dim / QK * Q8_0_BYTES;
-        let row = &self.w.embd[token as usize * row_bytes..(token as usize + 1) * row_bytes];
-        for (b, blk) in row.chunks_exact(Q8_0_BYTES).enumerate() {
-            let d = kernels::scale_of(blk, &self.f16);
-            for j in 0..QK {
-                self.x[b * QK + j] = (blk[2 + j] as i8 as f32) * d;
-            }
-        }
-        rope_table(&self.inv_freq, self.pos, &mut self.cs);
-        for l in 0..n_layer {
-            self.attention(l, par, trace);
-            let ly = &self.w.layers[l];
-            kernels::rmsnorm(&self.x, &ly.ffn_norm, eps, &mut self.h);
-            trace("ffn_inp", l, &self.x);
-            trace("ffn_norm", l, &self.h);
-            kernels::quantize(&self.h, &mut self.hq);
-            kernels::matvec(ly.gate, &self.hq, &mut self.g, &self.f16, par);
-            kernels::matvec(ly.up, &self.hq, &mut self.u, &self.f16, par);
-            trace("ffn_gate", l, &self.g);
-            trace("ffn_up", l, &self.u);
-            kernels::swiglu(&self.g, &self.u, &mut self.a);
-            trace("ffn_swiglu", l, &self.a);
-            kernels::quantize(&self.a, &mut self.aq);
-            kernels::matvec(ly.down, &self.aq, &mut self.o, &self.f16, par);
-            trace("ffn_out", l, &self.o);
-            for i in 0..dim {
-                self.x[i] += self.o[i];
-            }
-            trace("l_out", l, &self.x);
-        }
-        kernels::rmsnorm(&self.x, &self.w.output_norm, eps, &mut self.h);
-        kernels::quantize(&self.h, &mut self.hq);
-        kernels::matvec(self.w.embd, &self.hq, &mut self.logits, &self.f16, par);
-        self.pos += 1;
-        &self.logits
-    }
-
-    fn attention<T: FnMut(&str, usize, &[f32])>(
-        &mut self,
-        l: usize,
-        par: &dyn Parallel,
-        trace: &mut T,
-    ) {
-        let c = &self.cfg;
-        let (hd, bph) = (c.head_dim, c.head_dim / QK);
-        let ly = &self.w.layers[l];
-        kernels::rmsnorm(&self.x, &ly.attn_norm, c.eps, &mut self.h);
-        kernels::quantize(&self.h, &mut self.hq);
-        kernels::matvec(ly.q, &self.hq, &mut self.q, &self.f16, par);
-        kernels::matvec(ly.k, &self.hq, &mut self.k, &self.f16, par);
-        kernels::matvec(ly.v, &self.hq, &mut self.v, &self.f16, par);
-        trace("attn_norm", l, &self.h);
-        trace("Qcur", l, &self.q);
-        trace("Vcur", l, &self.v);
-        rope(&mut self.q, hd, &self.cs);
-        rope(&mut self.k, hd, &self.cs);
-        let pos = self.pos;
-        for g in 0..c.n_kv_head {
-            let head = g * hd..(g + 1) * hd;
-            let (kat, vat) = (self.kv_at(l, 0, g, pos), self.kv_at(l, 1, g, pos));
-            store_kv(&mut self.kv, kat, &self.k[head.clone()]);
-            store_kv(&mut self.kv, vat, &self.v[head]);
-        }
-        kernels::quantize(&self.q, &mut self.qq);
-        let rep = c.n_head / c.n_kv_head;
-        let n = pos + 1;
-        let max_ctx = self.max_ctx;
-        let att = SyncPtr(self.att.as_mut_ptr());
-        let o = SyncPtr(self.o.as_mut_ptr());
-        let scale = 1.0 / math::sqrt(hd as f32);
-        let this = &*self;
-        par.for_each(c.n_head, &|h| {
-            let g = h / rep;
-            // Safety: head h owns att[h·max_ctx..][..n] and o[h·hd..][..hd].
-            let s = unsafe { core::slice::from_raw_parts_mut(att.get().add(h * max_ctx), n) };
-            let oh = unsafe { core::slice::from_raw_parts_mut(o.get().add(h * hd), hd) };
-            let kbytes = bph * Q8_0_BYTES;
-            let kbase = this.kv_at(l, 0, g, 0);
-            let (qq, qd) = (
-                &this.qq.q[h * hd..(h + 1) * hd],
-                &this.qq.d[h * bph..(h + 1) * bph],
-            );
-            // A head's keys are a Q8_0 matrix with one row per position.
-            kernels::matvec_rows(&this.kv[kbase..kbase + n * kbytes], qq, qd, s, &this.f16);
-            for st in s.iter_mut() {
-                *st *= scale;
-            }
-            let mut m = f32::NEG_INFINITY;
-            for &v in s.iter() {
-                if v > m {
-                    m = v;
-                }
-            }
-            let sum = kernels::exp_sub_sum(s, m);
-            for st in s.iter_mut() {
-                *st /= sum;
-            }
-            let vbase = this.kv_at(l, 1, g, 0);
-            kernels::weighted_sum_q8(oh, s, &this.kv[vbase..vbase + n * kbytes], &this.f16);
-        });
-        trace("kqv_out", l, &self.o);
-        kernels::quantize(&self.o, &mut self.hq);
-        let ly = &self.w.layers[l];
-        let out = &mut self.h; // h is free again
-        kernels::matvec(ly.o, &self.hq, out, &self.f16, par);
-        trace("attn_out", l, &self.h);
-        for i in 0..self.cfg.dim {
-            self.x[i] += self.h[i];
         }
     }
-}
-
-/// Quantizes one KV head's vector into its Q8_0 blocks at byte `at` of the cache.
-fn store_kv(kv: &mut [u8], at: usize, x: &[f32]) {
-    for (b, xb) in x.chunks_exact(QK).enumerate() {
-        kernels::quantize_block(xb, &mut kv[at + b * Q8_0_BYTES..at + (b + 1) * Q8_0_BYTES]);
-    }
-}
-
-impl Forward for Engine<'_> {
-    fn cfg(&self) -> &Config {
-        &self.cfg
-    }
-    fn name(&self) -> &'static str {
-        "Q8_0 engine"
-    }
-    fn step(&mut self, token: u32, par: &dyn Parallel) -> &[f32] {
-        self.forward(token, par, &mut |_, _, _| {})
-    }
-    fn reset(&mut self) {
-        self.pos = 0;
+    fn step<'s>(&self, st: &'s mut EngineState, token: u32, par: &dyn Parallel) -> &'s [f32] {
+        self.forward(st, token, par, &mut |_, _, _| {})
     }
 }

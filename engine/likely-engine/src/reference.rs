@@ -5,22 +5,26 @@
 use alloc::vec;
 use alloc::vec::Vec;
 
-use crate::Forward;
 use crate::gguf::{Error, GGML_TYPE_F32, Gguf};
 use crate::kernels;
 use crate::math;
 use crate::model::{Config, Weights, f32s_into, rope, rope_table};
 use crate::par::Parallel;
+use crate::{Forward, State};
 
+/// The f32 path's weights, shared by every [`ReferenceState`].
 pub struct Reference<'a> {
     cfg: Config,
-    max_ctx: usize,
     inv_freq: Vec<f64>,
     w: Weights<'a>,
+}
+
+/// One slot of the f32 path: its KV cache, position and scratch.
+pub struct ReferenceState {
+    max_ctx: usize,
     /// `[layer][K|V][position][kv_dim]`.
     kv: Vec<f32>,
     pos: usize,
-    // Scratch.
     x: Vec<f32>,
     h: Vec<f32>,
     q: Vec<f32>,
@@ -37,14 +41,39 @@ pub struct Reference<'a> {
     logits: Vec<f32>,
 }
 
+impl State for ReferenceState {
+    fn reset(&mut self) {
+        self.pos = 0;
+    }
+}
+
 impl<'a> Reference<'a> {
-    pub fn new(g: &Gguf<'a>, max_ctx: usize) -> Result<Self, Error> {
+    pub fn new(g: &Gguf<'a>) -> Result<Self, Error> {
         let cfg = Config::from_gguf(g)?;
-        let (d, kvd, f) = (cfg.dim, cfg.kv_dim(), cfg.ffn);
         Ok(Reference {
-            max_ctx,
             inv_freq: cfg.inv_freq(),
             w: Weights::load(g, &cfg, GGML_TYPE_F32)?,
+            cfg,
+        })
+    }
+}
+
+impl Forward for Reference<'_> {
+    type State = ReferenceState;
+
+    fn cfg(&self) -> &Config {
+        &self.cfg
+    }
+
+    fn name(&self) -> &'static str {
+        "f32 reference path"
+    }
+
+    fn state(&self, max_ctx: usize) -> ReferenceState {
+        let cfg = &self.cfg;
+        let (d, kvd, f) = (cfg.dim, cfg.kv_dim(), cfg.ffn);
+        ReferenceState {
+            max_ctx,
             kv: vec![0.0; cfg.n_layer * 2 * max_ctx * kvd],
             pos: 0,
             x: vec![0.0; d],
@@ -60,88 +89,73 @@ impl<'a> Reference<'a> {
             a: vec![0.0; f],
             cs: vec![(0.0, 0.0); cfg.head_dim / 2],
             logits: vec![0.0; cfg.vocab],
-            cfg,
-        })
-    }
-}
-
-impl Forward for Reference<'_> {
-    fn cfg(&self) -> &Config {
-        &self.cfg
+        }
     }
 
-    fn name(&self) -> &'static str {
-        "f32 reference path"
-    }
-
-    fn reset(&mut self) {
-        self.pos = 0;
-    }
-
-    fn step(&mut self, token: u32, par: &dyn Parallel) -> &[f32] {
-        assert!(self.pos < self.max_ctx, "KV cache full");
+    fn step<'s>(&self, st: &'s mut ReferenceState, token: u32, par: &dyn Parallel) -> &'s [f32] {
+        assert!(st.pos < st.max_ctx, "KV cache full");
         assert!((token as usize) < self.cfg.vocab);
         let c = &self.cfg;
         let (d, kvd, hd, eps) = (c.dim, c.kv_dim(), c.head_dim, c.eps);
         let (n_head, rep) = (c.n_head, c.n_head / c.n_kv_head);
         let row = &self.w.embd[token as usize * d * 4..(token as usize + 1) * d * 4];
-        f32s_into(row, &mut self.x);
-        rope_table(&self.inv_freq, self.pos, &mut self.cs);
-        let n = self.pos + 1;
+        f32s_into(row, &mut st.x);
+        rope_table(&self.inv_freq, st.pos, &mut st.cs);
+        let n = st.pos + 1;
         let scale = 1.0 / math::sqrt(hd as f32);
         for (l, ly) in self.w.layers.iter().enumerate() {
-            kernels::rmsnorm(&self.x, &ly.attn_norm, eps, &mut self.h);
-            kernels::matvec_f32(ly.q, &self.h, &mut self.q, par);
-            kernels::matvec_f32(ly.k, &self.h, &mut self.k, par);
-            kernels::matvec_f32(ly.v, &self.h, &mut self.v, par);
-            rope(&mut self.q, hd, &self.cs);
-            rope(&mut self.k, hd, &self.cs);
-            let kb = (l * 2) * self.max_ctx * kvd;
-            let vb = (l * 2 + 1) * self.max_ctx * kvd;
-            self.kv[kb + self.pos * kvd..kb + n * kvd].copy_from_slice(&self.k);
-            self.kv[vb + self.pos * kvd..vb + n * kvd].copy_from_slice(&self.v);
-            let s = &mut self.s[..n];
+            kernels::rmsnorm(&st.x, &ly.attn_norm, eps, &mut st.h);
+            kernels::matvec_f32(ly.q, &st.h, &mut st.q, par);
+            kernels::matvec_f32(ly.k, &st.h, &mut st.k, par);
+            kernels::matvec_f32(ly.v, &st.h, &mut st.v, par);
+            rope(&mut st.q, hd, &st.cs);
+            rope(&mut st.k, hd, &st.cs);
+            let kb = (l * 2) * st.max_ctx * kvd;
+            let vb = (l * 2 + 1) * st.max_ctx * kvd;
+            st.kv[kb + st.pos * kvd..kb + n * kvd].copy_from_slice(&st.k);
+            st.kv[vb + st.pos * kvd..vb + n * kvd].copy_from_slice(&st.v);
+            let s = &mut st.s[..n];
             for head in 0..n_head {
                 let off = (head / rep) * hd;
-                let qh = &self.q[head * hd..(head + 1) * hd];
-                for (t, st) in s.iter_mut().enumerate() {
-                    let kt = &self.kv[kb + t * kvd + off..kb + t * kvd + off + hd];
+                let qh = &st.q[head * hd..(head + 1) * hd];
+                for (t, sc) in s.iter_mut().enumerate() {
+                    let kt = &st.kv[kb + t * kvd + off..kb + t * kvd + off + hd];
                     let mut dot = 0.0f32;
                     for j in 0..hd {
                         dot += qh[j] * kt[j];
                     }
-                    *st = dot * scale;
+                    *sc = dot * scale;
                 }
                 let m = s
                     .iter()
                     .fold(f32::NEG_INFINITY, |m, &v| if v > m { v } else { m });
                 let sum = kernels::exp_sub_sum(s, m);
-                let oh = &mut self.o[head * hd..(head + 1) * hd];
+                let oh = &mut st.o[head * hd..(head + 1) * hd];
                 oh.fill(0.0);
                 for (t, &e) in s.iter().enumerate() {
                     let w = e / sum;
-                    let vt = &self.kv[vb + t * kvd + off..vb + t * kvd + off + hd];
+                    let vt = &st.kv[vb + t * kvd + off..vb + t * kvd + off + hd];
                     for j in 0..hd {
                         oh[j] += w * vt[j];
                     }
                 }
             }
-            kernels::matvec_f32(ly.o, &self.o, &mut self.tmp, par);
+            kernels::matvec_f32(ly.o, &st.o, &mut st.tmp, par);
             for i in 0..d {
-                self.x[i] += self.tmp[i];
+                st.x[i] += st.tmp[i];
             }
-            kernels::rmsnorm(&self.x, &ly.ffn_norm, eps, &mut self.h);
-            kernels::matvec_f32(ly.gate, &self.h, &mut self.g, par);
-            kernels::matvec_f32(ly.up, &self.h, &mut self.u, par);
-            kernels::swiglu(&self.g, &self.u, &mut self.a);
-            kernels::matvec_f32(ly.down, &self.a, &mut self.tmp, par);
+            kernels::rmsnorm(&st.x, &ly.ffn_norm, eps, &mut st.h);
+            kernels::matvec_f32(ly.gate, &st.h, &mut st.g, par);
+            kernels::matvec_f32(ly.up, &st.h, &mut st.u, par);
+            kernels::swiglu(&st.g, &st.u, &mut st.a);
+            kernels::matvec_f32(ly.down, &st.a, &mut st.tmp, par);
             for i in 0..d {
-                self.x[i] += self.tmp[i];
+                st.x[i] += st.tmp[i];
             }
         }
-        kernels::rmsnorm(&self.x, &self.w.output_norm, eps, &mut self.h);
-        kernels::matvec_f32(self.w.embd, &self.h, &mut self.logits, par);
-        self.pos += 1;
-        &self.logits
+        kernels::rmsnorm(&st.x, &self.w.output_norm, eps, &mut st.h);
+        kernels::matvec_f32(self.w.embd, &st.h, &mut st.logits, par);
+        st.pos += 1;
+        &st.logits
     }
 }
