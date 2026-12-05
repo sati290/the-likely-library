@@ -7,7 +7,7 @@
 use std::path::PathBuf;
 
 use likely_engine::gguf::Gguf;
-use likely_engine::tokenizer::{Tokenizer, pre_tokenize};
+use likely_engine::tokenizer::{NoToken, Tokenizer, pre_tokenize};
 
 fn gguf() -> Vec<u8> {
     let path = std::env::var_os("LIKELY_GGUF")
@@ -22,7 +22,8 @@ fn gguf() -> Vec<u8> {
 struct Vector {
     text: String,
     pieces: Vec<usize>,
-    ids: Vec<u32>,
+    /// HF's ids, or `None` if the engine refuses the text (a byte no token has).
+    ids: Option<Vec<u32>>,
 }
 
 fn vectors() -> Vec<Vector> {
@@ -47,7 +48,7 @@ fn vectors() -> Vec<Vector> {
             Vector {
                 text: String::from_utf8(hex(f[0])).unwrap(),
                 pieces: nums(f[1]).into_iter().map(|n| n as usize).collect(),
-                ids: nums(f[2]),
+                ids: (f[2] != "-").then(|| nums(f[2])),
             }
         })
         .collect()
@@ -67,8 +68,13 @@ fn matches_hf_tokenizers() {
         pre_tokenize(&v.text, |p| pieces.push(p.len()));
         assert_eq!(pieces, v.pieces, "pieces of {:?}", v.text);
         ids.clear();
+        let Some(want) = &v.ids else {
+            assert!(t.encode(&v.text, &mut ids).is_err(), "{:?}", v.text);
+            assert!(ids.is_empty());
+            continue;
+        };
         t.encode(&v.text, &mut ids).unwrap();
-        assert_eq!(ids, v.ids, "tokens of {:?}", v.text);
+        assert_eq!(&ids, want, "tokens of {:?}", v.text);
         assert_eq!(t.decode(&ids), v.text.as_bytes(), "bytes of {:?}", v.text);
     }
 }
@@ -80,18 +86,23 @@ fn control_and_byte_tokens() {
     let t = Tokenizer::from_gguf(&Gguf::parse(&buf).unwrap()).unwrap();
     assert_eq!(t.token_bytes(0), b"<|endoftext|>");
     assert_eq!(t.token_bytes(16), b"<empty_output>");
-    // Each ASCII character is one token, which decodes to it.
+    // Each ASCII character is one token, which decodes to it, except the six with none.
     for b in 0..0x80u8 {
         let mut ids = vec![];
-        if t.encode(std::str::from_utf8(&[b]).unwrap(), &mut ids)
-            .is_err()
-        {
-            assert!([4, 6, 0x13, 0x14, 0x16, 0x1d].contains(&b));
-            continue;
+        let r = t.encode(std::str::from_utf8(&[b]).unwrap(), &mut ids);
+        if [4, 6, 0x13, 0x14, 0x16, 0x1d].contains(&b) {
+            assert_eq!(r, Err(NoToken { at: 0 }));
+        } else {
+            assert_eq!(ids.len(), 1);
+            assert_eq!(t.token_bytes(ids[0]), [b]);
         }
-        assert_eq!(ids.len(), 1);
-        assert_eq!(t.token_bytes(ids[0]), [b]);
     }
+    // Planes 4 to 11 (lead bytes 0xf1, 0xf2) have no token; the error points at the character.
+    let mut ids = vec![];
+    let at = |at| Err(NoToken { at });
+    assert_eq!(t.encode("ab\u{3ffff}\u{40000}", &mut ids), at(6));
+    assert_eq!(t.encode("\u{bffff}", &mut ids), at(0));
+    t.encode("\u{c0000}", &mut ids).unwrap();
     let total: usize = (0..t.len() as u32).map(|i| t.token_bytes(i).len()).sum();
     assert!(total > 49_152);
 }

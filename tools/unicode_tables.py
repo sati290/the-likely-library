@@ -9,17 +9,18 @@ for the `smollm` pre-tokenizer, one of letter (\\p{L}: Lu, Ll, Lt, Lm, Lo), numb
 No), whitespace (White_Space) or other, as runs. Standard library only.
 
 The tables are part of an edition (they decide find's token split), so the version is pinned here;
-moving it is an engine change.
+moving it is an engine change. 16.0.0 is what HF `tokenizers` (the reference) matches: its regex
+engine, Oniguruma, has Unicode 16's tables (docs/ENGINE.md, *Tokenizer*).
 """
 
 import hashlib
 import urllib.request
 from pathlib import Path
 
-VERSION = "18.0.0"
+VERSION = "16.0.0"
 FILES = {
-    "UnicodeData.txt": "0736451de439ae7baf1425136617da495e09ee5afbe6e394374db7009ea08950",
-    "PropList.txt": "f438f532e8737bb8a2702126cdf9c4af5e357c58c7acf9d9eb2fc7c1a1d955d6",
+    "UnicodeData.txt": "ff58e5823bd095166564a006e47d111130813dcf8bf234ef79fa51a870edb48f",
+    "PropList.txt": "53d614508e2a0b2305a8aa21cd60d993de9326cdf65993660dfcce4503548583",
 }
 
 ROOT = Path(__file__).resolve().parent.parent
