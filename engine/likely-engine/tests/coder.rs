@@ -3,7 +3,7 @@
 //! script's synthetic model, rebuilt here bit for bit.
 
 use likely_engine::Fnv;
-use likely_engine::coder::{Address, Decoder, Encoder, FREQ_TOTAL, Freqs, Interval};
+use likely_engine::coder::{Address, Decoder, Encoder, FREQ_TOTAL, Freqs};
 use serde_json::Value;
 
 const VECTORS: &str = include_str!("coder-vectors.json");
@@ -32,10 +32,6 @@ fn list(c: &Value, key: &str) -> Vec<u32> {
         .iter()
         .map(|x| x.as_u64().unwrap() as u32)
         .collect()
-}
-
-fn hex(fp: Fnv) -> String {
-    format!("{:08x}", fp.0)
 }
 
 /// The synthetic model of `tools/coder-vectors.js`.
@@ -90,17 +86,16 @@ fn decode(c: &Value, address: Address) -> (Vec<u32>, bool, Address, Fnv) {
     let mut freqs = Freqs::new(model.v);
     let mut dec = Decoder::new(address);
     let mut syms = Vec::new();
-    let mut logits = model.step(0).to_vec();
+    let mut prev = 0;
     let mut eos = false;
     while syms.len() < num(c, "cap") as usize {
-        freqs.quantize(&logits);
-        let s = dec.step(&freqs);
-        if s == 0 {
+        freqs.quantize(model.step(prev));
+        prev = dec.step(&freqs);
+        if prev == 0 {
             eos = true;
             break;
         }
-        syms.push(s);
-        logits = model.step(s).to_vec();
+        syms.push(prev);
     }
     (syms, eos, dec.shortest(), dec.fingerprint())
 }
@@ -110,15 +105,12 @@ fn encode(c: &Value, syms: &[u32]) -> Address {
     let mut model = Model::new(c);
     let mut freqs = Freqs::new(model.v);
     let mut enc = Encoder::default();
-    let mut all = syms.to_vec();
-    if all.len() < num(c, "cap") as usize {
-        all.push(0);
-    }
-    let mut logits = model.step(0).to_vec();
-    for &s in &all {
-        freqs.quantize(&logits);
+    let eos = (syms.len() < num(c, "cap") as usize).then_some(0);
+    let mut prev = 0;
+    for &s in syms.iter().chain(&eos) {
+        freqs.quantize(model.step(prev));
         enc.step(&freqs, s);
-        logits = model.step(s).to_vec();
+        prev = s;
     }
     enc.address()
 }
@@ -133,7 +125,7 @@ fn quantize_matches_the_vectors() {
         assert!(freqs.total() <= FREQ_TOTAL as u64);
         let mut fp = Fnv::default();
         freqs.hash_into(&mut fp);
-        assert_eq!(hex(fp), text(&c, "fp"), "{c}");
+        assert_eq!(fp.to_string(), text(&c, "fp"), "{c}");
         for (i, f) in list(&c, "at").into_iter().zip(list(&c, "freq")) {
             assert_eq!(freqs.freqs()[i as usize], f, "{c}");
         }
@@ -148,7 +140,7 @@ fn decode_matches_the_vectors() {
         assert_eq!(syms, list(&c, "symbols"), "{c}");
         assert_eq!(eos, text(&c, "end") == "eos", "{c}");
         assert_eq!(shortest.to_string(), text(&c, "shortest"), "{c}");
-        assert_eq!(hex(fp), text(&c, "fp"), "{c}");
+        assert_eq!(fp.to_string(), text(&c, "fp"), "{c}");
     }
 }
 
@@ -180,18 +172,16 @@ fn addresses_match_the_vectors() {
 #[test]
 fn round_trips() {
     for c in vectors("decode") {
-        let (syms, eos, shortest, fp) = decode(&c, Address::parse(text(&c, "address")).unwrap());
-        let again = decode(&c, shortest.clone());
-        assert_eq!(
-            (&again.0, again.1, &again.2),
-            (&syms, eos, &shortest),
-            "{c}"
-        );
-        assert_eq!(again.3, fp);
+        let shortest = Address::parse(text(&c, "shortest")).unwrap();
+        let (syms, eos, again, fp) = decode(&c, shortest.clone());
+        assert_eq!(syms, list(&c, "symbols"), "{c}");
+        assert_eq!(eos, text(&c, "end") == "eos", "{c}");
+        assert_eq!(again.to_string(), text(&c, "shortest"), "{c}");
+        assert_eq!(fp.to_string(), text(&c, "fp"), "{c}");
         let padded = Address::parse(&format!("{shortest}000")).unwrap();
         assert_eq!(decode(&c, padded).0, syms, "{c}");
         // Encoding reaches the same interval, so the same shortest address.
-        assert_eq!(encode(&c, &syms), shortest, "{c}");
+        assert_eq!(encode(&c, &syms).to_string(), text(&c, "shortest"), "{c}");
     }
 }
 
@@ -200,12 +190,7 @@ fn round_trips() {
 fn top_of_the_interval_is_the_last_token() {
     let mut freqs = Freqs::new(3);
     freqs.quantize(&[0.0, 0.0, 0.0]);
-    let t = freqs.total();
-    let top = Address::parse(&"v".repeat(40)).unwrap();
-    let mut iv = Interval::default();
-    assert_eq!(iv.target(&top, t), t - 1);
-    assert_eq!(freqs.find(t - 1), (2, freqs.cum(2)));
-    let mut dec = Decoder::new(top);
+    let mut dec = Decoder::new(Address::parse(&"v".repeat(40)).unwrap());
     for _ in 0..20 {
         assert_eq!(dec.step(&freqs), 2);
     }

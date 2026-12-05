@@ -89,6 +89,9 @@ it guarantees, and why:
   library; it only gives a test oracle. If the coder ever needs to differ before `v1`, it may,
   and the change is recorded here. Nothing pushes it yet: per token the coder costs about 1M
   flops (49k `exp`s) against about 270M for the forward pass.
+- **Changed from the POC: the shortest address by binary search** on its length. `coder.js`
+  tries every length in turn, quadratic in the interval's bits (tens of kilobits at the cap);
+  the result is the same.
 - **Not needed: a fixed-width coder** (a 64-bit window with carry propagation instead of
   arbitrary-precision `low`). It gives the same intervals without a bigint crate, but is more
   intricate, and the bigint's cost is negligible: `low` grows to tens of kilobits at the

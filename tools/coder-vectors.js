@@ -7,7 +7,7 @@
 // writes `engine/likely-engine/tests/coder-vectors.json`.
 
 import {
-  quantize, Interval, cumOf, symbolAt, toAddress, fromAddress,
+  quantize, Interval, cumOf, symbolAt, toAddress, fromAddress, fnv, FNV_BASIS,
 } from '../poc/coder.js';
 
 // ---- the synthetic model ------------------------------------------------------------------------
@@ -34,12 +34,7 @@ function logits(state, { v, spread, bias0 }) {
   return l;
 }
 
-function fnv(h, arr) {
-  for (let i = 0; i < arr.length; i++) h = Math.imul(h ^ arr[i], 0x01000193);
-  return h >>> 0;
-}
-
-const hex = (h) => h.toString(16).padStart(8, '0');
+const hex = (h) => (h >>> 0).toString(16).padStart(8, '0');
 
 // ---- vectors ---------------------------------------------------------------------------------
 
@@ -48,7 +43,7 @@ function quantizeCase(c) {
   const freq = new Uint32Array(c.v);
   const total = quantize(logits(c.seed, c), freq);
   const at = [0, 1, c.v >> 1, c.v - 1].filter((i, k, a) => i < c.v && a.indexOf(i) === k);
-  return { ...c, total, fp: hex(fnv(0x811c9dc5, freq)), at, freq: at.map((i) => freq[i]) };
+  return { ...c, total, fp: hex(fnv(FNV_BASIS, freq)), at, freq: at.map((i) => freq[i]) };
 }
 
 // Decode an address as `poc/library.js` does: start with token 0, stop at end-of-text or the cap.
@@ -57,7 +52,7 @@ function decodeCase(c) {
   const iv = new Interval();
   const freq = new Uint32Array(c.v);
   let state = mix(c.seed, 0);
-  let fp = 0x811c9dc5;
+  let fp = FNV_BASIS;
   const symbols = [];
   let end = 'cap';
   while (symbols.length < c.cap) {
@@ -142,7 +137,7 @@ const addressCases = [
   '', '0', '000', 'V', ' a-b.c:d/e ', '10', 'g0g0', 'vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv',
 ].map((input) => {
   const { v, n } = fromAddress(input);
-  return { input, n: Number(n), v: v.toString(16), canonical: toAddress({ v, n }) };
+  return { input, n: Number(n), canonical: toAddress({ v, n }) };
 });
 
 // One case per line, so diffs stay readable.

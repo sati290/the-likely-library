@@ -38,13 +38,13 @@
   {"v":49152,"spread":24,"bias0":0,"seed":406,"cap":64,"symbols":[34282,10158,45974,9103,23118,5496,8759,6868,9005,5162,43862,30970,17604,3623,47513,4289,11273,47896,4977,19751,37533,46029,6140,43821,43579,15040,40899,37441,30966,33997,38834,1595,2460,29916,45580,3752,33723,38490,28409,4104],"address":"mks7nkm4044biaj0tdb7psamnhjeuf9u2dm1t14p2fkd2rpl7bcahhd5e4ukfe522dlig3ld94cobej4usp0k6hctdcd53n778ghqig66gukb2o0fvd3o6o7d6hu23kfamdcmab1fekagavenh3gs9ogemd496ctbiet8jsfj094t677"}
  ],
  "address": [
-  {"input":"","n":0,"v":"0","canonical":""},
-  {"input":"0","n":5,"v":"0","canonical":""},
-  {"input":"000","n":15,"v":"0","canonical":""},
-  {"input":"V","n":5,"v":"1f","canonical":"v"},
-  {"input":" a-b.c:d/e ","n":25,"v":"a5b1ae","canonical":"abcde"},
-  {"input":"10","n":10,"v":"20","canonical":"1"},
-  {"input":"g0g0","n":20,"v":"80200","canonical":"g0g"},
-  {"input":"vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv","n":210,"v":"3ffffffffffffffffffffffffffffffffffffffffffffffffffff","canonical":"vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"}
+  {"input":"","n":0,"canonical":""},
+  {"input":"0","n":5,"canonical":""},
+  {"input":"000","n":15,"canonical":""},
+  {"input":"V","n":5,"canonical":"v"},
+  {"input":" a-b.c:d/e ","n":25,"canonical":"abcde"},
+  {"input":"10","n":10,"canonical":"1"},
+  {"input":"g0g0","n":20,"canonical":"g0g"},
+  {"input":"vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv","n":210,"canonical":"vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"}
  ]
 }

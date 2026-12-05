@@ -41,6 +41,13 @@ export function quantize(logits, freq /* Uint32Array(V) */) {
   return T; // exact integer < 2^53
 }
 
+// The coder fingerprint: 32-bit FNV-1a over each whole 32-bit frequency.
+export const FNV_BASIS = 0x811c9dc5;
+export function fnv(h, arr) {
+  for (let i = 0; i < arr.length; i++) { h ^= arr[i]; h = Math.imul(h, 0x01000193); }
+  return h;
+}
+
 // ---- exact arithmetic coder --------------------------------------------------
 // The state is the interval [low, low+range) / 2^K. When range gets small both
 // are scaled up by 2^32, so nothing is ever truncated except the floor(range/T)

@@ -60,6 +60,13 @@ impl Default for Fnv {
     }
 }
 
+/// The fingerprint as text: 8 hex digits.
+impl core::fmt::Display for Fnv {
+    fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+        write!(f, "{:08x}", self.0)
+    }
+}
+
 impl Fnv {
     pub fn word(&mut self, w: u32) {
         self.0 = (self.0 ^ w).wrapping_mul(0x0100_0193);

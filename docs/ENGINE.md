@@ -165,9 +165,8 @@ reference path has its own f32 cache.
 The POC's algorithm: `dexp`, `quantize` and `fnv` in `poc/coder.js` and `poc/library.js`, which
 the port is tested against on synthetic frequency tables. This file and the edition's test
 vectors define the coder, not the POC (why each choice, and why the POC isn't binding:
-DESIGN.md, *Coder*). The exact interval uses `num-bigint` 0.5 (`no_std` + `alloc`, MIT/Apache).
-In `coder.rs`, model-free: `Freqs` (a step's table from its logits), `Interval`, `Decoder` and
-`Encoder` (one token per step, the caller runs the forward pass), and `Address`:
+DESIGN.md, *Coder*). In `coder.rs`, model-free (the caller runs the forward pass); the exact
+interval uses `num-bigint` 0.5 (`no_std` + `alloc`, MIT/Apache):
 
 - **`exp(x)`, f64, for x ≤ 0:** `0` if x < −50. Otherwise `k = round(x × INV_LN2)` with JS
   `Math.round` semantics (nearest, **ties toward +∞**; Rust's `f64::round` rounds ties away from
@@ -182,13 +181,11 @@ In `coder.rs`, model-free: `Freqs` (a step's table from its logits), `Interval`,
   arbitrary-precision integers. Before each symbol, while `range < 2⁴⁰`, shift both up by 32 bits
   (`K += 32`). Nothing is ever truncated except `r = floor(range / T)`, done identically on both
   sides; sub-intervals in token-id order, each `freq_i × r` wide, the last taking the remainder.
-- **Shortest address:** the shortest dyadic `v / 2ⁿ` inside the final interval. Found by binary
-  search on `n` (a grid of step 2⁻ⁿ with a point inside means every finer one has one), so a
-  few dozen bigint operations; `coder.js` tries every `n` in turn, quadratic in the interval's
-  bits at the cap. Same result.
-- **Address text:** base32 `0-9a-v`, 5 bits per character, the last one padded with zero bits,
-  trailing `0` characters dropped. Read case-insensitively, skipping whitespace and `- . : /`;
-  `n` = 5 × the characters read.
+- **Shortest address:** the shortest dyadic `v / 2ⁿ` inside the final interval, by binary search
+  on `n` (a grid of step 2⁻ⁿ with a point inside means every finer one has one).
+- **Address text** (the format: DESIGN.md, *Mapping*): written with the last character padded
+  with zero bits and trailing `0` characters dropped; read case-insensitively, skipping
+  whitespace and `- . : /`, with `n` = 5 × the characters read.
 - **Fingerprint:** 32-bit FNV-1a (offset basis `0x811c9dc5`, prime `0x01000193`), XORing in each
   whole 32-bit frequency (not bytes), over every frequency table used, in order.
 
@@ -241,8 +238,8 @@ Fast tests run on every change with no download; the rest need the real GGUF (ca
 - **CLI, without a model** (done): `info`, `compare`, usage, and bad or truncated files (an
   error, never a panic). The commands that run a model wait for the tiny test model.
 - **Coder, without a model** (done): vectors from `coder.js` (`tools/coder-vectors.js`, into
-  `likely-engine/tests/coder-vectors.json`) on a synthetic model, a seeded xorshift32 whose
-  logits the test rebuilds bit for bit: frequency tables (totals, fingerprints, edge cases at
+  `likely-engine/tests/coder-vectors.json`) on a synthetic model (described in the script) that
+  the test rebuilds bit for bit: frequency tables (totals, fingerprints, edge cases at
   vocabularies 1 to 49,152), decoded documents (tokens, end, shortest address, fingerprint),
   encodings and address parsing; round trips (the shortest address and the encoding give the
   same document, appended zeros change nothing); the top of the interval decodes to the last

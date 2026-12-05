@@ -269,10 +269,7 @@ fn cmd_logits(a: &Args) -> Result<(), String> {
             all.add(i, d.row(i), ours);
         }
         let ms = t0.elapsed().as_secs_f64() * 1e3 / d.tokens.len() as f64;
-        s.print(&format!(
-            "{} ({ms:.1} ms/token, fingerprint {:08x})",
-            d.path, fp.0
-        ));
+        s.print(&format!("{} ({ms:.1} ms/token, fingerprint {fp})", d.path));
     }
     all.disagreements.clear();
     if dumps.len() > 1 {
@@ -411,10 +408,7 @@ fn cmd_fingerprint(a: &Args) -> Result<(), String> {
     let steps = a.steps.unwrap_or(4096);
     let mut m = open(&g, steps)?;
     let (fp, last) = likely_engine::fingerprint(&mut *m, steps, &*par);
-    println!(
-        "{} steps: fingerprint {:08x} (last token {last})",
-        steps, fp.0
-    );
+    println!("{} steps: fingerprint {fp} (last token {last})", steps);
     Ok(())
 }
 

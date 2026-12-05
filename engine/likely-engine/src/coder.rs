@@ -2,15 +2,15 @@
 //! tables, an exact interval in arbitrary-precision integers, and addresses in base32. Model-free:
 //! the caller steps the forward pass and hands each step's logits to [`Freqs::quantize`].
 //!
-//! Decoding (address → tokens) and encoding (tokens → address) go through the same [`Interval`],
+//! Decoding (address → tokens) and encoding (tokens → address) go through the same interval,
 //! so a decoded document's shortest address decodes to it again.
 
-use alloc::{string::String, vec, vec::Vec};
-use core::fmt;
+use alloc::{vec, vec::Vec};
+use core::fmt::{self, Write};
 
 use num_bigint::BigUint;
 
-use crate::{Fnv, math::dexp};
+use crate::{Fnv, argmax, math::dexp};
 
 /// The most a frequency table adds up to: 2²⁴.
 pub const FREQ_TOTAL: u32 = 1 << 24;
@@ -44,13 +44,7 @@ impl Freqs {
             self.freq.len(),
             "logits for another vocabulary"
         );
-        let mut m = f64::NEG_INFINITY;
-        for &l in logits {
-            let l = l as f64;
-            if l > m {
-                m = l;
-            }
-        }
+        let m = logits[argmax(logits)] as f64;
         let mut s = 0.0;
         for (p, &l) in self.p.iter_mut().zip(logits) {
             *p = dexp(l as f64 - m);
@@ -75,16 +69,16 @@ impl Freqs {
     }
 
     /// The cumulative frequency below `sym`.
-    pub fn cum(&self, sym: u32) -> u64 {
+    fn cum(&self, sym: u32) -> u64 {
         self.freq[..sym as usize].iter().map(|&f| f as u64).sum()
     }
 
-    /// The token whose slot holds `t` (< the total), and its cumulative frequency.
-    pub fn find(&self, t: u64) -> (u32, u64) {
+    /// The token whose slot holds `t` (< the total), its cumulative frequency and its frequency.
+    fn find(&self, t: u64) -> (u32, u64, u32) {
         let mut c = 0;
         for (i, &f) in self.freq.iter().enumerate() {
             if t < c + f as u64 {
-                return (i as u32, c);
+                return (i as u32, c, f);
             }
             c += f as u64;
         }
@@ -106,7 +100,7 @@ const RENORM_SHIFT: u64 = 32;
 
 /// The interval `[low, low + range) / 2^k`, narrowed one token at a time.
 #[derive(Clone, Debug)]
-pub struct Interval {
+struct Interval {
     low: BigUint,
     range: BigUint,
     k: u64,
@@ -132,9 +126,9 @@ impl Interval {
     }
 
     /// Narrows to the sub-interval of the token with cumulative frequency `cum` and frequency
-    /// `f`, in a table adding up to `total`. The last token takes the remainder.
-    pub fn narrow(&mut self, cum: u64, f: u32, total: u64) {
-        self.renorm();
+    /// `f`, in a table adding up to `total`. The last token takes the remainder. Renormalizes
+    /// afterwards, so the range always has more than 40 bits between steps.
+    fn narrow(&mut self, cum: u64, f: u32, total: u64) {
         let r = &self.range / total;
         let rc = r.clone() * cum;
         self.low += &rc;
@@ -143,21 +137,24 @@ impl Interval {
         } else {
             r * f
         };
+        self.renorm();
     }
 
     /// The slot (< `total`) that the point `a` falls in, which must be inside the interval.
-    pub fn target(&mut self, a: &Address, total: u64) -> u64 {
-        self.renorm();
+    fn target(&self, a: &Address, total: u64) -> u64 {
         let r = &self.range / total;
-        // (a − low) × 2^(k + n), over r × 2^n.
-        let d = (&a.v << self.k) - (&self.low << a.n);
-        let t = d / (r << a.n);
+        // floor((a − low) / r) with a = v / 2ⁿ and low over 2^k, in integers.
+        let t = if self.k >= a.n {
+            ((&a.v << (self.k - a.n)) - &self.low) / r
+        } else {
+            ((&a.v) - (&self.low << (a.n - self.k))) / (r << (a.n - self.k))
+        };
         // The remainder belongs to the last slot.
         u64::try_from(&t).map_or(total - 1, |t| t.min(total - 1))
     }
 
     /// The shortest address inside the interval: the dyadic `v / 2ⁿ` with the smallest `n`.
-    pub fn shortest(&self) -> Address {
+    fn shortest(&self) -> Address {
         let high = &self.low + &self.range;
         // The smallest multiple of 2^(k − n) at or above low, if it is below high. Once a grid
         // has a point inside, every finer one does too, so the smallest n is a binary search.
@@ -202,9 +199,8 @@ impl Decoder {
     pub fn step(&mut self, freqs: &Freqs) -> u32 {
         freqs.hash_into(&mut self.fp);
         let t = self.interval.target(&self.address, freqs.total());
-        let (sym, cum) = freqs.find(t);
-        self.interval
-            .narrow(cum, freqs.freqs()[sym as usize], freqs.total());
+        let (sym, cum, f) = freqs.find(t);
+        self.interval.narrow(cum, f, freqs.total());
         sym
     }
 
@@ -238,9 +234,6 @@ impl Encoder {
     }
 }
 
-/// The address characters, 5 bits each.
-const ALPHABET: &[u8; 32] = b"0123456789abcdefghijklmnopqrstuv";
-
 /// An address: the binary fraction `0.<n bits of v>`, followed by implicit zeros.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Address {
@@ -270,17 +263,16 @@ impl Address {
             if c.is_whitespace() || "-.:/".contains(c) {
                 continue;
             }
-            let lc = c.to_ascii_lowercase() as u8;
-            match ALPHABET.iter().position(|&a| c.is_ascii() && a == lc) {
-                Some(d) => digits.push(d as u8),
-                None => return Err(BadChar(c)),
-            }
+            digits.push(c.to_digit(32).ok_or(BadChar(c))? as u8);
         }
         let n = 5 * digits.len() as u64;
-        Ok(Address {
-            v: BigUint::from_radix_be(&digits, 32).unwrap_or_default(),
-            n,
-        })
+        // `from_radix_be` reads no digits as None, not zero.
+        let v = if digits.is_empty() {
+            BigUint::ZERO
+        } else {
+            BigUint::from_radix_be(&digits, 32).expect("digits below 32")
+        };
+        Ok(Address { v, n })
     }
 
     /// An address from raw bits, most significant first (e.g. 256 random bytes for a random
@@ -303,14 +295,15 @@ impl fmt::Display for Address {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         let pad = (5 - self.n % 5) % 5;
         let chars = ((self.n + pad) / 5) as usize;
-        let digits = (&self.v << pad).to_radix_be(32);
-        let mut s = String::with_capacity(chars);
-        // Leading zeros that `to_radix_be` leaves out (it writes a lone 0 for zero).
-        let lead = chars.saturating_sub(digits.len());
-        s.extend(core::iter::repeat_n('0', lead));
-        for &d in digits.iter().skip(digits.len().saturating_sub(chars)) {
-            s.push(ALPHABET[d as usize] as char);
-        }
-        f.write_str(s.trim_end_matches('0'))
+        // Least significant first, padded with the leading zeros `to_radix_le` leaves out (a
+        // lone 0 for zero becomes none or several); v < 2ⁿ, so there are at most `chars` digits.
+        let mut digits = (&self.v << pad).to_radix_le(32);
+        digits.resize(chars, 0);
+        // The trailing zero characters change nothing: dropped.
+        let start = digits.iter().position(|&d| d != 0).unwrap_or(chars);
+        digits[start..]
+            .iter()
+            .rev()
+            .try_for_each(|&d| f.write_char(char::from_digit(d as u32, 32).unwrap()))
     }
 }
