@@ -252,7 +252,7 @@ the operation order, is in [ENGINE.md](ENGINE.md).
   (streaming SHA-256), so it's never held twice and no whole-file buffer is needed for the hash.
 - **Fallback:** llama.cpp/ggml built to WASM (our own build, or wllama), same GGUF, full logits
   through a small C binding. Same in-memory KV cache, but we'd be pinning someone else's code
-  paths. Used only if the spike says no.
+  paths. Used only if Phase 1 says no.
 - **Ruled out:** ONNX Runtime Web (keeps the KV copy, determinism left to its kernels); candle
   (its matrix-multiply library picks kernels by itself); WebGPU engines (results vary by GPU and
   driver).
@@ -389,8 +389,8 @@ revision `d0ae6834…` (edition `v1-poc`; addresses won't carry over to the real
 
 ### Baseline measurements
 
-Chromium-based browser (Claude desktop app), Windows, 1 thread. These are the numbers the engine
-spike compares against.
+Chromium-based browser (Claude desktop app), Windows, 1 thread. These are the numbers the engine's
+Phase 1 compares against.
 
 - **About 44 tok/s on page 1 (≈ 6 s), slowing with depth:** pages 1 → 10 ran at 43.6, 40.6, 32.9,
   29.7, 26.8, 24.2, 22.1, 20.4, 19.0, 17.8 tok/s.
