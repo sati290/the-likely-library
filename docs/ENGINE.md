@@ -12,9 +12,31 @@ choices are settled below. Rejected ideas go in DESIGN.md, not here.
 
 | Crate | Kind | What |
 |---|---|---|
-| `likely-engine` | `no_std` + `alloc` | GGUF parsing, kernels, forward pass, KV cache; later coder and tokenizer |
-| `likely-cli` | native binary (`likely`) | `info`, `logits`, `compare`, `ppl`, `bench`, `fingerprint`, `trace`; later `decode`, `encode` |
+| `likely-engine` | `no_std` + `alloc` | GGUF parsing, kernels, forward pass, KV cache; later coder and tokenizer. Depends only on `half` |
+| `likely-cli` | native binary (`likely`) | `info`, `logits`, `compare`, `ppl`, `bench`, `fingerprint`, `trace`; later `decode`, `encode`. Uses `rayon`, `lexopt`, `npyz` |
 | `likely-wasm` | `cdylib` | The WASM build: raw `extern "C"` exports for now, for the bench page; Phase 3 moves it to `wasm-bindgen` and adds the worker |
+
+Both paths, the Q8_0 `Engine` and the f32 `Reference`, implement one trait, `Forward` (`step`,
+`reset`, `cfg`); `fingerprint` and `argmax` work on either. Threads come from outside through
+`Parallel` (the CLI's is rayon), since the engine is `no_std`.
+
+## Our own code, and why
+
+Where a crate could do the job, why we wrote our own, or now don't:
+
+| Ours | A crate instead | Why |
+|---|---|---|
+| GGUF parser (`gguf.rs`) | `gguf-rs`, `ggus`, candle's reader | `no_std` and zero-copy over one buffer, so the weights live once in WASM memory; open for Phase 2 (*GGUF*) |
+| `exp` (f32) | `libm::expf` | The SIMD kernel must do the same operations lane by lane, so the formula has to be ours (*Kernels and operation order*) |
+| `dexp`, `ln`, `sin_cos` (f64) | `libm` | Their bits are part of an edition (RoPE angles, the coder), so the algorithm is written down here and can be reimplemented from this file; `libm`'s results are only reproducible by using `libm` |
+| `sqrt` | `libm::sqrtf` | Same bits either way (correctly rounded is unique); ours saves a dependency for one function. Switch if `libm` comes in for something else |
+| `round_even` | `f32::round_ties_even` | `std` only, not `core` |
+| `Fnv` | `fnv` | The fingerprint hashes whole 32-bit words, not bytes (*Validation*); five lines |
+| `Parallel` | `rayon` in the engine | The engine is `no_std`; rayon is behind `Parallel` in the CLI |
+| Kernels (matvec, softmax, …) | BLAS, `gemm`, candle | A fixed operation order, ggml's Q8_0 rounding, no FMA, and SIMD equal to scalar bit for bit; libraries choose order and FMA per CPU |
+| ~~f16 ↔ f32~~ | `half` (now used) | Ours gave the same bits on every f32, NaN payloads aside (ours always wrote the quiet NaN `0x7e00`; finite inputs never make one). `half` 2.7 brings `zerocopy` and its proc-macro build dependencies, build-time only |
+| ~~CLI arguments~~ | `lexopt` (now used) | No reason to keep ours |
+| ~~Reference file reader~~ | `npyz` (now used) | The spike's ad hoc binary formats became `.npy` (DESIGN.md, *Engine*) |
 
 ## Model shape
 
@@ -51,7 +73,7 @@ The F32 file has the same tensors, all F32.
   loads need no alignment anyway.
 - Metadata is 1.8 MB of the file, nearly all the tokenizer (Phase 2).
 - *(Phase 2)* keep our parser or switch to a light crate (`ggus`, `gguf-rs`); ours is enough so
-  far.
+  far (*Our own code, and why*).
 
 ## Forward pass (one token)
 
@@ -79,8 +101,8 @@ anywhere: plain f32 matvecs and an f32 KV cache.
 Every float operation happens in one fixed order, the same natively and in WASM, scalar or SIMD
 (DESIGN.md, *Determinism and editions*). No FMA, no relaxed SIMD, no libm.
 
-- **f16 → f32 and f32 → f16:** our own bit conversions (round to nearest even), since Rust's
-  `f16` isn't stable.
+- **f16 → f32 and f32 → f16:** the `half` crate's bit conversions (round to nearest even), since
+  Rust's `f16` isn't stable; the kernels look f16 → f32 up in a 65,536-entry table.
 - **`quantize_q8_0`** (ggml's `quantize_row_q8_0`), per block of 32: `amax = max |x_j|`;
   `d = amax / 127`; `id = d ≠ 0 ? 1/d : 0`; `q_j = round(x_j × id)`; the block stores
   `f16(d)`. Rounding is **ties to even** (adding and subtracting 1.5 × 2²³, exact for |x| < 2²²), as in
@@ -137,7 +159,8 @@ reference path has its own f32 cache.
 
 ## Coder
 
-Bit for bit as `dexp`, `quantize` and `fnv` in the POC (`poc/coder.js`, `poc/library.js`), the
+*Under review (ROADMAP, Phase 2, *Coder*): the coder must be consistent with itself everywhere, not
+necessarily with the POC.* Bit for bit as `dexp`, `quantize` and `fnv` in the POC (`poc/coder.js`, `poc/library.js`), the
 reference the port is tested against on synthetic frequency tables (why each choice, DESIGN.md,
 *Coder*):
 
@@ -172,9 +195,18 @@ go/no-go criteria and results are in [ENGINE-SPIKE.md](ENGINE-SPIKE.md).
   llama.cpp's logits for the first 512 tokens, one token at a time from token 0, into
   `.cache/reference/`: the Q8_0 GGUF with a Q8_0 KV cache and flash attention, its KV rotation
   off (*No KV rotation*), and the F32 GGUF with f32 everywhere. Until the tokenizer exists
-  (Phase 2), these ids are also the engine's input. `reference.py trace` runs token 0 through
-  both engines and compares every intermediate tensor (`likely trace`, llama.cpp's eval
-  callback).
+  (Phase 2), these ids are also the engine's input. The files, all `.npy` (`numpy.save`; read by
+  the CLI's `files.rs`):
+  - `<slice>.tokens.npy`: the slice's token ids, int32, `[count]`. Whether a chunk starts with
+    BOS comes from the GGUF (`tokenizer.ggml.add_bos_token`), as in llama-perplexity.
+  - `<GGUF tag>.<slice>.n<N>[.rot].inputs.npy`: the n input ids, int32, `[n]`: token 0, then the
+    slice's first n − 1 tokens.
+  - `<GGUF tag>.<slice>.n<N>[.rot].logits.npy`: llama.cpp's logits, float32, `[n, vocab]`, row i
+    the logits after input i.
+- **Trace:** `reference.py trace` runs token 0 through both engines and compares every
+  intermediate tensor, from llama.cpp's eval callback and `likely trace` (the engine's
+  `step_traced`, which hands each tensor to a closure under llama.cpp's name, `attn_norm-0` …
+  `l_out-29`).
 - **`likely logits`** runs the same ids and compares per position: max |Δlogit|, KL divergence,
   top-1 and top-5 agreement.
 - **`likely ppl`** does what `llama-perplexity` does (chunks of 4,096 tokens, the first token
@@ -191,9 +223,12 @@ go/no-go criteria and results are in [ENGINE-SPIKE.md](ENGINE-SPIKE.md).
 
 Fast tests run on every change with no download; the rest need the real GGUF (cached in CI).
 
-- **Kernels, without a model:** f16 ↔ f32 over all 65,536 f16 values and the f32 edge cases;
-  `quantize_q8_0` on ties, zeros and extremes; scalar vs SIMD (SIMD under a WASM runtime) on
-  random inputs, bit for bit; `exp`, `sin`, `cos` against the f64 values to a stated error.
+- **Kernels, without a model** (done): f16 ↔ f32 over all 65,536 f16 values and the f32 edge
+  cases; `quantize_q8_0` on ties, zeros and extremes; each SIMD kernel against its `scalar`
+  version on random inputs and edge cases, bit for bit (*Building and testing*); `exp`, `sin`,
+  `cos` against the f64 values to a stated error; `dexp` against golden values from `coder.js`.
+- **CLI, without a model** (done): `info`, `compare`, usage, and bad or truncated files (an
+  error, never a panic). The commands that run a model wait for the tiny test model.
 - **Coder, without a model:** vectors from `coder.js` on synthetic frequency tables (intervals,
   decoded symbols, shortest addresses, fingerprints), the coder's `exp` bit for bit against
   `dexp`.
@@ -224,3 +259,25 @@ Fast tests run on every change with no download; the rest need the real GGUF (ca
 - **Runs in:** a WASM runtime outside the browser (Deno or Node in the spike, Node in CI from
   Phase 3), and Chrome and Firefox through the bench page `engine/web/`, served with COOP/COEP
   (as `poc/serve.py` does) with the GGUF from `.cache/weights/`.
+
+## Building and testing
+
+From `engine/`. Development tools, pinned: the Rust toolchain in `rust-toolchain.toml` (rustup
+installs it with its targets), and **wasmtime 51.0.0** (`cargo install wasmtime-cli --locked
+--version 51.0.0`), the runner for the WASM tests (`.cargo/config.toml`). CI
+(`.github/workflows/engine.yml`) runs all of the following on every pull request:
+
+```sh
+cargo fmt --check && cargo clippy --all-targets -- -D warnings
+cargo build --release                                                    # native, `likely`
+cargo build --release --target wasm32-unknown-unknown -p likely-wasm     # WASM, scalar
+RUSTFLAGS="-C target-feature=+simd128" cargo build --release \
+    --target wasm32-unknown-unknown -p likely-wasm --target-dir target/simd
+cargo test                                                               # native
+cargo test -p likely-engine --target wasm32-wasip1                       # WASM, scalar
+RUSTFLAGS="-C target-feature=+simd128" cargo test -p likely-engine \
+    --target wasm32-wasip1 --target-dir target/simd-test                  # WASM, SIMD128
+```
+
+Natively the kernel tests compare `scalar` with itself; built with SIMD128 they compare the real
+SIMD kernels.

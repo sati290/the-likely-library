@@ -243,6 +243,14 @@ the operation order, is in [ENGINE.md](ENGINE.md).
     now ≤ 30 ms/token at 4,096, growing through attention only (ENGINE-SPIKE.md, *Criteria*).
 - **Native build, same bits:** a CLI for test vectors, bulk encoding and offline checks of any
   address.
+  - **Rejected: our own binary formats for the reference files** (the spike's `LKLOG`/`LKTOK`:
+    a magic, counts, then raw arrays, parsed by hand with no bounds checks). Replaced by `.npy`:
+    numpy writes and reads it, any tool can look inside, and the CLI reads it through a checked
+    parser (`npyz`), so a bad file is an error rather than a panic. Reference files: ENGINE.md,
+    *Validation*.
+- **Crates where they're as good:** our own code only where a crate can't give what an edition
+  needs (`no_std`, fixed operation order, bits written down in our docs); each case and its
+  reason is in ENGINE.md, *Our own code, and why*.
 - **GGUF loader:** ours or a light crate; parsing doesn't touch the numerics.
 - **API, deliberately thin:** `Document { open(address), step() -> (bytes, bits) }`,
   `encode(text) -> address`, `fingerprint`. Pages are the app's business, not the engine's.

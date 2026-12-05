@@ -18,13 +18,8 @@ llama.cpp (since v1.1.1's base) rotates Q, K and V by a 64 × 64 Hadamard matrix
 KV cache, and the attention output back. Our engine doesn't, so the dumps turn it off
 (LLAMA_ATTN_ROT_DISABLE=1); --rot leaves it on, as measure.py ran, into files tagged `.rot`.
 
-Files, in .cache/reference/, all .npy (numpy.save; the CLI's reader: engine/likely-cli/src/files.rs):
-- <slice>.tokens.npy: the slice's token ids (int32, [count]). Whether to start a chunk with BOS
-  comes from the GGUF's metadata, as in llama-perplexity.
-- <GGUF tag>.<slice>.n<N>[.rot].inputs.npy: the n input tokens (int32, [n]): token 0, then the
-  slice's first n − 1 tokens.
-- <GGUF tag>.<slice>.n<N>[.rot].logits.npy: llama.cpp's logits (float32, [n, vocab]), row i the
-  logits after input token i.
+Files, in .cache/reference/: <slice>.tokens.npy and, per GGUF and slice, <dump>.inputs.npy and
+<dump>.logits.npy (docs/ENGINE.md, *Validation*, *Tools*).
 """
 
 import argparse

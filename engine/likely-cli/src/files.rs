@@ -1,9 +1,6 @@
-//! The reference files the CLI reads (`tools/reference.py` writes them, ENGINE.md, *Validation*),
-//! all `.npy`:
-//!
-//! - `<slice>.tokens.npy`: a slice's token ids, `<i4`, shape `[count]`.
-//! - `<dump>.logits.npy`: llama.cpp's logits, `<f4`, shape `[n, vocab]`, row i the logits after
-//!   input token i; with `<dump>.inputs.npy` next to it, the `n` input token ids, `<i4`.
+//! The reference files the CLI reads, all `.npy`: a slice's tokens, and dumps of llama.cpp's
+//! logits with their input tokens. Written by `tools/reference.py`; layouts in ENGINE.md,
+//! *Validation*, *Tools*.
 
 use std::fs;
 
