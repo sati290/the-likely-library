@@ -91,8 +91,9 @@ it guarantees, and why:
   flops (49k `exp`s) against about 270M for the forward pass.
 - **Not needed: a fixed-width coder** (a 64-bit window with carry propagation instead of
   arbitrary-precision `low`). It gives the same intervals without a bigint crate, but is more
-  intricate, and the bigint's cost is negligible: `low` grows to about 20k bits at the
-  4,096-token cap.
+  intricate, and the bigint's cost is negligible: `low` grows to tens of kilobits at the
+  4,096-token cap (random pages cost up to about 9 bits per token, so about 38k bits; at most
+  24 bits per token, so about 98k bits).
 
 ## Determinism and editions
 
@@ -328,9 +329,15 @@ the reader decides whether to keep pressing NEXT.
 
 Lifts the link between context and document length: keep decoding past 4,096 tokens with a
 fixed-size context. Deterministic as long as the window rule is part of the edition.
-**Compatible with `v1`:** a document's first 4,096 tokens don't change, so every `v1` address,
-find and deep link stays the same, and it can come after launch. Deferred from Phase 1b for that
-reason: before launch it would only have added engine and UI work.
+**Compatible with `v1`:** a document's first 4,096 tokens don't change, so every `v1` address
+and deep link shows the same pages, and so it can come after launch (deferred from Phase 1b: before
+launch it would only have added engine and UI work). Two differences, both at the cap: a
+document that ran to the cap continues past it; and a found text that reaches the cap, which
+`v1` encodes without end-of-text, decodes to that text plus a continuation, while finding it
+again appends end-of-text and gives a new address. Texts below the cap find the same address.
+**Open until then:** whether rolling context ships inside `v1` or as a new edition that declares
+`v1` compatible (no "page differs" warning, the URL kept); the edition rules (Determinism and
+editions) have no such case yet.
 
 - **Rolling KV cache with one attention sink** (StreamingLLM style): keep the first token (token 0
   at position 0, a natural sink) plus the last W tokens, W + 1 entries in all, and evict the
@@ -351,7 +358,8 @@ reason: before launch it would only have added engine and UI work.
   a document visited earlier shows its kept pages, decoding again from the start for NEXT past
   them. No "go to page" control anywhere.
 - **Rejected:** re-reading the last W tokens every step (W model steps per token); sliding in jumps
-  (re-reading W tokens every so often: needs batched prefill, and quality dips after each jump).
+  (re-reading W tokens every so often, as one batched prefill each time: quality dips after each
+  jump).
 
 ## Stack and hosting
 
@@ -381,8 +389,8 @@ reason: before launch it would only have added engine and UI work.
   `.node-version`), `docs/` (these notes and the UI reference), `poc/` (kept runnable as a
   reference). Public, dual-licensed MIT OR Apache-2.0.
   - **Rejected: `deno fmt` instead of Prettier,** though Deno already runs the WASM outside the
-    browser. It would do the job, but `app/` brings Node and npm anyway, and Prettier is what
-    the TypeScript and Vite tooling expects.
+    browser. It would do the job, but `app/` brings Node and npm anyway, and Prettier is the
+    usual formatter there, with editor integrations that use the repo's pinned version.
 
 ## The screen
 

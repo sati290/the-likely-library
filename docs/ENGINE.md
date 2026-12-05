@@ -28,7 +28,7 @@ Where a crate could do the job, why we wrote our own, or now don't:
 
 | Ours | A crate instead | Why |
 |---|---|---|
-| GGUF parser (`gguf.rs`) | `ggus`, `gguf-rs`, `gguf-rs-lib`, candle's reader | Ours is `no_std`, zero-copy over one buffer (the weights live once in WASM memory) and about 370 lines plus tests. Checked in Phase 2 (December 2026): `ggus` 0.5 (MIT, last release June 2025) needs `std` and brings `regex`, `indexmap`, `num_enum` and `ggml-quants`, 4.7k lines; `gguf-rs` 0.1 (MIT) is a CLI as much as a library, with `clap`, `comfy-table`, `serde_json` and a logger as hard dependencies; `gguf-rs-lib` 0.3 (MIT, active) builds `no_std`, but reads through `std::io::Read` into owned buffers and is 13.8k lines with a writer we don't need. None reads in place |
+| GGUF parser (`gguf.rs`) | `ggus`, `gguf-rs`, `gguf-rs-lib`, candle's reader | Ours is `no_std`, zero-copy over one buffer (the weights live once in WASM memory) and about 370 lines plus tests. Checked in Phase 2 (December 2026): `ggus` 0.5 (MIT, last release June 2025) is zero-copy too, but needs `std` and brings `regex`, `indexmap`, `num_enum` and `ggml-quants`, 4.7k lines; `gguf-rs` 0.1 (MIT) is a CLI as much as a library, with `clap`, `comfy-table`, `serde_json` and a logger as hard dependencies; `gguf-rs-lib` 0.3 (MIT, active) builds `no_std`, but reads through `std::io::Read` into owned buffers and is 13.8k lines with a writer we don't need |
 | `exp` (f32) | `libm::expf` | The SIMD kernel must do the same operations lane by lane, so the formula has to be ours (*Kernels and operation order*) |
 | `dexp`, `ln`, `sin_cos` (f64) | `libm` | Their bits are part of an edition (RoPE angles, the coder), so the algorithm is written down here and can be reimplemented from this file; `libm`'s results are only reproducible by using `libm` |
 | `sqrt` | `libm::sqrtf` | Same bits either way (correctly rounded is unique); ours saves a dependency for one function. Switch if `libm` comes in for something else |
@@ -242,7 +242,7 @@ Fast tests run on every change with no download; the rest need the real GGUF (ca
   detokenizing gives back the input bytes.
 - **Real model:** the spike's criteria 1–3 (ENGINE-SPIKE.md) stay as regression tests (on fewer tokens); golden
   logit and coder fingerprints at 256 / 1,024 / 4,096 tokens for fixed addresses; round trips
-  (empty, Unicode, gibberish, cap-length or past W): encode, decode, same text, and the shortest
+  (empty, Unicode, gibberish, cap-length): encode, decode, same text, and the shortest
   address decodes to it.
 - **Everywhere the same:** the golden fingerprints natively, in Node and, from Phase 3, in
   headless Chrome and Firefox in CI (Safari by hand); 1 and N threads.

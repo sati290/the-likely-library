@@ -295,10 +295,9 @@ The "not designed yet" list in design/UI.md, each a short design round then buil
 
 ## 9. Rolling context (after launch)
 
-Documents that reach the 4,096 cap (16 of 48 random ones in Phase 0.5) continue instead of
-stopping, and find takes texts of any length. The design is in DESIGN.md, *Rolling context*. Moved
-here from Phase 1b: it changes nothing in a document's first 4,096 tokens, so every `v1` address,
-find and deep link stays the same, and it can wait until after launch.
+Documents that reach the 4,096 cap continue instead of stopping, and find takes texts of any
+length. Moved here from Phase 1b, since it keeps `v1`'s pages: the design, and what changes at the
+cap, in DESIGN.md, *Rolling context*.
 
 - [ ] Build the rolling KV cache with an attention sink, and the sink re-rotation with our own
   `sin`/`cos`. The engine's numerics up to the cap stay exactly `v1`'s.
@@ -306,7 +305,9 @@ find and deep link stays the same, and it can wait until after launch.
   the trained context), and ms/token at steady state (for information, not a gate).
 - [ ] **Check compatibility:** `v1`'s test vectors and fingerprints still pass, and a document's
   first 4,096 tokens match `v1`'s.
-- [ ] **Edition:** W and the sink rule join it; `v1` links open in it unchanged.
+- [ ] **Edition:** W and the sink rule join it. **Decide first:** rolling context inside `v1`, or
+  a new edition that declares `v1` compatible (no warning, URL kept), and add that case to
+  DESIGN.md, *Determinism and editions*.
 - [ ] **App:** the `limit` state goes; pages past the cap are reached only by NEXT (no deep links
   there); page labels without a total; tests past W on the tiny test model; `reference.html` and
   UI.md updated.
