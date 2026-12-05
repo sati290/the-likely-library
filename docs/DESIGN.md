@@ -384,13 +384,16 @@ editions) have no such case yet.
 - **Tests:** Rust tests and test vectors for the engine (ENGINE.md, *Validation*); Vitest for TS
   logic (paging, URL state, state machine); Playwright for the cross-browser fingerprint check.
 - **Repository:** `engine/` (Cargo workspace, crates in ENGINE.md; Rust pinned in
-  `rust-toolchain.toml` since the engine build is part of an edition), `app/` (an npm workspace
-  of the root `package.json`, which also pins Prettier for the whole repo; Node pinned in
-  `.node-version`), `docs/` (these notes and the UI reference), `poc/` (kept runnable as a
+  `rust-toolchain.toml` since the engine build is part of an edition), `app/` (the front end, with
+  its own `package.json`), `docs/` (these notes and the UI reference), `poc/` (kept runnable as a
   reference). Public, dual-licensed MIT OR Apache-2.0.
-  - **Rejected: `deno fmt` instead of Prettier,** though Deno already runs the WASM outside the
-    browser. It would do the job, but `app/` brings Node and npm anyway, and Prettier is the
-    usual formatter there, with editor integrations that use the repo's pinned version.
+  - **Rejected for now: Prettier over the whole repo** (JS, HTML, CSS, JSON, YAML and Markdown,
+    checked in CI, with hooks to format before a push). It was built and tested (2026-12-05), then
+    dropped: a root `package.json`, a pinned Node, a CI job and two hooks are a lot of tooling
+    for a repo that is mostly Rust and prose, and every edit would risk formatting diffs that
+    cost review time and tokens. Rust stays under `cargo fmt`, checked in CI. Worth another look
+    once `app/` has enough TypeScript to need a formatter; `deno fmt` was the alternative
+    considered then.
 
 ## The screen
 
