@@ -82,6 +82,23 @@ f16 KV. At context c, scored tokens see c/2 to c−1 tokens. KV is one Q8_0 slot
 in MB. 8,192 is past the library's 4,096 cap: what a longer cap or a wider rolling-context window
 would buy.
 
+**Read across contexts with care.** Unlike the comparisons between GGUFs, which score the same
+tokens, each row here scores different text:
+
+- **Different tokens:** llama-perplexity cuts a slice into whole chunks of c tokens, drops the
+  remainder and scores the second half of each chunk. Each context scores a different half of the
+  corpus and drops a different tail: `code` has 124 chunks at 512 but 7 at 8,192, which leave
+  ~6,000 of its ~63,500 tokens unscored.
+- **Unrelated context:** each slice is several documents joined end to end (wikitext's ~60
+  articles, two novels, two source files). At 4,096 and 8,192 the context often reaches back into
+  an unrelated document, which a library document never does, so this understates (or otherwise
+  misstates) what long context is worth within one document.
+
+So the large steps (512 → 1,024 → 2,048) are real, but the small ones (about ±0.03 bits/token)
+are the size of the text-selection effect and of the slices' standard errors: 360M Q5_0's `code`
+is even slightly cheaper at 2,048 than at 4,096. Settling them needs cost by position, from token
+0, within each document.
+
 | GGUF | context | wiki | fiction | code | mean | vs 4,096 | KV |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | 135M Q8_0 | 512 | 4.057 | 4.084 | 2.218 | **3.453** | +0.237 | 6 |
@@ -122,11 +139,12 @@ Eight per GGUF (seeds 11–18), up to 4,096 tokens, Q8_0 KV. Bits per token over
   0.047.
 - **Short context:** at 512, every file costs about 0.21–0.24 bits/token more than at 4,096; the
   ranking is the same (135M gains slightly more from long context than 360M).
-- **Longer context keeps paying, slowly:** on 135M Q8_0 each doubling saves 0.132, 0.073, 0.032,
-  then 0.032 bits/token (512 → 8,192), while the KV cache doubles each time. From 4,096 to 8,192,
+- **Longer context keeps paying, slowly** (within the limits above): on 135M Q8_0 each doubling
+  saves 0.132, 0.073, 0.032, then 0.032 bits/token (512 → 8,192), while the KV cache doubles each
+  time. From 4,096 to 8,192,
   50 MB more KV buys 1% (`code` −0.050, `fiction` −0.030, `wiki` −0.016). 135M Q8_0 at 8,192 (3.184,
   ~245 MB peak) is still far from 360M Q5_0 at 2,048 (2.958, ~313 MB peak).
-- **360M Q5_0 at 2,048 instead of 4,096** costs +0.024 bits/token and saves 45 MB of KV: the
+- **360M Q5_0 at 2,048 instead of 4,096** costs about +0.024 bits/token and saves 45 MB of KV: the
   cheapest way to 360M's quality (~313 MB peak, against 358 at 4,096).
 - **Random documents often end on their own:** 32 of 48 ended before the cap, from 8 tokens to
   4,082 (median length of those that ended: ~600 tokens). Eight per file is too few to rank the files on

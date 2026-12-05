@@ -13,13 +13,15 @@ NAME is a GGUF from the edition record (default: every one). All commands take -
 Bits per token = log2 of llama-perplexity's final estimate: the library's own measure, the average
 address length per token. Samples come from llama.cpp's C API (llama.dll, through ctypes), with
 the sampling in our own code. Results go in .cache/measure/: every run under a name made of the
-GGUF's hash and the run's settings (a finished run is not run again), plus report.md and
-samples.md.
+GGUF's hash and a key over everything else that decides it (the llama.cpp commit, the command's
+settings, the slice's text or the sampler's version), so a finished run is not run again and a
+changed one is; plus report.md and samples.md.
 """
 
 import argparse
 import hashlib
 import io
+import json
 import math
 import os
 import re
@@ -121,12 +123,20 @@ def tag(g: dict) -> str:
     return f"{g['name']}@{g['sha256'][:8]}"
 
 
-def ppl(g: dict, slice_name: str, path: Path, kv: str, ctx: int, cfg: dict) -> tuple[float, float]:
+def key(*parts) -> str:
+    """A short hash over what else decides a run, for its file name."""
+    return hashlib.sha256(json.dumps(parts).encode()).hexdigest()[:8]
+
+
+def ppl(rec: dict, g: dict, slice_name: str, path: Path, kv: str, ctx: int,
+        cfg: dict) -> tuple[float, float]:
     """(bits per token, its standard error) from llama-perplexity's final estimate."""
     p = cfg["perplexity"]
-    log = OUT / "ppl" / f"{tag(g)}.{slice_name}.c{ctx}.kv-{kv}.log"
+    settings = ["-c", str(ctx), "-ctk", kv, "-ctv", kv, *p["args"]]
+    k = key(rec["llama_cpp"]["commit"], settings, hashlib.sha256(path.read_bytes()).hexdigest())
+    log = OUT / "ppl" / f"{tag(g)}.{slice_name}.c{ctx}.kv-{kv}.{k}.log"
     cmd = [str(BIN / f"llama-perplexity{EXE}"), "-m", str(weights.gguf_path(g["name"])),
-           "-f", str(path), "-c", str(ctx), "-ctk", kv, "-ctv", kv, *p["args"]]
+           "-f", str(path), *settings]
     text = run_logged(cmd, log, "Final estimate")
     m = re.search(r"Final estimate: PPL = ([\d.]+) \+/- ([\d.]+)", text)
     value, err = float(m[1]), float(m[2])
@@ -208,18 +218,20 @@ def llama_lib():
 
 
 GGML_TYPES = {"f16": 1, "q8_0": 8}
+# Part of every sample's file name: bump it when sample() changes what it draws or records.
+SAMPLER = 1
 
 
-def sample(g: dict, seed: int, s: dict) -> tuple[str, list[float], bool]:
+def sample(rec: dict, g: dict, seed: int, s: dict) -> tuple[str, list[float], bool]:
     """One random document from token 0: pure sampling at temperature 1 (softmax in f64, numpy's
     PCG64 seeded with `seed`), until end-of-text or s["tokens"], with KV cache s["kv"]. (text,
     bits per token with end-of-text's last if it ended, whether it ended)."""
     import ctypes as C
-    import json
 
     import numpy as np
 
-    out = OUT / "samples" / f"{tag(g)}.n{s['tokens']}.kv-{s['kv']}.seed{seed}.json"
+    k = key(rec["llama_cpp"]["commit"], SAMPLER)
+    out = OUT / "samples" / f"{tag(g)}.n{s['tokens']}.kv-{s['kv']}.seed{seed}.{k}.json"
     if out.exists():
         d = json.loads(out.read_text(encoding="utf-8"))
         return d["text"], d["bits"], d["ended"]
@@ -312,7 +324,7 @@ def cmd_ppl(rec, cfg, args) -> dict:
         for ctx, only in runs:
             for kv in [only] if only else kv_types(g, cfg):
                 for name, path in files.items():
-                    bits, err = ppl(g, name, path, kv, ctx, cfg)
+                    bits, err = ppl(rec, g, name, path, kv, ctx, cfg)
                     results[g["name"], ctx, kv, name] = (bits, err)
                     print(f"  c{ctx:<5} {kv:5} {name:8} {bits:.4f} ± {err:.4f} bits/token")
     return results
@@ -324,7 +336,7 @@ def cmd_samples(rec, cfg, args) -> dict:
     out, costs = [], {}
     for g in candidates(rec, args.names):
         for seed in cfg["samples"]["seeds"]:
-            text, bits, _ = sample(g, seed, cfg["samples"])
+            text, bits, _ = sample(rec, g, seed, cfg["samples"])
             costs.setdefault(g["name"], []).append(sum(bits))
             out.append(f"## {g['name']}, seed {seed}: {len(bits)} tokens, {sum(bits):.0f} bits\n\n"
                        f"```\n{text.strip()}\n```\n")
@@ -343,7 +355,7 @@ def cmd_documents(rec, cfg, args) -> dict:
         if "type" not in g:
             continue  # the f32 references aren't candidates
         for seed in d["seeds"]:
-            text, bits, ended = sample(g, seed, d)
+            text, bits, ended = sample(rec, g, seed, d)
             docs.setdefault(g["name"], []).append((len(bits), sum(bits), ended))
             line = (f"{g['name']}, seed {seed}: {len(bits)} tokens, {sum(bits):.0f} bits "
                     f"({sum(bits) / len(bits):.2f}/token), {'ended' if ended else 'hit the cap'}; "

@@ -148,7 +148,8 @@ the tokenizer), engine commit (every kernel's operation order, `exp`), coder con
     candidates: reading every weight once per token bounds it at roughly 10–15 ms/token.
   - **Context 4,096:** each halving costs more than the last (2,048: +0.032 bits/token, 1,024:
     +0.105), and 8,192 (the trained context) saves only 0.032 for 50 MB more KV, a quarter more
-    peak.
+    peak. The ±0.03 steps are rough: each context scores different text, across joined documents
+    (MODEL-CHOICE.md, *Bits per token by context*). Neither would buy enough to change the choice.
   - **Rejected: 360M.** 10% fewer bits/token (2.887 at Q8_0, 2.934 at Q5_0): addresses about 14
     base32 characters shorter per 256-token page. Not worth about twice the download and memory
     for a toy; even 360M Q5_0 at context 2,048 (2.958, +0.024 against 4,096) peaks at ~313 MB. It
@@ -266,7 +267,7 @@ Our own forward pass in Rust, compiled natively and to WASM: about `llama2.c`'s 
 the reader decides whether to keep pressing NEXT.
 
 - **Context 4,096 tokens** (the cap, or the rolling window). Measured on 135M Q8_0 (MODEL-CHOICE.md):
-  2,048 costs +0.032 bits/token, 8,192 saves 0.032 for a KV cache twice the size.
+  2,048 costs about +0.032 bits/token, 8,192 saves about 0.032 for a KV cache twice the size.
 - **One KV slot:** only the current document keeps decoder state; opening another document
   reuses it, and so do find and self-test (the open document keeps its text). Caching other
   documents' state would cost a full KV each for little gain.

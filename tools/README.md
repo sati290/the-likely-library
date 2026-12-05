@@ -64,7 +64,9 @@ each file pinned by an immutable URL and its SHA-256, downloaded once into `.cac
 - **Bits per token** is log₂ of `llama-perplexity`'s final estimate, at context 4,096 with flash
   attention, once with an f16 KV cache and once with Q8_0 (the F32 references: f16 only). With
   `--ctx`, at other contexts as well (f16 only): at context c, scored tokens see c/2 to c−1
-  tokens. The report then adds a table of bits per token by context.
+  tokens. The report then adds a table of bits per token by context. Each context scores
+  different text across joined documents, so small differences between contexts aren't reliable
+  (MODEL-CHOICE.md, *Bits per token by context*).
 - **Samples** start from token 0, as every document does, and draw at temperature 1 with nothing
   else (no top-k, top-p or penalties). `llama-completion` can't do that (it stops at once on a
   prompt that ends in end-of-text), so `measure.py` calls the pinned build's `llama.dll` through
@@ -72,8 +74,10 @@ each file pinned by an immutable URL and its SHA-256, downloaded once into `.cac
 - **Documents** (`documents`) are the same, run to the 4,096-token cap: how often a random
   document ends on its own, how long it runs, and what it costs per token.
 
-Every run is kept in `.cache/measure/` under the GGUF's hash and the run's settings, and isn't
-run again. A full report takes a few hours on a desktop CPU, nearly all of it the Q8_0-KV runs
+Every run is kept in `.cache/measure/` under the GGUF's hash and a key over the rest of what
+decides it: the llama.cpp commit, plus llama-perplexity's settings and the slice's text, or the
+sampler's version (`SAMPLER` in `measure.py`, to bump when sampling changes). A finished run isn't
+run again; a changed one is. A full report takes a few hours on a desktop CPU, nearly all of it the Q8_0-KV runs
 (llama.cpp's CPU flash attention is ~4× slower with a quantized cache).
 
 ## The Python environment
