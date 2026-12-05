@@ -1,8 +1,8 @@
 # The Likely Library: engine
 
 How the Rust engine (`engine/`) works, down to the operation order: the detail that would crowd
-[DESIGN.md](DESIGN.md). DESIGN.md says *what* the engine must guarantee and *why* (*Engine*,
-*Determinism and editions*, *Model and weights*, *Memory*); this file says *how*. The plan and
+[DESIGN.md](DESIGN.md). DESIGN.md says *what* the engine must guarantee and *why* (*Coder*,
+*Engine*, *Determinism and editions*, *Model and weights*, *Memory*); this file says *how*. The plan and
 its status are in [ROADMAP.md](ROADMAP.md).
 
 **Status:** Phase 1 (engine spike). Items marked *(spike)* are still to be settled by it; the
@@ -21,7 +21,9 @@ carries on from this code.
 
 ## Model shape
 
-Read from the GGUF metadata (`llama.*` keys), never hard-coded; the engine refuses a file whose
+The engine follows llama.cpp's conventions for these files: tensor names, metadata keys, and
+Q/K weights already permuted by its converter for RoPE. The shape is read from the GGUF metadata
+(`llama.*` keys), never hard-coded; the engine refuses a file whose
 architecture isn't `llama` or whose tensor types it doesn't implement. SmolLM2-135M:
 
 | Key | Value |
@@ -51,7 +53,8 @@ The F32 file has the same tensors, all F32.
 - Q8_0 blocks are 34 bytes (fp16 scale `d`, then 32 × i8), so unaligned; read bytewise, and WASM
   loads need no alignment anyway.
 - Metadata is 1.8 MB of the file, nearly all the tokenizer (Phase 2).
-- *(Phase 2)* keep our parser or switch to a crate; the spike only needs ours.
+- *(Phase 2)* keep our parser or switch to a light crate (`ggus`, `gguf-rs`); the spike only
+  needs ours.
 
 ## Forward pass (one token)
 
@@ -106,7 +109,7 @@ Every float operation happens in one fixed order, the same natively and in WASM,
   work as all the weight matvecs, so it matters for speed.
 - **`exp`:** ours, the f32 kernels' own *(spike: an f32 port of the coder's `dexp` scheme, or
   `dexp` itself in f64; one call per cached position per head per layer, ~1.1 M per token at
-  4,096)*. The coder keeps its f64 `dexp` (DESIGN.md, *Coder*).
+  4,096)*. The coder keeps its f64 `exp` (*Coder*).
 - **SiLU:** `x / (1 + exp(−x))`.
 
 ## KV cache
@@ -117,21 +120,102 @@ Layout `[layer][K|V][kv head][position][2 blocks]`, so a head's keys are contigu
 attention streams through them. Written once per token (K after RoPE), then only read. The f32
 reference path has its own f32 cache.
 
-## Checks and measurements (Phase 1)
+## Coder
 
-- **Logits against llama.cpp:** a `tools/` command dumps llama.cpp's logits (the pinned build's
-  `llama.dll` through ctypes, as `measure.py` does) for a token sequence starting at token 0,
-  with the token ids, into `.cache/`. Q8_0 GGUF with a Q8_0 KV cache and flash attention (what
-  `measure.py` measured), F32 GGUF with f32 everywhere. `likely logits` reads the same ids and
-  compares: max |Δlogit|, KL divergence, top-1 and top-5 agreement per position.
-- **Bits per token:** `likely ppl` does what `llama-perplexity` does (chunks of 4,096 tokens, BOS
-  first, the second half of each chunk scored) on the same corpus tokens, tokenized by llama.cpp
-  (the tokenizer is Phase 2), so the result compares directly with `measure.py`'s.
-- **Logit fingerprint:** 32-bit FNV-1a over the bit patterns of every logit at every step.
-  Native vs WASM must match exactly. It checks the forward pass alone; Phase 2 adds the coder's
-  fingerprint (DESIGN.md, *Coder*) on top.
-- **Speed:** `likely bench` and the harness page: fill the KV cache to depth `n`, then time 20
+Bit for bit as `dexp`, `quantize` and `fnv` in the POC (`poc/coder.js`, `poc/library.js`), the
+reference the port is tested against on synthetic frequency tables (why each choice, DESIGN.md,
+*Coder*):
+
+- **`exp(x)`, f64, for x ≤ 0:** `0` if x < −50. Otherwise `k = round(x × INV_LN2)` with JS
+  `Math.round` semantics (nearest, **ties toward +∞**; Rust's `f64::round` rounds ties away from
+  zero, so it differs on negative ties), `INV_LN2 = 1 / 0.6931471805599453`. Then
+  `r = (x − k × LN2_HI) − k × LN2_LO` with `LN2_HI = 0.6931471803691238`,
+  `LN2_LO = 1.9082149292705877e-10`; Horner over `1/n!` from n = 13 down to 0 (each `1/n!` is
+  `1 / (n! as f64)`); times `2^k` from a table built by exact halving. Only `+ − × ÷` and rounding.
+- **Logits → frequencies:** logits as f64; `m` = the max; `p_i = exp(l_i − m)`; `S = Σ p_i`
+  summed in token-id order; `scale = (2²⁴ − V) / S` computed first; then
+  `freq_i = 1 + floor(p_i × scale)`. The total `T = Σ freq_i ≤ 2²⁴`.
+- **Exact interval:** `[low, low + range) / 2^K`, starting at `range = 2⁶⁴`, `K = 64`, in
+  arbitrary-precision integers. Before each symbol, while `range < 2⁴⁰`, shift both up by 32 bits
+  (`K += 32`). Nothing is ever truncated except `r = floor(range / T)`, done identically on both
+  sides; sub-intervals in token-id order, each `freq_i × r` wide, the last taking the remainder.
+- **Shortest address:** the shortest dyadic `v / 2ⁿ` inside the final interval.
+- **Fingerprint:** 32-bit FNV-1a (offset basis `0x811c9dc5`, prime `0x01000193`), XORing in each
+  whole 32-bit frequency (not bytes), over every frequency table used, in order.
+
+## Validation
+
+Two jobs: decide the spike's go/no-go, then keep the engine correct and deterministic from Phase 2
+to the freeze and after. "Correct" means close to llama.cpp on the same GGUF (an independent
+implementation on identical weights); "deterministic" means bit-identical everywhere, which is
+what an edition needs.
+
+### Tools
+
+- **llama.cpp reference dumps:** a `tools/` command (the pinned build's `llama.dll` through
+  ctypes, as `measure.py` does) tokenizes corpus text and writes the token ids and llama.cpp's
+  logits for them, from token 0, into `.cache/`: the Q8_0 GGUF with a Q8_0 KV cache and flash
+  attention (what `measure.py` measured), and the F32 GGUF with f32 everywhere. Until the
+  tokenizer exists (Phase 2), these ids are also the engine's input.
+- **`likely logits`** runs the same ids and compares per position: max |Δlogit|, KL divergence,
+  top-1 and top-5 agreement.
+- **`likely ppl`** does what `llama-perplexity` does (chunks of 4,096 tokens, BOS first, the
+  second half of each chunk scored) on the same tokens, so it compares with `measure.py`'s
+  numbers chunk for chunk.
+- **Logit fingerprint:** 32-bit FNV-1a over the bit patterns of every logit at every step: the
+  forward pass alone. The coder's fingerprint (*Coder*) adds the frequency tables on top from
+  Phase 2.
+- **`likely bench`** and the bench page: fill the KV cache to depth `n`, then time 20
   single-token steps; `n` = 16, 1,024, 4,096.
+
+### The spike's go/no-go
+
+**Go** when all of these hold:
+
+1. **The architecture is right:** our f32 path against llama.cpp on the F32 GGUF, a few hundred
+   tokens from token 0: top-1 agreement everywhere except where llama.cpp's two best logits are
+   closer than the max |Δlogit| seen, and max |Δlogit| at the level of float summation order.
+2. **The quantization matches ggml's:** our Q8_0 path against llama.cpp's Q8_0 run, mean KL at
+   most a tenth of the KL between llama.cpp's own Q8_0 and F32 runs (we must be much closer to
+   llama.cpp than quantization is to f32); top-1 disagreements only at near-ties, as above.
+3. **Bits per token match:** `likely ppl` within 0.005 bits/token of `llama-perplexity` on the
+   same chunks (for scale, a Q8_0 instead of f16 KV cache costs 0.002).
+4. **Bit-identical:** the logit fingerprint over 4,096 steps is the same natively, in Deno or
+   Node, in Chrome and in Firefox; scalar and SIMD kernels agree; 1 and 4 threads agree
+   (natively, and in WASM if threads build).
+5. **Fast enough:** WASM, 1 thread, ≤ 30 ms/token at depth 4,096 (the POC's fit gives ≈ 88).
+   Time grows with depth only through attention (about as much work as the weights at 4,096),
+   never through copying: the step at 4,096 costs at most about twice the step at 16.
+6. **Fits:** peak WASM memory ≤ 200 MB (DESIGN.md, *Memory*).
+
+A failed 1–4 is a bug to find, not a verdict, unless it turns out to be inherent to our
+approach. **No-go** if 5 or 6 can't be met after the spike's open choices are tried (block order,
+`exp` precision, threads): fall back to llama.cpp in WASM (DESIGN.md, *Engine*).
+
+### Correctness from Phase 2 on
+
+Fast tests run on every change with no download; the rest need the real GGUF (cached in CI).
+
+- **Kernels, without a model:** f16 ↔ f32 over all 65,536 f16 values and the f32 edge cases;
+  `quantize_q8_0` on ties, zeros and extremes; scalar vs SIMD (SIMD under a WASM runtime) on
+  random inputs, bit for bit; `exp`, `sin`, `cos` against the f64 values to a stated error.
+- **Coder, without a model:** vectors from `coder.js` on synthetic frequency tables (intervals,
+  decoded symbols, shortest addresses, fingerprints), the coder's `exp` bit for bit against
+  `dexp`.
+- **Tiny test model** (2 layers, small vocab, random weights from a fixed seed, a few KB in the
+  repo): forward pass and KV cache in milliseconds, against golden logits from llama.cpp run on
+  the same file once, and its logit fingerprint.
+- **Tokenizer:** vectors against HF `tokenizers` (Unicode, CJK, emoji, code, whitespace runs);
+  detokenizing gives back the input bytes.
+- **Real model:** the spike's checks 1–3 stay as regression tests (on fewer tokens); golden
+  logit and coder fingerprints at 256 / 1,024 / 4,096 tokens for fixed addresses; round trips
+  (empty, Unicode, gibberish, cap-length or past W): encode, decode, same text, and the shortest
+  address decodes to it.
+- **Everywhere the same:** the golden fingerprints natively, in Node and, from Phase 3, in
+  headless Chrome and Firefox in CI (Safari by hand); 1 and N threads.
+- **After the freeze:** a change to the engine must reproduce every `v1` golden fingerprint, or
+  it is a new edition. The published vectors and the native CLI let anyone check an address
+  offline.
 
 ## WASM build
 
@@ -141,10 +225,10 @@ reference path has its own f32 cache.
 - **Threads** need `+atomics,+bulk-memory` and a `core`/`alloc` rebuilt with them, which on our
   pinned stable toolchain means `-Zbuild-std` (nightly or `RUSTC_BOOTSTRAP`) *(spike: whether
   that's acceptable for an edition build, or WASM stays one thread)*.
-- **Runs in:** Deno or Node (no browser), and Chrome and Firefox through the bench page `engine/web/`, served
-  with COOP/COEP (as `poc/serve.py` does) with the GGUF from `.cache/weights/`.
+- **Runs in:** Deno or Node (no browser), and Chrome and Firefox through the bench page
+  `engine/web/`, served with COOP/COEP (as `poc/serve.py` does) with the GGUF from `.cache/weights/`.
 
 ## Spike results
 
-*(Filled in by Phase 1: agreement, bits per token, fingerprints, ms/token, peak memory, and the
-go/no-go, whose decision is recorded in DESIGN.md, Engine.)*
+*(Filled in by Phase 1: each go/no-go criterion with its numbers. The decision itself is
+recorded in DESIGN.md, Engine.)*
