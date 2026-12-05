@@ -28,19 +28,19 @@ engine, from the real hosting, end to end, before the CRT look is touched.
 
 | # | Phase | Ends with | Gate | |
 |---|---|---|---|---|
-| 0 | Decisions and setup | Licenses, engine workspace, weights source | — | [x] |
-| 0.5 | Model and quantization | Model + GGUF chosen with llama.cpp's tools: 135M Q8_0, context 4,096 | **Choice made** | [x] |
-| 1 | Engine spike | Go / no-go on our own Rust engine | **Go/no-go** | [ ] |
-| 2 | Engine core | Native CLI that decodes and encodes, test vectors | Tests green natively | [ ] |
-| 2.5 | Cloudflare skeleton | Worker + R2 serving the 145 MB GGUF with the right headers | — | [ ] |
-| 3 | WASM and worker | Engine in a Web Worker, bit-identical to native | **Cross-browser identical** | [ ] |
-| 4 | Bare app | Full loop in an unstyled page, deployed to Cloudflare | **Full loop works** | [ ] |
-| 5 | App: design | The `design/` states on top of the bare app | — | [ ] |
-| 6 | Edition freeze | `v1` constants fixed, weights and engine in R2, vectors published | **Freeze** | [ ] |
-| 7 | App: the rest | Bands, settings, self-test entry, a11y, swipe | — | [ ] |
-| 8 | Launch | Public site | — | [ ] |
+| 0 | Decisions and setup | Licenses, engine workspace, weights source | — | ✅ |
+| 0.5 | Model and quantization | Model + GGUF chosen with llama.cpp's tools: 135M Q8_0, context 4,096 | **Choice made** | ✅ |
+| 1 | Engine spike | Go / no-go on our own Rust engine | **Go/no-go** | ⬜ |
+| 2 | Engine core | Native CLI that decodes and encodes, test vectors | Tests green natively | ⬜ |
+| 2.5 | Cloudflare skeleton | Worker + R2 serving the 145 MB GGUF with the right headers | — | ⬜ |
+| 3 | WASM and worker | Engine in a Web Worker, bit-identical to native | **Cross-browser identical** | ⬜ |
+| 4 | Bare app | Full loop in an unstyled page, deployed to Cloudflare | **Full loop works** | ⬜ |
+| 5 | App: design | The `design/` states on top of the bare app | — | ⬜ |
+| 6 | Edition freeze | `v1` constants fixed, weights and engine in R2, vectors published | **Freeze** | ⬜ |
+| 7 | App: the rest | Bands, settings, self-test entry, a11y, swipe | — | ⬜ |
+| 8 | Launch | Public site | — | ⬜ |
 
-## 0. Decisions and setup [x]
+## 0. Decisions and setup ✅
 
 - [x] **License files**: `LICENSE-MIT` and `LICENSE-APACHE` at the root (dual MIT OR
   Apache-2.0, the Rust convention). `THIRD_PARTY_NOTICES` credits SmolLM2 (Apache-2.0), ggml
@@ -68,7 +68,7 @@ engine, from the real hosting, end to end, before the CRT look is touched.
   venv (`tools/uv.lock`) and llama.cpp's tools, fetches the sources and builds the GGUFs, into the git-ignored `.cache/`. Until Phase 2.5 the sources come from Hugging Face; from 2.5 on, the GGUF also lives
   in public R2 and the source safetensors in a private R2 archive.
 
-## 0.5. Model and quantization choice (llama.cpp's tools) [x]
+## 0.5. Model and quantization choice (llama.cpp's tools) ✅
 
 Decide the model and GGUF *before* the engine, so the engine implements only the ggml types that
 GGUF uses (plus an f32 reference path, native only). Each edition is pinned to its own engine
@@ -111,7 +111,7 @@ Q8_0 for the embedding and the activations).
 **Speed** isn't part of this choice: it needs the real engine, and the spike measures it (its
 go/no-go is about the engine, at the model chosen here).
 
-## 1. Engine spike (go/no-go) [ ]
+## 1. Engine spike (go/no-go) ⬜
 
 Small and throwaway-friendly:
 
@@ -129,7 +129,7 @@ Small and throwaway-friendly:
 the POC by its fit)
 and bits match. **No-go** falls back to llama.cpp/ggml in WASM (DESIGN.md, *Engine*).
 
-### 1b. Optional: rolling context (may be skipped) [ ]
+### 1b. Optional: rolling context (may be skipped) ⬜
 
 The design is in DESIGN.md, *Rolling context*. If skipped, the 4,096-token cap stays.
 
@@ -141,7 +141,7 @@ The design is in DESIGN.md, *Rolling context*. If skipped, the 4,096-token cap s
   the `limit` state; the cap-length tests become past-W tests; `reference.html`/UI.md get
   updated.
 
-## 2. Engine core [ ]
+## 2. Engine core ⬜
 
 One crate, `no_std`-friendly numerics, following DESIGN.md (*Coder*, *Determinism and editions*,
 *Model and weights*, *Engine*).
@@ -168,7 +168,7 @@ One crate, `no_std`-friendly numerics, following DESIGN.md (*Coder*, *Determinis
   rolling-window (if 1b is kept) and coder tests run on it in milliseconds with no download; golden
   fingerprints and tokenizer vectors need the real GGUF (cached in CI).
 
-## 2.5. Cloudflare skeleton [ ]
+## 2.5. Cloudflare skeleton ⬜
 
 Not needed by anything before it: phases 0.5–2 run locally, and Phase 3's checks use a local
 server. Done here, before the browser phases, so hosting surprises show up before the app depends
@@ -182,7 +182,7 @@ on them.
 - [ ] Upload the chosen GGUF to public R2 and the source safetensors to the private archive; the fetch
   script switches to R2.
 
-## 3. WASM and worker [ ]
+## 3. WASM and worker ⬜
 
 - [ ] `wasm32` build with SIMD128; threads optional, splitting matmuls by output row.
 - [ ] **The worker** and its protocol (DESIGN.md, *Engine*).
@@ -193,7 +193,7 @@ on them.
   fingerprints. Safari checked by hand: Playwright's WebKit is a useful extra, but it isn't
   Safari.
 
-## 4. Bare app (no CSS) [ ]
+## 4. Bare app (no CSS) ⬜
 
 The whole loop, unstyled: plain HTML elements, browser defaults, no `crt.css`. The point is to
 prove the engine, the worker, the hosting and the app logic together before any design work.
@@ -217,7 +217,7 @@ prove the engine, the worker, the hosting and the app logic together before any 
 unless 1b is kept) opens the same page with the same self-test fingerprint, and find → open
 round-trips.
 
-## 5. App: design [ ]
+## 5. App: design ⬜
 
 Build on `design/crt.css` and `design/crt-layout.js` (ported to TS); match
 `design/reference.html`. A new view over the bare app's state machine.
@@ -233,7 +233,7 @@ Build on `design/crt.css` and `design/crt-layout.js` (ported to TS); match
 - [ ] Unsupported-edition warning: needs a small design pass (likely the status line or a line above
   the page).
 
-## 6. Edition freeze (`v1`) [ ]
+## 6. Edition freeze (`v1`) ⬜
 
 - [ ] Lock the `v1` edition record (DESIGN.md, *Determinism and editions*): the 4,096 cap, or the
   rolling-window rule if 1b was kept. The app shows the edition.
@@ -243,7 +243,7 @@ Build on `design/crt.css` and `design/crt-layout.js` (ported to TS); match
   in.
 - [ ] Publish the test vectors and the native CLI, so anyone can check an address offline.
 
-## 7. App: the rest [ ]
+## 7. App: the rest ⬜
 
 The "not designed yet" list in design/UI.md, each a short design round then build:
 
@@ -252,7 +252,7 @@ The "not designed yet" list in design/UI.md, each a short design round then buil
 - [ ] Swipe to turn pages on phones; focus order and screen-reader labels.
 - [ ] Bundle the fonts (no Google Fonts at runtime).
 
-## 8. Launch [ ]
+## 8. Launch ⬜
 
 - [ ] Custom domain on the Cloudflare Worker (name: *The Likely Library* for now, may change).
 - [ ] A service worker for offline use after the first visit.
