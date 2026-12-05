@@ -117,7 +117,7 @@ tokenizes; decoding only looks up each token's bytes (DESIGN.md, *Determinism an
 - **Bytes no token has** (DESIGN.md, *Model and weights*) are dropped, as HF does: the
   pre-tokenizer still sees them, then BPE leaves them out of the piece before merging, so their
   neighbours in the piece can merge. llama.cpp drops them only after merging, so they keep their
-  neighbours apart (`====`: one token `====` in HF, two `==` in llama.cpp).
+  neighbours apart (`==`, U+0004, `==`: one token `====` in HF, two `==` in llama.cpp).
 - **Decoding:** `token_bytes(id)` is the token's text with the byte map undone. A control token
   (ids 0–16, such as `<|endoftext|>`) gives its text; the decoder decides what token 0 does.
 - **Special-token strings in a text are plain text:** `<|endoftext|>` typed into find is
