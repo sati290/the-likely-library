@@ -5,12 +5,29 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-/// A fresh directory for one test's files.
-fn dir(name: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("likely-cli-{}-{name}", std::process::id()));
-    let _ = fs::remove_dir_all(&d);
-    fs::create_dir_all(&d).unwrap();
-    d
+/// A fresh directory for one test's files, removed when dropped.
+struct Dir(PathBuf);
+
+impl Dir {
+    fn new(name: &str) -> Dir {
+        let d = std::env::temp_dir().join(format!("likely-cli-{}-{name}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        Dir(d)
+    }
+}
+
+impl std::ops::Deref for Dir {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Dir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
 }
 
 fn likely(args: &[&str]) -> Output {
@@ -86,7 +103,7 @@ fn npy<T: Elem>(path: &Path, shape: &[u64], data: &[T]) {
 /// A dump `<stem>.logits.npy` with its `.inputs.npy`.
 fn dump(d: &Path, stem: &str, tokens: &[i32], logits: &[f32]) -> PathBuf {
     let n = tokens.len() as u64;
-    let vocab = logits.len() as u64 / n;
+    let vocab = logits.len() as u64 / n.max(1);
     npy(&d.join(format!("{stem}.inputs.npy")), &[n], tokens);
     let p = d.join(format!("{stem}.logits.npy"));
     npy(&p, &[n, vocab], logits);
@@ -143,7 +160,7 @@ fn help_and_usage() {
 
 #[test]
 fn info() {
-    let d = dir("info");
+    let d = Dir::new("info");
     let g = d.join("small.gguf");
     fs::write(&g, small_gguf()).unwrap();
     let out = stdout(&likely(&["info", path(&g)]));
@@ -161,7 +178,7 @@ fn info() {
 
 #[test]
 fn bad_gguf() {
-    let d = dir("bad-gguf");
+    let d = Dir::new("bad-gguf");
     let g = d.join("short.gguf");
     let full = small_gguf();
     fs::write(&g, &full[..40]).unwrap();
@@ -176,7 +193,7 @@ fn bad_gguf() {
 
 #[test]
 fn compare() {
-    let d = dir("compare");
+    let d = Dir::new("compare");
     let tokens = [0, 5, 7];
     let a = dump(
         &d,
@@ -203,7 +220,7 @@ fn compare() {
 
 #[test]
 fn bad_dumps() {
-    let d = dir("bad-dumps");
+    let d = Dir::new("bad-dumps");
     let a = dump(&d, "a", &[1, 2], &[0.0; 8]);
     // Different input tokens.
     let b = dump(&d, "b", &[1, 3], &[0.0; 8]);
@@ -247,6 +264,9 @@ fn bad_dumps() {
         &likely(&["compare", path(&neg), path(&a)]),
         "negative token id -2",
     );
+    // No rows.
+    let empty = dump(&d, "empty", &[], &[]);
+    fails_with(&likely(&["compare", path(&empty), path(&a)]), "too small");
     // Not an .npy file at all, and a truncated one.
     let junk = d.join("junk.logits.npy");
     fs::write(&junk, b"\x93NUMPY junk").unwrap();

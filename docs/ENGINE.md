@@ -6,7 +6,8 @@ How the Rust engine (`engine/`) works, down to the operation order: the detail t
 and its status are in [ROADMAP.md](ROADMAP.md).
 
 **Status:** Phase 1 (engine spike) done, except the Firefox check ([ENGINE-SPIKE.md](ENGINE-SPIKE.md)). Its open
-choices are settled below. Rejected ideas go in DESIGN.md, not here.
+choices are settled below. Rejected ideas go in DESIGN.md, except crates checked and not used:
+*Our own code, and why*.
 
 ## Crates
 
@@ -161,7 +162,7 @@ reference path has its own f32 cache.
 
 ## Coder
 
-*Under review (ROADMAP, Phase 2, *Coder*): the coder must be consistent with itself everywhere, not
+*Under review (ROADMAP, Phase 2, Coder): the coder must be consistent with itself everywhere, not
 necessarily with the POC.* Bit for bit as `dexp`, `quantize` and `fnv` in the POC (`poc/coder.js`, `poc/library.js`), the
 reference the port is tested against on synthetic frequency tables (why each choice, DESIGN.md,
 *Coder*):
@@ -265,8 +266,9 @@ Fast tests run on every change with no download; the rest need the real GGUF (ca
 ## Building and testing
 
 From `engine/`. Development tools, pinned: the Rust toolchain in `rust-toolchain.toml` (rustup
-installs it with its targets), and **wasmtime 51.0.0** (`cargo install wasmtime-cli --locked
---version 51.0.0`), the runner for the WASM tests (`.cargo/config.toml`). CI
+installs it with its targets), and **wasmtime** at the version CI pins (`WASMTIME_VERSION` in
+`.github/workflows/engine.yml`; `cargo install wasmtime-cli --locked --version <that>`), the
+runner for the WASM tests (`.cargo/config.toml`). CI
 (`.github/workflows/engine.yml`) runs all of the following on every pull request:
 
 ```sh

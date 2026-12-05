@@ -21,7 +21,7 @@ likely: the Likely Library's engine, natively
   likely compare A.logits.npy B.logits.npy
                                         compare two dumps (e.g. llama.cpp's Q8_0 and F32 runs)
   likely ppl GGUF SLICE.tokens.npy      bits per token as llama-perplexity computes them
-  likely bench GGUF                     ms/token at depths 16, 1024 and 4096
+  likely bench GGUF                     ms/token at depths 16, 1024 and 4076
   likely fingerprint GGUF               logit fingerprint over greedy steps from token 0
   likely trace GGUF OUT                 token 0's intermediate tensors, for reference.py trace
 
@@ -47,7 +47,7 @@ fn parse() -> Result<Option<Args>, lexopt::Error> {
         chunks: 4,
         ctx: 4096,
         steps: None,
-        depths: vec![16, 1024, 4096],
+        depths: vec![16, 1024, 4076],
     };
     let mut p = lexopt::Parser::from_env();
     while let Some(arg) = p.next()? {
@@ -293,24 +293,23 @@ fn cmd_compare(a: &Args) -> Result<(), String> {
 }
 
 /// llama-perplexity's procedure: chunks of `--ctx` tokens, the first replaced by BOS if the
-/// tokenizer adds one (`tokenizer.ggml.add_bos_token`, false if absent), the second half of each
-/// chunk scored.
+/// tokenizer adds one (`tokenizer.ggml.add_bos_token`; required, since llama.cpp's default
+/// depends on the tokenizer), the second half of each chunk scored.
 fn cmd_ppl(a: &Args) -> Result<(), String> {
     let buf = read(&a.pos[1])?;
     let g = gguf(&buf)?;
     let tokens = read_tokens(&a.pos[2])?;
-    let add_bos = matches!(
-        g.get("tokenizer.ggml.add_bos_token"),
-        Some(Value::Bool(true))
-    );
-    let bos = match g
+    let add_bos =
+        match g.get("tokenizer.ggml.add_bos_token") {
+            Some(Value::Bool(b)) => *b,
+            _ => return Err(
+                "no tokenizer.ggml.add_bos_token (llama.cpp's default depends on the tokenizer)"
+                    .into(),
+            ),
+        };
+    let bos = g
         .get("tokenizer.ggml.bos_token_id")
-        .and_then(|v| v.as_u64())
-    {
-        Some(b) => b as u32,
-        None if add_bos => return Err("add_bos_token is set but bos_token_id is missing".into()),
-        None => 0,
-    };
+        .and_then(|v| v.as_u64());
     let par = pool(a.threads);
     let n_ctx = a.ctx;
     if n_ctx < 2 {
@@ -318,6 +317,12 @@ fn cmd_ppl(a: &Args) -> Result<(), String> {
     }
     let mut m = open(&g, n_ctx)?;
     check_tokens(&a.pos[2], &tokens, m.cfg().vocab)?;
+    let bos = match bos {
+        Some(b) if b < m.cfg().vocab as u64 => b as u32,
+        Some(b) => return Err(format!("bos_token_id {b} is outside the vocabulary")),
+        None if add_bos => return Err("add_bos_token is set but bos_token_id is missing".into()),
+        None => 0,
+    };
     let chunks = a.chunks.min(tokens.len() / n_ctx);
     let first = n_ctx / 2;
     let (mut nll, mut count) = (0.0f64, 0usize);

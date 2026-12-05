@@ -69,8 +69,8 @@ pub fn read_dump(path: &str) -> Result<Dump, String> {
     let [n, vocab] = a.shape[..] else {
         return Err(format!("{path}: shape {:?}, not [n, vocab]", a.shape));
     };
-    if vocab < 2 {
-        return Err(format!("{path}: {vocab} logits per row"));
+    if n == 0 || vocab < 2 {
+        return Err(format!("{path}: shape [{n}, {vocab}], too small"));
     }
     let inputs = format!("{stem}.inputs.npy");
     let tokens = read_tokens(&inputs)?;
