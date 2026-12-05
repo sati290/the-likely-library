@@ -296,34 +296,41 @@ const TINY: &str = "tiny.gguf";
 const TINY_DUMP: &str = "tiny.n32.logits.npy";
 const TINY_INPUTS: &str = "tiny.n32.inputs.npy";
 
-/// The 4-byte values of an `.npy` as `numpy.save` writes it (the header's length at bytes 8..10).
-fn read_npy(name: &str) -> Vec<[u8; 4]> {
-    let b = fs::read(testdata(name)).unwrap();
-    let start = 10 + u16::from_le_bytes([b[8], b[9]]) as usize;
-    b[start..].as_chunks::<4>().0.to_vec()
+#[path = "../../testdata/npy.rs"]
+mod npy;
+
+fn read_testdata(name: &str) -> Vec<u8> {
+    fs::read(testdata(name)).unwrap()
 }
 
 #[test]
 fn logits() {
-    for threads in ["1", "3"] {
-        let out = stdout(&likely(&[
-            "logits",
-            &testdata(TINY),
-            &testdata(TINY_DUMP),
-            "--threads",
-            threads,
-        ]));
-        for want in [
-            format!("Q8_0 engine, {threads} thread(s)"),
-            // The engine's own logits: the same bits on any thread count.
-            "fingerprint cda2a601): 32 positions".into(),
-            "top-1 32/32, top-5 32/32".into(),
-        ] {
-            assert!(out.contains(&want), "{out}\nlacks {want:?}");
-        }
-        // Measured: 1e-6 or less. Reported to 5 places.
-        assert!(out.contains("max |Δlogit| 0.0000"), "{out}");
-    }
+    let fingerprints: Vec<String> = ["1", "3"]
+        .into_iter()
+        .map(|threads| {
+            let out = stdout(&likely(&[
+                "logits",
+                &testdata(TINY),
+                &testdata(TINY_DUMP),
+                "--threads",
+                threads,
+            ]));
+            for want in [
+                &format!("Q8_0 engine, {threads} thread(s)"),
+                "): 32 positions",
+                "top-1 32/32, top-5 32/32",
+                // Measured: 1e-6 or less; reported to 5 places.
+                "max |Δlogit| 0.0000",
+            ] {
+                assert!(out.contains(want), "{out}\nlacks {want:?}");
+            }
+            let fp = out.split("fingerprint ").nth(1).unwrap_or_default();
+            fp[..fp.find(')').unwrap_or(0)].to_owned()
+        })
+        .collect();
+    // The engine's own logits: the same bits on any thread count.
+    assert_eq!(fingerprints[0].len(), 8, "{fingerprints:?}");
+    assert_eq!(fingerprints[0], fingerprints[1]);
     // A dump for another vocabulary.
     let d = Dir::new("logits");
     let other = dump(&d, "other", &[0, 1], &[0.0; 8]);
@@ -337,21 +344,15 @@ fn logits() {
 /// no BOS (the tiny model, as SmolLM2, doesn't add one), the second half scored.
 #[test]
 fn ppl() {
-    let inputs: Vec<usize> = read_npy(TINY_INPUTS)
-        .into_iter()
-        .map(|b| i32::from_le_bytes(b) as usize)
-        .collect();
-    let logits: Vec<f32> = read_npy(TINY_DUMP)
-        .into_iter()
-        .map(f32::from_le_bytes)
-        .collect();
+    let inputs = npy::i32s(&read_testdata(TINY_INPUTS));
+    let logits = npy::f32s(&read_testdata(TINY_DUMP));
     let (n, vocab) = (inputs.len(), logits.len() / inputs.len());
     let mut nll = 0.0f64;
     for j in n / 2..n - 1 {
         let row = &logits[j * vocab..(j + 1) * vocab];
         let m = row.iter().fold(f32::NEG_INFINITY, |m, &v| m.max(v)) as f64;
         let lse = m + row.iter().map(|&v| (v as f64 - m).exp()).sum::<f64>().ln();
-        nll += lse - row[inputs[j + 1]] as f64;
+        nll += lse - row[inputs[j + 1] as usize] as f64;
     }
     let want = nll / (n / 2 - 1) as f64 / std::f64::consts::LN_2;
     let out = stdout(&likely(&[
@@ -407,21 +408,21 @@ fn bench() {
 
 #[test]
 fn fingerprint() {
-    // The same as the engine's test (likely-engine/tests/tiny.rs), on any thread count.
-    for threads in ["1", "4"] {
-        let out = stdout(&likely(&[
+    // The golden value is the engine's test's (likely-engine/tests/tiny.rs); here, the same on any
+    // thread count.
+    let run = |threads| {
+        stdout(&likely(&[
             "fingerprint",
             &testdata(TINY),
             "--steps",
             "256",
             "--threads",
             threads,
-        ]));
-        assert!(
-            out.contains("256 steps: fingerprint 45f89c1e (last token 102)"),
-            "{out}"
-        );
-    }
+        ]))
+    };
+    let one = run("1");
+    assert!(one.starts_with("256 steps: fingerprint "), "{one}");
+    assert_eq!(one, run("4"));
 }
 
 #[test]

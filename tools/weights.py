@@ -170,6 +170,19 @@ def ensure_venv() -> None:
         raise Failed("uv sync failed")
 
 
+def rerun_in_venv(script: str) -> int | None:
+    """Started outside tools/.venv: sync it, run `script` there with the same arguments and return
+    its exit code. Inside it already: None, to carry on."""
+    if Path(sys.prefix).resolve() == VENV.resolve():
+        return None
+    try:
+        ensure_venv()
+    except Failed as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    return subprocess.run([VENV_PYTHON, script, *sys.argv[1:]]).returncode
+
+
 def build_env() -> dict[str, str]:
     """The environment to build llama.cpp's tools in: the venv's CMake and Ninja first on PATH
     and, on Windows without a compiler on PATH, Visual Studio's x64 developer environment."""
@@ -377,15 +390,9 @@ def cmd_compare(rec, args) -> None:
 
 
 def main() -> int:
-    if Path(sys.prefix).resolve() != VENV.resolve():
-        # Started outside the venv: sync it, then run there (the downloads and `compare` need its
-        # packages).
-        try:
-            ensure_venv()
-        except Failed as e:
-            print(f"error: {e}", file=sys.stderr)
-            return 1
-        return subprocess.run([VENV_PYTHON, __file__, *sys.argv[1:]]).returncode
+    # The downloads and `compare` need the venv's packages.
+    if (code := rerun_in_venv(__file__)) is not None:
+        return code
     sys.stdout.reconfigure(line_buffering=True)  # keep our lines in order with subprocess output
     os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
     os.environ.setdefault("HF_XET_TELEMETRY_ENABLED", "0")

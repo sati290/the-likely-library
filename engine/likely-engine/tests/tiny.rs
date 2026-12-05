@@ -14,11 +14,8 @@ const LOGITS: &[u8] = include_bytes!("../../testdata/tiny.n32.logits.npy");
 /// numerics (then it's a new edition, ENGINE.md, *Validation*) or the tiny model.
 const FINGERPRINT: (u32, u32) = (0x45f8_9c1e, 102);
 
-/// The 4-byte values of an `.npy` as `numpy.save` writes it (the header's length at bytes 8..10).
-fn npy(b: &[u8]) -> impl Iterator<Item = [u8; 4]> + '_ {
-    let start = 10 + u16::from_le_bytes([b[8], b[9]]) as usize;
-    b[start..].as_chunks::<4>().0.iter().copied()
-}
+#[path = "../../testdata/npy.rs"]
+mod npy;
 
 /// Jobs in reverse order, as if split over four threads: the bits must not change.
 struct Reversed;
@@ -58,13 +55,13 @@ fn shape() {
 
 #[test]
 fn matches_llama_cpp() {
-    let inputs: Vec<u32> = npy(INPUTS).map(|b| i32::from_le_bytes(b) as u32).collect();
-    let golden: Vec<f32> = npy(LOGITS).map(f32::from_le_bytes).collect();
+    let inputs = npy::i32s(INPUTS);
+    let golden = npy::f32s(LOGITS);
     let mut e = engine(inputs.len());
     let vocab = e.cfg().vocab;
     assert_eq!(golden.len(), inputs.len() * vocab);
     for (i, (&t, want)) in inputs.iter().zip(golden.chunks_exact(vocab)).enumerate() {
-        let got = e.step(t, &Serial);
+        let got = e.step(t as u32, &Serial);
         let delta = got
             .iter()
             .zip(want)

@@ -15,11 +15,8 @@ pinned llama.cpp's), so the file is rebuilt byte for byte. Golden logits from ll
 `python tools/reference.py tiny`.
 """
 
-import hashlib
 import random
-import subprocess
 import sys
-from pathlib import Path
 
 import weights
 from weights import ROOT
@@ -37,16 +34,16 @@ MERGES = ["Ġ t", "Ġ a", "i n", "h e", "Ġ Ġ", "r e", "o n", "e r", "Ġt he", 
 
 def byte_chars() -> list[str]:
     """GPT-2's bytes_to_unicode: byte b's character in a byte-level BPE vocabulary."""
-    keep = [*range(ord("!"), ord("~") + 1), *range(ord("¡"), ord("¬") + 1),
-            *range(ord("®"), ord("ÿ") + 1)]
-    chars, extra = {}, 0
+    keep = {*range(ord("!"), ord("~") + 1), *range(ord("¡"), ord("¬") + 1),
+            *range(ord("®"), ord("ÿ") + 1)}
+    chars, extra = [], 0
     for b in range(256):
         if b in keep:
-            chars[b] = chr(b)
+            chars.append(chr(b))
         else:
-            chars[b] = chr(256 + extra)
+            chars.append(chr(256 + extra))
             extra += 1
-    return [chars[b] for b in range(256)]
+    return chars
 
 
 def vocab() -> tuple[list[str], list[int]]:
@@ -60,13 +57,8 @@ def vocab() -> tuple[list[str], list[int]]:
 
 
 def main() -> int:
-    if Path(sys.prefix).resolve() != weights.VENV.resolve():
-        try:
-            weights.ensure_venv()
-        except weights.Failed as e:
-            print(f"error: {e}", file=sys.stderr)
-            return 1
-        return subprocess.run([weights.VENV_PYTHON, __file__, *sys.argv[1:]]).returncode
+    if (code := weights.rerun_in_venv(__file__)) is not None:
+        return code
 
     import gguf
     import numpy as np
@@ -80,7 +72,7 @@ def main() -> int:
                         dtype=np.float32).reshape(rows, cols)
 
     def norm(n: int) -> np.ndarray:
-        return (1 + uniform(1, n, 0.05)).reshape(n)
+        return 1 + uniform(1, n, 0.05).ravel()
 
     tokens, types = vocab()
     q8 = gguf.GGMLQuantizationType.Q8_0
@@ -136,9 +128,8 @@ def main() -> int:
     w.write_kv_data_to_file()
     w.write_tensors_to_file()
     w.close()
-    data = OUT.read_bytes()
-    print(f"{OUT.relative_to(ROOT).as_posix()}: {len(data):,} bytes, "
-          f"sha256 {hashlib.sha256(data).hexdigest()}")
+    print(f"{OUT.relative_to(ROOT).as_posix()}: {OUT.stat().st_size:,} bytes, "
+          f"sha256 {weights.sha256(OUT)}")
     return 0
 
 

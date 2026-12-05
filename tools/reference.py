@@ -40,8 +40,7 @@ DEFAULT = ["SmolLM2-135M-Q8_0", "SmolLM2-135M-F32"]
 GGML = {"f32": 0, "q8_0": 8}
 
 
-def model(lib, g: dict | Path):
-    path = g if isinstance(g, Path) else weights.gguf_path(g["name"])
+def model(lib, path: Path):
     m = lib.llama_model_load_from_file(str(path).encode(), lib.llama_model_default_params())
     if not m:
         raise Failed(f"llama.cpp couldn't load {path.name}")
@@ -93,7 +92,7 @@ def cmd_tokens(rec, cfg, args) -> dict[str, list[int]]:
         g = measure.candidates(rec, [DEFAULT[0]])[0]
         lib = measure.llama_lib()
         bind(lib)
-        m = model(lib, g)
+        m = model(lib, weights.gguf_path(g["name"]))
         vocab = lib.llama_model_get_vocab(m)
         OUT.mkdir(parents=True, exist_ok=True)
         for s, p in todo.items():
@@ -146,7 +145,7 @@ def cmd_logits(rec, cfg, args) -> None:
                 continue
             if lib is None:
                 lib = measure.llama_lib()
-                m = model(lib, g)
+                m = model(lib, weights.gguf_path(g["name"]))
                 n_vocab = lib.llama_vocab_n_tokens(lib.llama_model_get_vocab(m))
             inputs = [0] + toks[:args.n - 1]
             save(OUT / f"{stem}.inputs.npy", np.array(inputs, dtype="<i4"))
@@ -183,7 +182,7 @@ def cmd_trace(rec, cfg, args) -> None:
         return True
 
     lib = measure.llama_lib()
-    m = model(lib, g)
+    m = model(lib, weights.gguf_path(g["name"]))
     cp = lib.llama_context_default_params()
     cp.n_ctx = 16
     cp.flash_attn_type = 1
@@ -233,19 +232,19 @@ def cmd_trace(rec, cfg, args) -> None:
 
 
 TINY = weights.ROOT / "engine" / "testdata"
+TINY_N = 32  # inputs: the tests read tiny.n32.*
 TINY_TEXT = "The library holds every text there is, and each one has an address of its own."
 
 
 def cmd_tiny(rec, cfg, args) -> None:
     """The tiny test model (tools/tiny.py) through llama.cpp, as `logits` runs the Q8_0 GGUF:
-    TINY_TEXT's tokens, then logits for token 0 and the first n − 1 of them (default n: 32)."""
+    logits for token 0, then TINY_TEXT's first TINY_N − 1 tokens."""
     import numpy as np
 
-    n = args.n if args.n != 512 else 32
+    n = TINY_N
     lib = measure.llama_lib()
     bind(lib)
-    gguf = TINY / "tiny.gguf"
-    m = model(lib, gguf)
+    m = model(lib, TINY / "tiny.gguf")
     vocab = lib.llama_model_get_vocab(m)
     toks = tokenize(lib, vocab, TINY_TEXT)
     if len(toks) < n - 1:
@@ -259,19 +258,14 @@ def cmd_tiny(rec, cfg, args) -> None:
 
 
 def main() -> int:
-    if Path(sys.prefix).resolve() != weights.VENV.resolve():
-        try:
-            weights.ensure_venv()
-        except Failed as e:
-            print(f"error: {e}", file=sys.stderr)
-            return 1
-        return subprocess.run([weights.VENV_PYTHON, __file__, *sys.argv[1:]]).returncode
+    if (code := weights.rerun_in_venv(__file__)) is not None:
+        return code
     sys.stdout.reconfigure(line_buffering=True, encoding="utf-8")
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--edition", default="dev")
     p.add_argument("cmd", choices=["tokens", "logits", "trace", "tiny"])
     p.add_argument("names", nargs="*", help="GGUFs from the record")
-    p.add_argument("--n", type=int, default=512, help="tokens per slice (logits; tiny: 32)")
+    p.add_argument("--n", type=int, default=512, help="tokens per slice (logits)")
     p.add_argument("--rot", action="store_true", help="leave llama.cpp's KV rotation on")
     args = p.parse_args()
     want = "0" if args.rot else "1"

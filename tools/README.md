@@ -118,7 +118,7 @@ docs/ENGINE.md, *Validation*), with gguf-py from `tools/.venv` (the version the 
 has), and prints its SHA-256. Random weights from Python's `random.Random` with a fixed seed, whose
 stream Python keeps stable, so a rerun writes the same bytes: `git status` shows no change. After
 changing it, rerun `reference.py tiny` and update the golden fingerprint in
-`engine/likely-engine/tests/tiny.rs` and `engine/likely-cli/tests/cli.rs`.
+`engine/likely-engine/tests/tiny.rs`.
 
 ```sh
 python tools/tiny.py
