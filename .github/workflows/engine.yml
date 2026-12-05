@@ -2,13 +2,11 @@
 # fingerprint drift check (ROADMAP, Phase 2) extends this workflow.
 name: engine
 
-# Pull requests only, and only when they touch the engine: a push to main would rerun what its PR
-# ran, if the PR was up to date with main before merging.
+# Pull requests only: a push to main would rerun what its PR ran, if the PR was up to date with main
+# before merging. Every pull request starts it, so that the `engine` job (the one to require in
+# branch protection) always reports; the build and tests run only when the PR touches the engine.
 on:
   pull_request:
-    paths:
-      - "engine/**"
-      - ".github/workflows/engine.yml"
 
 permissions:
   contents: read
@@ -27,7 +25,28 @@ env:
   WASMTIME_VERSION: "51.0.0"
 
 jobs:
+  # Whether the PR touches engine/ or this workflow. The checkout is the PR merged into its base, so
+  # its first parent is the base.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      engine: ${{ steps.diff.outputs.engine }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - id: diff
+        working-directory: .
+        run: |
+          if git diff --name-only HEAD^1 HEAD | grep -qE '^(engine/|\.github/workflows/engine\.yml$)'; then
+            echo engine=true >> "$GITHUB_OUTPUT"
+          else
+            echo engine=false >> "$GITHUB_OUTPUT"
+          fi
+
   check:
+    needs: changes
+    if: needs.changes.outputs.engine == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -60,3 +79,16 @@ jobs:
         run: cargo test --release -p likely-engine --target wasm32-wasip1 --target-dir target/simd
         env:
           RUSTFLAGS: -C target-feature=+simd128
+
+  # The check to require: passes when `check` passed or was skipped (no engine changes), fails
+  # otherwise. Branch protection can't require `check` itself, since a skipped job never passes.
+  engine:
+    needs: [changes, check]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - working-directory: .
+        run: |
+          echo "changes: ${{ needs.changes.result }}, check: ${{ needs.check.result }}"
+          test "${{ needs.changes.result }}" = success
+          case "${{ needs.check.result }}" in success|skipped) ;; *) exit 1 ;; esac

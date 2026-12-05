@@ -269,7 +269,8 @@ From `engine/`. Development tools, pinned: the Rust toolchain in `rust-toolchain
 installs it with its targets), and **wasmtime** at the version CI pins (`WASMTIME_VERSION` in
 `.github/workflows/engine.yml`; `cargo install wasmtime-cli --locked --version <that>`), the
 runner for the WASM tests (`.cargo/config.toml`). CI (`.github/workflows/engine.yml`) runs all of
-the following on every pull request that changes `engine/` or the workflow:
+the following on every pull request that changes `engine/` or the workflow; its `engine` job, the
+one for branch protection to require, passes on pull requests that change neither:
 
 ```sh
 cargo fmt --check && cargo clippy --all-targets -- -D warnings
