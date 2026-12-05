@@ -128,7 +128,7 @@ the tokenizer), engine commit (every kernel's operation order, `exp`), coder con
 
 - **Frozen when its first address is shared.** UI can change forever; engine changes after the
   freeze mean a new edition. No address is stable before `v1`.
-- **Links carry the edition:** `#e=v1&a=<address>&p=<page>`. A
+- **Links carry the edition:** `#e=v1&a=<address>`. A
   supported edition is served with
   its own engine and weights. An unsupported one opens the address in the current edition with a
   warning that the page differs from what was shared, and the URL switches to the current
@@ -321,16 +321,19 @@ the reader decides whether to keep pressing NEXT.
 - **Prefetch, one page ahead only:** the next page is retrieved in the background while the
   reader reads the current one (a page takes longer to read than to retrieve, until deep pages).
   It never runs further, so going deep stays the reader's choice.
-- **URL:** `#e=<edition>&a=<address>&p=<page>`. A deep link decodes up to page `p`; if the
-  document ends earlier, it shows the last page. Back/forward and ← → turn pages. (With
-  rolling context, pages past the cap have no deep link: see below.)
+- **URL:** `#e=<edition>&a=<address>`, no page: shared links and reloads open page 1.
+  Back/forward, PREV and ← move only within pages already retrieved; NEXT and → retrieve one page
+  further. No "go to page" control anywhere.
+  - **Rejected for `v1`: deep links** (`&p=<page>`). Page p means decoding every page before it,
+    so a link to page 8 (about 2,000 tokens) would spin the CPU for most of a minute before
+    showing anything. Maybe later, with a loading bar, at very low priority (ROADMAP, Phase 9).
 
-### Rolling context (after launch: ROADMAP, Phase 9)
+### Rolling context (after launch: ROADMAP, Phase 10)
 
 Lifts the link between context and document length: keep decoding past 4,096 tokens with a
 fixed-size context. Deterministic as long as the window rule is part of the edition.
 **Compatible with `v1`:** a document's first 4,096 tokens don't change, so every `v1` address
-and deep link shows the same pages, and so it can come after launch (deferred from Phase 1b: before
+shows the same pages, and so it can come after launch (deferred from Phase 1b: before
 launch it would only have added engine and UI work). Two differences, both at the cap: a
 document that ran to the cap continues past it; and a found text that reaches the cap, which
 `v1` encodes without end-of-text, decodes to that text plus a continuation, while finding it
@@ -352,11 +355,8 @@ editions) have no such case yet.
 - **No token cap:** documents run until end-of-text or until the reader stops pressing NEXT. Pages
   show no total (`PAGE 12`, not `12/16`), and the `limit` state goes away. Find uses the same window
   rule, so texts of any length can be found.
-- **No deep links past the cap,** since page p means decoding every page before it (page 1,000
-  ≈ 1¾ hours): `&p=` stays for pages within the first 4,096 tokens, as in `v1`; past them, NEXT
-  retrieves one page further, back/forward and PREV move only within pages already retrieved, and
-  a document visited earlier shows its kept pages, decoding again from the start for NEXT past
-  them. No "go to page" control anywhere.
+- **Deep links, if Phase 9 adds them, stop at the old cap:** page 1,000 would mean about 1¾ hours
+  of decoding.
 - **Rejected:** re-reading the last W tokens every step (W model steps per token); sliding in jumps
   (re-reading W tokens every so often, as one batched prefill each time: quality dips after each
   jump).

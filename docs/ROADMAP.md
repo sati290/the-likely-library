@@ -40,7 +40,8 @@ engine, from the real hosting, end to end, before the CRT look is touched.
 | 6 | Edition freeze | `v1` constants fixed, weights and engine in R2, vectors published | **Freeze** | |
 | 7 | App: the rest | Bands, settings, self-test entry, a11y, swipe | — | |
 | 8 | Launch | Public site | — | |
-| 9 | Rolling context | Documents past 4,096 tokens, every `v1` address unchanged | — | |
+| 9 | Deep links (maybe) | `&p=` links with a loading bar; very low priority | — | |
+| 10 | Rolling context | Documents past 4,096 tokens, every `v1` address unchanged | — | |
 
 ## 0. Decisions and setup ✅
 
@@ -237,14 +238,14 @@ prove the engine, the worker, the hosting and the app logic together before any 
 - [ ] Load: download with progress, Cache API, hash check; a load error shown as text.
 - [ ] Open an address, a random document, find a text and open its address; Prev / Next / Stop;
   end-of-text, and the token limit; self-test with fingerprints.
-- [ ] Pages and URL as in DESIGN.md, *Pages and navigation*: deep links,
+- [ ] Pages and URL as in DESIGN.md, *Pages and navigation*: no page in the URL,
   back/forward, keyboard keys, cuts on characters. Prefetch waits for Phase 5. The URL carries a
   development edition tag (`e=dev`); Phase 6 makes it `v1`.
 - [ ] Per-token bits available to the page (a plain number or `title` is enough here).
 - [ ] **App logic separate from the DOM:** a state machine (states as in design/UI.md) plus a thin
   view. Phase 5 swaps the view; the logic, tested with Vitest, stays.
 
-**Done when:** on the deployed site, in Chrome, Firefox and Safari, a shared deep link opens the same page with the same self-test fingerprint, and find → open
+**Done when:** on the deployed site, in Chrome, Firefox and Safari, a shared link opens the same document with the same self-test fingerprint, and find → open
 round-trips.
 
 ## 5. App: design
@@ -293,7 +294,16 @@ The "not designed yet" list in design/UI.md, each a short design round then buil
   the about band credits the model.
 - [ ] Then: share addresses.
 
-## 9. Rolling context (after launch)
+## 9. Deep links (maybe; very low priority)
+
+Rejected for `v1` (DESIGN.md, *Pages and navigation*): a deep page means decoding every page
+before it first. Possibly added after launch if that wait can be made bearable.
+
+- [ ] `&p=<page>` in the URL, within the 4,096-token cap; opening one decodes up to page p behind
+  a loading bar (pages done, time left), cancellable, and if the document ends earlier it shows
+  the last page. Needs a design pass for the loading screen.
+
+## 10. Rolling context (after launch)
 
 Documents that reach the 4,096 cap continue instead of stopping, and find takes texts of any
 length. Moved here from Phase 1b, since it keeps `v1`'s pages: the design, and what changes at the
@@ -308,8 +318,7 @@ cap, in DESIGN.md, *Rolling context*.
 - [ ] **Edition:** W and the sink rule join it. **Decide first:** rolling context inside `v1`, or
   a new edition that declares `v1` compatible (no warning, URL kept), and add that case to
   DESIGN.md, *Determinism and editions*.
-- [ ] **App:** the `limit` state goes; pages past the cap are reached only by NEXT (no deep links
-  there); page labels without a total; tests past W on the tiny test model; `reference.html` and
+- [ ] **App:** the `limit` state goes; page labels without a total; tests past W on the tiny test model; `reference.html` and
   UI.md updated.
 
 ## Open questions
