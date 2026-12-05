@@ -62,7 +62,7 @@ What follows from that:
 - **Layout:** sub-intervals in **token-id order**. There is no ordering of addresses to browse
   (no first page, no "next address"): see the rejected experiments at the end.
 - **Quirk:** end-of-text is token 0, so it owns the bottom of every interval. The empty address
-  decodes to the empty document, which costs 24 bits by probability but has a 0-character
+  decodes to the empty document, which costs about 14 bits by probability (135M) but has a 0-character
   address.
 - **Random document:** 2,048 random bits (`crypto.getRandomValues`), so a 410-character address.
   Past those bits the implicit zeros take over and the rest reads the same.
@@ -310,8 +310,18 @@ the operation order, is in [ENGINE.md](ENGINE.md).
   needs (`no_std`, fixed operation order, bits written down in our docs); each case and its
   reason is in ENGINE.md, *Our own code, and why*.
 - **GGUF loader:** ours or a light crate; parsing doesn't touch the numerics.
-- **API, deliberately thin:** `Document { open(address), step() -> (bytes, bits) }`,
-  `encode(text) -> address`, `fingerprint`. Pages are the app's business, not the engine's.
+- **API, deliberately thin:** a `Library` (weights, tokenizer, cap; never changed) and two kinds
+  of slot made from it, a `Decoder` (`open(address)`, `next() -> token, bytes, probability`) and
+  an `Encoder` (`start(text)`, `step()` until it gives the address), each with its own KV cache
+  (ENGINE.md, *API*). Pages are the app's business, not the engine's.
+  - **Rejected: one document slot owned by the engine** (open, decode and find all sharing it,
+    as the POC's memory plan had it). A find would then close the open document, and decoding
+    would disturb a find under way. Separate slots make that impossible by construction, and any
+    number of them costs nothing until made: how many the app holds is a memory question
+    (*Memory*), not the API's.
+  - **Rejected: a `Document` value borrowing the model.** A borrow ties the slot's lifetime to
+    the weights', which a worker holding state between messages can't express; slots take the
+    library on each call instead.
 - **Runs in a Web Worker** with a pull-based protocol: `load` (progress), `open(addr)`, `next`
   (streams `{bytes, bits}` per token), `stop`, `find(text)`, `selftest`. The UI thread never
   blocks.
@@ -333,9 +343,12 @@ the operation order, is in [ENGINE.md](ENGINE.md).
 the reader decides whether to keep pressing NEXT.
 
 - **Context 4,096 tokens** (the cap; after launch, also the rolling window); why, in Model and weights.
-- **One KV slot:** only the current document keeps decoder state; opening another document
-  reuses it, and so do find and self-test (the open document keeps its text). Caching other
-  documents' state would cost a full KV each for little gain.
+- **One KV slot in the budget:** the engine gives every decoder and encoder its own KV cache
+  (Engine, *API*), but 200 MB fits one at the full cap. Only the current document keeps decoder
+  state; opening another document reuses its decoder. Caching other documents' state would cost
+  a full KV each for little gain. A find running while a document stays open needs a second
+  slot, about 245 MB in all: whether the app does that, or the budget grows, is decided with the
+  app (ROADMAP, Phase 4).
 - **Retrieved text is kept** for documents visited this session (tiny). Going back shows it
   instantly; NEXT past it decodes that document again from the start.
 - **Allocated once at load:** weights plus the one KV slot. WASM memory never shrinks, so a fixed

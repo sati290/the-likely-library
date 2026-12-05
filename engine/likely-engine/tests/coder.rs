@@ -3,7 +3,7 @@
 //! script's synthetic model, rebuilt here bit for bit.
 
 use likely_engine::Fnv;
-use likely_engine::coder::{Address, Decoder, Encoder, FREQ_TOTAL, Freqs};
+use likely_engine::coder::{Address, FREQ_TOTAL, Freqs, IntervalDecoder, IntervalEncoder};
 use serde_json::Value;
 
 const VECTORS: &str = include_str!("coder-vectors.json");
@@ -84,7 +84,7 @@ impl Model {
 fn decode(c: &Value, address: Address) -> (Vec<u32>, bool, Address, Fnv) {
     let mut model = Model::new(c);
     let mut freqs = Freqs::new(model.v);
-    let mut dec = Decoder::new(address);
+    let mut dec = IntervalDecoder::new(address);
     let mut syms = Vec::new();
     let mut prev = 0;
     let mut eos = false;
@@ -104,7 +104,7 @@ fn decode(c: &Value, address: Address) -> (Vec<u32>, bool, Address, Fnv) {
 fn encode(c: &Value, syms: &[u32]) -> Address {
     let mut model = Model::new(c);
     let mut freqs = Freqs::new(model.v);
-    let mut enc = Encoder::default();
+    let mut enc = IntervalEncoder::default();
     let eos = (syms.len() < num(c, "cap") as usize).then_some(0);
     let mut prev = 0;
     for &s in syms.iter().chain(&eos) {
@@ -190,7 +190,7 @@ fn round_trips() {
 fn top_of_the_interval_is_the_last_token() {
     let mut freqs = Freqs::new(3);
     freqs.quantize(&[0.0, 0.0, 0.0]);
-    let mut dec = Decoder::new(Address::parse(&"v".repeat(40)).unwrap());
+    let mut dec = IntervalDecoder::new(Address::parse(&"v".repeat(40)).unwrap());
     for _ in 0..20 {
         assert_eq!(dec.step(&freqs), 2);
     }

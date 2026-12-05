@@ -1,5 +1,5 @@
 //! The engine built for WASM, with raw `extern "C"` exports for the bench page and the Deno runner
-//! (`engine/web/`). One engine per instance, single-threaded. Phase 3 replaces this with
+//! (`engine/web/`). One engine and one state per instance, single-threaded. Phase 3 replaces this with
 //! `wasm-bindgen` and the worker.
 //!
 //! Protocol: `alloc(len)` returns where to write the GGUF; `load(ptr, len, max_ctx)` parses it and
@@ -10,14 +10,14 @@
 use std::cell::UnsafeCell;
 
 use likely_engine::gguf::Gguf;
-use likely_engine::{Engine, Forward, Serial};
+use likely_engine::{Engine, EngineState, Forward, Serial, State};
 
-struct Global(UnsafeCell<Option<Engine<'static>>>);
+struct Global(UnsafeCell<Option<(Engine<'static>, EngineState)>>);
 // Safety: WASM here is single-threaded.
 unsafe impl Sync for Global {}
 static ENGINE: Global = Global(UnsafeCell::new(None));
 
-fn engine() -> &'static mut Engine<'static> {
+fn engine() -> &'static mut (Engine<'static>, EngineState) {
     // Safety: single-threaded, and no export holds a reference across calls.
     unsafe { (*ENGINE.0.get()).as_mut().expect("load first") }
 }
@@ -41,9 +41,10 @@ pub unsafe extern "C" fn load(ptr: *const u8, len: usize, max_ctx: usize) -> u32
         Ok(g) => g,
         Err(_) => return 1,
     };
-    match Engine::new(&g, max_ctx) {
+    match Engine::new(&g) {
         Ok(e) => {
-            unsafe { *ENGINE.0.get() = Some(e) };
+            let st = e.state(max_ctx);
+            unsafe { *ENGINE.0.get() = Some((e, st)) };
             0
         }
         Err(_) => 2,
@@ -52,23 +53,25 @@ pub unsafe extern "C" fn load(ptr: *const u8, len: usize, max_ctx: usize) -> u32
 
 #[unsafe(no_mangle)]
 pub extern "C" fn vocab() -> u32 {
-    engine().cfg().vocab as u32
+    engine().0.cfg().vocab as u32
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn reset() {
-    engine().reset();
+    engine().1.reset();
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn step(token: u32) -> *const f32 {
-    engine().step(token, &Serial).as_ptr()
+    let (e, st) = engine();
+    e.step(st, token, &Serial).as_ptr()
 }
 
 /// The logit fingerprint over `steps` steps (`likely_engine::fingerprint`).
 #[unsafe(no_mangle)]
 pub extern "C" fn fingerprint(steps: u32) -> u32 {
-    let (fp, _last) = likely_engine::fingerprint(engine(), steps as usize, &Serial);
+    let (e, st) = engine();
+    let (fp, _last) = likely_engine::fingerprint(e, st, steps as usize, &Serial);
     fp.0
 }
 

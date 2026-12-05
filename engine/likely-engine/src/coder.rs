@@ -185,15 +185,15 @@ fn shortest(low: &BigUint, high: &BigUint, k: u64) -> Address {
 }
 
 /// Decodes an address into tokens, one step at a time.
-pub struct Decoder {
+pub struct IntervalDecoder {
     address: Address,
     interval: Interval,
     fp: Fnv,
 }
 
-impl Decoder {
+impl IntervalDecoder {
     pub fn new(address: Address) -> Self {
-        Decoder {
+        IntervalDecoder {
             address,
             interval: Interval::default(),
             fp: Fnv::default(),
@@ -223,11 +223,11 @@ impl Decoder {
 
 /// Encodes tokens into an address, one step at a time.
 #[derive(Default)]
-pub struct Encoder {
+pub struct IntervalEncoder {
     interval: Interval,
 }
 
-impl Encoder {
+impl IntervalEncoder {
     /// Codes `sym` with this step's table.
     pub fn step(&mut self, freqs: &Freqs, sym: u32) {
         freqs.check_filled();

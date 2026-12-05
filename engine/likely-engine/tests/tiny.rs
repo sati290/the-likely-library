@@ -4,7 +4,9 @@
 
 use likely_engine::gguf::Gguf;
 use likely_engine::tokenizer::Tokenizer;
-use likely_engine::{Engine, Fnv, Forward, Parallel, Serial, argmax, fingerprint};
+use likely_engine::{
+    Engine, EngineState, Fnv, Forward, Parallel, Serial, State, argmax, fingerprint,
+};
 
 const GGUF: &[u8] = include_bytes!("../../testdata/tiny.gguf");
 /// llama.cpp's logits (`tools/reference.py tiny`), with their input tokens.
@@ -34,13 +36,13 @@ impl Parallel for Reversed {
     }
 }
 
-fn engine(max_ctx: usize) -> Engine<'static> {
-    Engine::new(&Gguf::parse(GGUF).unwrap(), max_ctx).unwrap()
+fn engine() -> Engine<'static> {
+    Engine::new(&Gguf::parse(GGUF).unwrap()).unwrap()
 }
 
 #[test]
 fn shape() {
-    let e = engine(1);
+    let e = engine();
     let c = e.cfg();
     assert_eq!(
         (
@@ -60,11 +62,12 @@ fn shape() {
 fn matches_llama_cpp() {
     let inputs = npy::i32s(INPUTS);
     let golden = npy::f32s(LOGITS);
-    let mut e = engine(inputs.len());
+    let e = engine();
+    let mut st = e.state(inputs.len());
     let vocab = e.cfg().vocab;
     assert_eq!(golden.len(), inputs.len() * vocab);
     for (i, (&t, want)) in inputs.iter().zip(golden.chunks_exact(vocab)).enumerate() {
-        let got = e.step(t as u32, &Serial);
+        let got = e.step(&mut st, t as u32, &Serial);
         let delta = got
             .iter()
             .zip(want)
@@ -93,12 +96,17 @@ fn forced(vocab: usize) -> Vec<u32> {
 }
 
 /// The fingerprint over `tokens`, and the number of distinct top-1 predictions.
-fn forced_run(e: &mut Engine, tokens: &[u32], par: &dyn Parallel) -> (u32, usize) {
-    e.reset();
+fn forced_run(
+    e: &Engine,
+    st: &mut EngineState,
+    tokens: &[u32],
+    par: &dyn Parallel,
+) -> (u32, usize) {
+    st.reset();
     let mut fp = Fnv::default();
     let mut top = std::collections::BTreeSet::new();
     for &t in tokens {
-        let l = e.step(t, par);
+        let l = e.step(st, t, par);
         fp.floats(l);
         top.insert(argmax(l));
     }
@@ -107,27 +115,32 @@ fn forced_run(e: &mut Engine, tokens: &[u32], par: &dyn Parallel) -> (u32, usize
 
 #[test]
 fn forced_fingerprint() {
-    let mut e = engine(256);
+    let e = engine();
+    let mut st = e.state(256);
     let tokens = forced(e.cfg().vocab);
     // Guards against a sequence or model that stops exercising varied inputs and outputs.
     let inputs = tokens
         .iter()
         .collect::<std::collections::BTreeSet<_>>()
         .len();
-    let (fp, top) = forced_run(&mut e, &tokens, &Serial);
+    let (fp, top) = forced_run(&e, &mut st, &tokens, &Serial);
     assert!(inputs >= 128, "{inputs} distinct inputs");
     assert!(top >= 32, "{top} distinct predictions");
     assert_eq!(fp, FORCED_FINGERPRINT, "{fp:08x}");
-    assert_eq!(forced_run(&mut e, &tokens, &Reversed).0, FORCED_FINGERPRINT);
+    assert_eq!(
+        forced_run(&e, &mut st, &tokens, &Reversed).0,
+        FORCED_FINGERPRINT
+    );
 }
 
 #[test]
 fn golden_fingerprint() {
-    let mut e = engine(256);
-    let (fp, last) = fingerprint(&mut e, 256, &Serial);
+    let e = engine();
+    let mut st = e.state(256);
+    let (fp, last) = fingerprint(&e, &mut st, 256, &Serial);
     assert_eq!((fp.0, last), FINGERPRINT, "{:08x}", fp.0);
     // Again after a reset, and with the work split and run out of order.
-    let (fp, last) = fingerprint(&mut e, 256, &Reversed);
+    let (fp, last) = fingerprint(&e, &mut st, 256, &Reversed);
     assert_eq!((fp.0, last), FINGERPRINT);
 }
 
