@@ -1,0 +1,58 @@
+# The engine's build, lints and tests (docs/ENGINE.md, *Building and testing*). No weights: the
+# fingerprint drift check (ROADMAP, Phase 2) extends this workflow.
+name: engine
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: engine
+
+env:
+  CARGO_TERM_COLOR: always
+  # Pinned here and in docs/ENGINE.md.
+  WASMTIME_VERSION: "51.0.0"
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      # rustup installs the pinned toolchain, targets and components from rust-toolchain.toml.
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: engine
+      - uses: bytecodealliance/actions/wasmtime/install@v1
+        with:
+          version: v${{ env.WASMTIME_VERSION }}
+      - name: Format
+        run: cargo fmt --check
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Build (native)
+        run: cargo build --release
+      - name: Build (WASM, scalar)
+        run: cargo build --release --target wasm32-unknown-unknown -p likely-wasm
+      - name: Build (WASM, SIMD128)
+        run: cargo build --release --target wasm32-unknown-unknown -p likely-wasm --target-dir target/simd
+        env:
+          RUSTFLAGS: -C target-feature=+simd128
+      - name: Test (native)
+        run: cargo test
+      - name: Test (WASM, scalar)
+        run: cargo test -p likely-engine --target wasm32-wasip1
+      - name: Test (WASM, SIMD128)
+        run: cargo test -p likely-engine --target wasm32-wasip1 --target-dir target/simd-test
+        env:
+          RUSTFLAGS: -C target-feature=+simd128
