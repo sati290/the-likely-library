@@ -29,10 +29,10 @@ engine, from the real hosting, end to end, before the CRT look is touched.
 | # | Phase | Ends with | Gate |
 |---|---|---|---|
 | 0 | Decisions and setup | Licenses, engine workspace, weights source | — |
-| 0.5 | Model and quantization | Model + GGUF chosen with llama.cpp's tools | **Choice made** |
+| 0.5 | Model and quantization | Model + GGUF chosen with llama.cpp's tools: 135M Q8_0, context 4,096 | **Choice made** (done) |
 | 1 | Engine spike | Go / no-go on our own Rust engine | **Go/no-go** |
 | 2 | Engine core | Native CLI that decodes and encodes, test vectors | Tests green natively |
-| 2.5 | Cloudflare skeleton | Worker + R2 serving a ~400 MB file with the right headers | — |
+| 2.5 | Cloudflare skeleton | Worker + R2 serving the 145 MB GGUF with the right headers | — |
 | 3 | WASM and worker | Engine in a Web Worker, bit-identical to native | **Cross-browser identical** |
 | 4 | Bare app | Full loop in an unstyled page, deployed to Cloudflare | **Full loop works** |
 | 5 | App: design | The `design/` states on top of the bare app | — |
@@ -82,7 +82,8 @@ Q8_0 for the embedding and the activations).
   [MODEL-CHOICE.md](MODEL-CHOICE.md)):
   - **Bits per token on a varied text corpus** (wiki, fiction, code): `llama-perplexity` at
     context 4,096, bits/token = log₂(perplexity). Not just a quality proxy: it *is* the library's
-    measure, the average address length per token. Again at context 512, for first pages.
+    measure, the average address length per token. Again at context 512, for first pages, and
+    for 135M Q8_0 from 1,024 to the trained 8,192 (360M Q5_0 at 2,048).
   - **KV cache:** Q8_0 vs f16, both with flash attention: Q8_0 costs at most +0.002 bits/token.
   - **Random samples at temperature 1** from token 0, read by eye, and whole random documents to
     the cap (sampled through llama.cpp's C API: `llama-completion` can't start at token 0).
@@ -102,10 +103,10 @@ Q8_0 for the embedding and the activations).
   | 360M Q5_0 | 2.934 | 268 MB | 89 MB | ~358 MB |
   | 360M Q4_0 | 3.079 | 229 MB | 89 MB | ~318 MB |
 
-- **Pick** (to do): the lowest bits per token that fits the memory budget (to confirm on the
-  oldest phone we support), with download size and engine cost in mind. The decision and its
-  reasons go in DESIGN.md, *Model and weights*; then `editions/dev.toml` keeps only the chosen
-  GGUF (and its F32 reference).
+- **Pick** (done, 2026-12-05): **135M Q8_0 at context 4,096**, chosen for size (145 MB download,
+  ~195 MB peak) over 360M's 10% fewer bits per token. The reasons and the rejected options are in
+  DESIGN.md, *Model and weights*. `editions/dev.toml` still lists every candidate, so the
+  measurements can be rerun.
 - **Speed** isn't part of this choice: it needs the real engine, and the spike measures it (its
   go/no-go is about the engine, at the model chosen here).
 
@@ -174,8 +175,7 @@ on them.
 
 - A Worker with static assets, an R2 bucket bound to it, a `/w/…` route serving R2 from the same
   origin, COOP/COEP on every response.
-- Deploy a hello-world page and a ~400 MB file (the GGUF chosen in 0.5, or a dummy of the largest
-  candidate's size, 386 MB) to check headers, range requests, caching, `Content-Length`, and that
+- Deploy a hello-world page and the GGUF chosen in 0.5 (135M Q8_0, 145 MB) to check headers, range requests, caching, `Content-Length`, and that
   it's served uncompressed.
 - Upload the chosen GGUF to public R2 and the source safetensors to the private archive; the fetch
   script switches to R2.
@@ -263,9 +263,9 @@ The "not designed yet" list in design/UI.md, each a short design round then buil
 
 ## Open questions
 
-- 135M or 360M, Q8_0, Q5_0 or Q4_0, for edition 1? (Phase 0.5: measured, to decide.)
 - Rolling context (1b): do it? (If done: W = 4,096, no cap, no deep links.)
-- Memory budget: what peak is fine on the oldest phone we want to support? (Feeds 0.5.)
+- Memory budget: is 135M Q8_0's ~195 MB plus scratch fine on the oldest phone we want to
+  support? (Chosen in 0.5 to be small; to confirm on a device in Phase 3 or 4.)
 
 **Later, once everything else is done:**
 

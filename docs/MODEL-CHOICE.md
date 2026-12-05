@@ -1,7 +1,7 @@
 # Model and quantization: the measurements
 
-Phase 0.5's comparison of the candidate GGUFs (ROADMAP.md, *0.5*). The decision and its reasons
-are in [DESIGN.md](DESIGN.md), *Model and weights*; this file holds the numbers behind it and how
+Phase 0.5's comparison of the candidate GGUFs (ROADMAP.md, *0.5*). The decision, **135M Q8_0 at
+context 4,096**, and its reasons are in [DESIGN.md](DESIGN.md), *Model and weights*; this file holds the numbers behind it and how
 they were made. Measured 2026-12-04/05.
 
 ## How

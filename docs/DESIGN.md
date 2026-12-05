@@ -136,8 +136,23 @@ the tokenizer), engine commit (every kernel's operation order, `exp`), coder con
 ## Model and weights
 
 - **SmolLM2 base** (not instruct: the library should hold general text, not assistant replies).
-  135M or 360M, Q8_0, Q5_0 or Q4_0, is chosen in Phase 0.5 by bits per token within a memory
-  budget (the measurements: [MODEL-CHOICE.md](MODEL-CHOICE.md)). English-only is accepted.
+  English-only is accepted.
+- **Chosen in Phase 0.5: SmolLM2-135M, Q8_0, context 4,096** (the measurements:
+  [MODEL-CHOICE.md](MODEL-CHOICE.md)). 3.216 bits/token on the corpus, a 145 MB download, ~195 MB
+  peak before scratch. Why:
+  - **Size first.** This is a toy: a 145 MB download and ~195 MB of memory are easy to ask of a
+    visitor and an old phone; 268–386 MB and 360–480 MB (360M) are not.
+  - **Q8_0 is free, the smaller types are not:** +0.005 bits/token against f32. Q5_0 saves 40 MB
+    for +0.07 (2%), Q4_0 53 MB for +0.33 (10%) and visible word salad.
+  - **One weight kernel** (the tied embedding is Q8_0 in every file), and the fastest of the
+    candidates: reading every weight once per token bounds it at roughly 10–15 ms/token.
+  - **Context 4,096:** each halving costs more than the last (2,048: +0.032 bits/token, 1,024:
+    +0.105), and 8,192 (the trained context) saves only 0.032 for 50 MB more KV, a quarter more
+    peak.
+  - **Rejected: 360M.** 10% fewer bits/token (2.887 at Q8_0, 2.934 at Q5_0): addresses about 14
+    base32 characters shorter per 256-token page. Not worth about twice the download and memory
+    for a toy; even 360M Q5_0 at context 2,048 (2.958, +0.024 against 4,096) peaks at ~313 MB. It
+    stays possible as a later edition.
 
   | | 135M | 360M |
   |---|---|---|
@@ -161,7 +176,7 @@ the tokenizer), engine commit (every kernel's operation order, `exp`), coder con
     llama.cpp does for these files).
   - Q5_0 and Q4_0 files keep the tied embedding at Q8_0, so the engine needs Q8_0 kernels in any
     case.
-  - **Measured in Phase 0.5** (MODEL-CHOICE.md): Q8_0 weights cost +0.005 bits/token against f32,
+  - Edition 1 is Q8_0 throughout. **Measured in Phase 0.5** (MODEL-CHOICE.md): Q8_0 weights cost +0.005 bits/token against f32,
     Q5_0 +0.05–0.07, Q4_0 +0.19 (360M) to +0.33 (135M); a Q8_0 KV cache costs at most +0.002
     against f16. Q5_0 wasn't in the plan: it joined once Q4_0 turned out that costly.
   - **K-quants don't help here** (checked in Phase 0.5): they need rows that are a multiple of
@@ -250,7 +265,8 @@ Our own forward pass in Rust, compiled natively and to WASM: about `llama2.c`'s 
 **Context and memory are decided by peak memory, not deep-page speed.** Deep pages may be slow;
 the reader decides whether to keep pressing NEXT.
 
-- **Context 4,096 tokens** (the cap, or the rolling window).
+- **Context 4,096 tokens** (the cap, or the rolling window). Measured on 135M Q8_0 (MODEL-CHOICE.md):
+  2,048 costs +0.032 bits/token, 8,192 saves 0.032 for a KV cache twice the size.
 - **One KV slot:** only the current document keeps decoder state; opening another document
   reuses it, and so do find and self-test (the open document keeps its text). Caching other
   documents' state would cost a full KV each for little gain.
