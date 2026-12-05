@@ -40,6 +40,7 @@ engine, from the real hosting, end to end, before the CRT look is touched.
 | 6 | Edition freeze | `v1` constants fixed, weights and engine in R2, vectors published | **Freeze** | |
 | 7 | App: the rest | Bands, settings, self-test entry, a11y, swipe | — | |
 | 8 | Launch | Public site | — | |
+| 9 | Rolling context | Documents past 4,096 tokens, every `v1` address unchanged | — | |
 
 ## 0. Decisions and setup ✅
 
@@ -145,18 +146,6 @@ llama.cpp.
 WASM (DESIGN.md, *Engine*). **Decided: go** (2026-12-05; ENGINE-SPIKE.md). Left over: the
 Firefox fingerprint (criterion 4), at the latest with Phase 3's cross-browser CI.
 
-### 1b. Optional: rolling context (may be skipped)
-
-The design is in DESIGN.md, *Rolling context*. If skipped, the 4,096-token cap stays.
-
-- [ ] Build the rolling KV cache with an attention sink, and the sink re-rotation with our own
-  `sin`/`cos`.
-- [ ] **Measure:** perplexity on long texts at W = 4,096 vs full context (texts up to 8,192 tokens,
-  the trained context), and ms/token at steady state (for information, not a gate).
-- [ ] **If kept:** W and the sink rule join the edition; phases 4–5 drop the `&p=` deep links and
-  the `limit` state; the cap-length tests become past-W tests; `reference.html`/UI.md get
-  updated.
-
 ## 2. Engine core
 
 Builds on Phase 1's crates (ENGINE.md), following DESIGN.md (*Coder*, *Determinism and editions*,
@@ -205,8 +194,7 @@ Builds on Phase 1's crates (ENGINE.md), following DESIGN.md (*Coder*, *Determini
     POC's algorithm since nothing in it needs changing (DESIGN.md, *Coder*).
 - [ ] **API and native CLI** (its commands: ENGINE.md, *Crates*); the CLI generates the test
   vectors.
-- [ ] **Tiny test model in the repo,** written as a GGUF with `gguf-py` by a script (rolling-window
-  tests run on it too, if 1b is kept). With it, tests for the `likely` commands that run a
+- [ ] **Tiny test model in the repo,** written as a GGUF with `gguf-py` by a script. With it, tests for the `likely` commands that run a
   model: `logits`, `ppl`, `bench`, `fingerprint`, `trace`.
 - [ ] **Tests:** everything in ENGINE.md, *Validation*, *Correctness from Phase 2 on*, up to the
   browsers (Phase 3).
@@ -248,16 +236,15 @@ prove the engine, the worker, the hosting and the app logic together before any 
   engine `.wasm` from R2 through the Worker, with COOP/COEP.
 - [ ] Load: download with progress, Cache API, hash check; a load error shown as text.
 - [ ] Open an address, a random document, find a text and open its address; Prev / Next / Stop;
-  end-of-text, and the token limit (unless 1b is kept); self-test with fingerprints.
-- [ ] Pages and URL as in DESIGN.md, *Pages and navigation*: deep links (unless 1b is kept),
+  end-of-text, and the token limit; self-test with fingerprints.
+- [ ] Pages and URL as in DESIGN.md, *Pages and navigation*: deep links,
   back/forward, keyboard keys, cuts on characters. Prefetch waits for Phase 5. The URL carries a
   development edition tag (`e=dev`); Phase 6 makes it `v1`.
 - [ ] Per-token bits available to the page (a plain number or `title` is enough here).
 - [ ] **App logic separate from the DOM:** a state machine (states as in design/UI.md) plus a thin
   view. Phase 5 swaps the view; the logic, tested with Vitest, stays.
 
-**Done when:** on the deployed site, in Chrome, Firefox and Safari, a shared link (a deep link,
-unless 1b is kept) opens the same page with the same self-test fingerprint, and find → open
+**Done when:** on the deployed site, in Chrome, Firefox and Safari, a shared deep link opens the same page with the same self-test fingerprint, and find → open
 round-trips.
 
 ## 5. App: design
@@ -278,8 +265,8 @@ Build on `design/crt.css` and `design/crt-layout.js` (ported to TS); match
 
 ## 6. Edition freeze (`v1`)
 
-- [ ] Lock the `v1` edition record (DESIGN.md, *Determinism and editions*): the 4,096 cap, or the
-  rolling-window rule if 1b was kept. The app shows the edition.
+- [ ] Lock the `v1` edition record (DESIGN.md, *Determinism and editions*), with the 4,096 cap.
+  The app shows the edition.
 - [ ] Upload the edition's weights and engine `.wasm` to R2 under immutable, hash-named keys
   (`editions/v1/…`).
 - [ ] The URL's edition goes from `dev` to `v1`, and the unsupported-edition fallback and warning go
@@ -306,9 +293,25 @@ The "not designed yet" list in design/UI.md, each a short design round then buil
   the about band credits the model.
 - [ ] Then: share addresses.
 
-## Open questions
+## 9. Rolling context (after launch)
 
-- Rolling context (1b): do it? (If done: W = 4,096, no cap, no deep links.)
+Documents that reach the 4,096 cap (16 of 48 random ones in Phase 0.5) continue instead of
+stopping, and find takes texts of any length. The design is in DESIGN.md, *Rolling context*. Moved
+here from Phase 1b: it changes nothing in a document's first 4,096 tokens, so every `v1` address,
+find and deep link stays the same, and it can wait until after launch.
+
+- [ ] Build the rolling KV cache with an attention sink, and the sink re-rotation with our own
+  `sin`/`cos`. The engine's numerics up to the cap stay exactly `v1`'s.
+- [ ] **Measure:** perplexity on long texts at W = 4,096 vs full context (texts up to 8,192 tokens,
+  the trained context), and ms/token at steady state (for information, not a gate).
+- [ ] **Check compatibility:** `v1`'s test vectors and fingerprints still pass, and a document's
+  first 4,096 tokens match `v1`'s.
+- [ ] **Edition:** W and the sink rule join it; `v1` links open in it unchanged.
+- [ ] **App:** the `limit` state goes; pages past the cap are reached only by NEXT (no deep links
+  there); page labels without a total; tests past W on the tiny test model; `reference.html` and
+  UI.md updated.
+
+## Open questions
 
 **Later, once everything else is done:**
 

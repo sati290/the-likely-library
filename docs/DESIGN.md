@@ -33,7 +33,7 @@ What follows from that:
   any one page is likely.
 - **Random documents often end on their own, but not always:** in Phase 0.5 most ended before
   the 4,096-token cap and the rest ran to it ([MODEL-CHOICE.md](MODEL-CHOICE.md)). So the
-  end-of-text page is a common sight, and so is the cap. With rolling context the ones that don't end run on.
+  end-of-text page is a common sight, and so is the cap. After launch, rolling context lets the ones that don't end run on.
   - **Rejected expectation:** that they rarely end and most run to the cap. It came from the POC,
     whose one long sample ran 2,560 tokens without end-of-text.
 - **Random pages cost far more than ordinary text,** about twice as much per token
@@ -47,9 +47,9 @@ What follows from that:
   address, and appending `0`s never changes the document. The screen shows it after a fixed `0.`
   (a point in [0, 1)). No Borges-style hall/shelf/volume formatting.
 - **Document:** decoding starts from token 0 (`<|endoftext|>`, also the BOS) and runs until the
-  model emits end-of-text or the **token cap of 4,096** is reached (no cap with rolling context,
-  see below).
-- **Find** appends end-of-text (unless the text reaches the cap, when there is one), and encodes
+  model emits end-of-text or the **token cap of 4,096** is reached (after launch, rolling context lifts
+  the cap: see below).
+- **Find** appends end-of-text (unless the text reaches the cap), and encodes
   the **standard
   tokenization**. The same text can also be reached through other token splits, so it has
   several addresses; the standard split's may not be the shortest. Accepted for v1.
@@ -123,11 +123,11 @@ end, in one Rust engine.
 
 **An edition** is everything that defines the library: model and weights (GGUF hash, which covers
 the tokenizer), engine commit (every kernel's operation order, `exp`), coder constants, token cap
-(or, with rolling context, the window rule: W and the sink). Page size is not part of it.
+(with rolling context, also the window rule: W and the sink). Page size is not part of it.
 
 - **Frozen when its first address is shared.** UI can change forever; engine changes after the
   freeze mean a new edition. No address is stable before `v1`.
-- **Links carry the edition:** `#e=v1&a=<address>&p=<page>` (no `&p=` with rolling context). A
+- **Links carry the edition:** `#e=v1&a=<address>&p=<page>`. A
   supported edition is served with
   its own engine and weights. An unsupported one opens the address in the current edition with a
   warning that the page differs from what was shared, and the URL switches to the current
@@ -289,7 +289,7 @@ the operation order, is in [ENGINE.md](ENGINE.md).
 **Context and memory are decided by peak memory, not deep-page speed.** Deep pages may be slow;
 the reader decides whether to keep pressing NEXT.
 
-- **Context 4,096 tokens** (the cap, or the rolling window); why, in Model and weights.
+- **Context 4,096 tokens** (the cap; after launch, also the rolling window); why, in Model and weights.
 - **One KV slot:** only the current document keeps decoder state; opening another document
   reuses it, and so do find and self-test (the open document keeps its text). Caching other
   documents' state would cost a full KV each for little gain.
@@ -321,13 +321,16 @@ the reader decides whether to keep pressing NEXT.
   reader reads the current one (a page takes longer to read than to retrieve, until deep pages).
   It never runs further, so going deep stays the reader's choice.
 - **URL:** `#e=<edition>&a=<address>&p=<page>`. A deep link decodes up to page `p`; if the
-  document ends earlier, it shows the last page. Back/forward and ← → turn pages. (Without
-  rolling context; with it, no `&p=`: see below.)
+  document ends earlier, it shows the last page. Back/forward and ← → turn pages. (With
+  rolling context, pages past the cap have no deep link: see below.)
 
-### Rolling context (optional: decided in Phase 1b)
+### Rolling context (after launch: ROADMAP, Phase 9)
 
 Lifts the link between context and document length: keep decoding past 4,096 tokens with a
 fixed-size context. Deterministic as long as the window rule is part of the edition.
+**Compatible with `v1`:** a document's first 4,096 tokens don't change, so every `v1` address,
+find and deep link stays the same, and it can come after launch. Deferred from Phase 1b for that
+reason: before launch it would only have added engine and UI work.
 
 - **Rolling KV cache with one attention sink** (StreamingLLM style): keep the first token (token 0
   at position 0, a natural sink) plus the last W tokens, W + 1 entries in all, and evict the
@@ -340,13 +343,13 @@ fixed-size context. Deterministic as long as the window rule is part of the edit
   reduction) rather than a table.
 - **W = 4,096,** set by memory.
 - **No token cap:** documents run until end-of-text or until the reader stops pressing NEXT. Pages
-  show `PAGE 12` instead of `12/16`, and the `limit` state goes away. Find uses the same window
+  show no total (`PAGE 12`, not `12/16`), and the `limit` state goes away. Find uses the same window
   rule, so texts of any length can be found.
-- **Nothing may jump straight to a deep page,** since page p means decoding every page before it
-  (page 1,000 ≈ 1¾ hours): the URL holds no page (`#e=…&a=…`, shared links and reloads open
-  page 1); back/forward and PREV move only within pages already retrieved, and NEXT retrieves one
-  page further; a document visited earlier shows its kept pages, and NEXT past them decodes it
-  again from the start; no "go to page" control anywhere.
+- **No deep links past the cap,** since page p means decoding every page before it (page 1,000
+  ≈ 1¾ hours): `&p=` stays for pages within the first 4,096 tokens, as in `v1`; past them, NEXT
+  retrieves one page further, back/forward and PREV move only within pages already retrieved, and
+  a document visited earlier shows its kept pages, decoding again from the start for NEXT past
+  them. No "go to page" control anywhere.
 - **Rejected:** re-reading the last W tokens every step (W model steps per token); sliding in jumps
   (re-reading W tokens every so often: needs batched prefill, and quality dips after each jump).
 
