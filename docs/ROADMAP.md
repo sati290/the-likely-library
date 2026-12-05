@@ -104,7 +104,8 @@ Q8_0 for the embedding and the activations).
   | 360M Q4_0 | 3.079 | 229 MB | 89 MB | ~318 MB |
 
 - **Pick** (done, 2026-12-05): **135M Q8_0 at context 4,096**, chosen for size (145 MB download,
-  ~195 MB peak) over 360M's 10% fewer bits per token. The reasons and the rejected options are in
+  ~195 MB peak) over 360M's 10% fewer bits per token. Memory budget set at **200 MB peak**,
+  scratch included (DESIGN.md, *Memory*). The reasons and the rejected options are in
   DESIGN.md, *Model and weights*. `editions/dev.toml` still lists every candidate, so the
   measurements can be rerun.
 - **Speed** isn't part of this choice: it needs the real engine, and the spike measures it (its
@@ -265,8 +266,6 @@ The "not designed yet" list in design/UI.md, each a short design round then buil
 ## Open questions
 
 - Rolling context (1b): do it? (If done: W = 4,096, no cap, no deep links.)
-- Memory budget: is 135M Q8_0's ~195 MB plus scratch fine on the oldest phone we want to
-  support? (Chosen in 0.5 to be small; to confirm on a device in Phase 3 or 4.)
 
 **Later, once everything else is done:**
 

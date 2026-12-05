@@ -146,8 +146,8 @@ Eight per GGUF (seeds 11–18), up to 4,096 tokens, Q8_0 KV. Bits per token over
 - **Speed:** needs the engine (Phase 1). Reading every weight once per token bounds it, so it
   scales roughly with the GGUF: by the roadmap's estimate (10–15 ms/token for 145 MB), about 18–28
   ms/token for 360M Q5_0 and 27–40 for 360M Q8_0, one thread, before attention.
-- **The memory budget:** what the oldest supported phone can afford (still an open question in
-  ROADMAP.md). Peak here is before scratch buffers.
+- **The memory budget:** set after the choice at 200 MB peak, scratch included (DESIGN.md,
+  *Memory*). Peak here is before scratch buffers.
 - **Download size:** every visitor downloads the weights once: 145 MB (135M Q8_0), 268 MB (360M
   Q5_0), 386 MB (360M Q8_0).
 - **Engine cost:** a Q8_0 file needs one weight kernel; Q5_0 and Q4_0 files need their own plus

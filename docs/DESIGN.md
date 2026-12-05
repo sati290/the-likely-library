@@ -279,6 +279,14 @@ the reader decides whether to keep pressing NEXT.
   slot in Q8_0 is 34 bytes per 32 values: 12.2 KB per token, 50 MB at 4,096 for 135M (the POC's
   fp32 KV was ~190 MB). 135M Q8_0: 145 + 50 ≈ 195 MB plus scratch. The other candidates are in
   ROADMAP.md, Phase 0.5.
+- **Budget: 200 MB peak** (decided after the Phase 0.5 choice): weights, KV and scratch together.
+  135M Q8_0 takes 144.8 + 50.1 = 194.9 MB before scratch, so scratch gets ~5 MB. A one-token step
+  needs well under 1 MB (logits are 49,152 × 4 bytes = 0.2 MB), so it fits. Two things have to
+  hold:
+  - **Batched find** (if Phase 2 confirms it's safe) is sized to fit: full logits alone are
+    0.2 MB per token in the batch.
+  - **No second copy of the weights:** the GGUF is streamed into WASM memory as it downloads,
+    not held whole in a JS buffer first, which would add 145 MB at load.
 
 ## Pages and navigation
 
