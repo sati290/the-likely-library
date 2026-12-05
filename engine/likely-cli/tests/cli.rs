@@ -347,14 +347,15 @@ fn ppl() {
     let inputs = npy::i32s(&read_testdata(TINY_INPUTS));
     let logits = npy::f32s(&read_testdata(TINY_DUMP));
     let (n, vocab) = (inputs.len(), logits.len() / inputs.len());
-    let mut nll = 0.0f64;
+    let (mut nll, mut count) = (0.0f64, 0);
     for j in n / 2..n - 1 {
+        count += 1;
         let row = &logits[j * vocab..(j + 1) * vocab];
         let m = row.iter().fold(f32::NEG_INFINITY, |m, &v| m.max(v)) as f64;
         let lse = m + row.iter().map(|&v| (v as f64 - m).exp()).sum::<f64>().ln();
         nll += lse - row[inputs[j + 1] as usize] as f64;
     }
-    let want = nll / (n / 2 - 1) as f64 / std::f64::consts::LN_2;
+    let want = nll / count as f64 / std::f64::consts::LN_2;
     let out = stdout(&likely(&[
         "ppl",
         &testdata(TINY),

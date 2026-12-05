@@ -20,8 +20,8 @@ llama.cpp (since v1.1.1's base) rotates Q, K and V by a 64 × 64 Hadamard matrix
 KV cache, and the attention output back. Our engine doesn't, so the dumps turn it off
 (LLAMA_ATTN_ROT_DISABLE=1); --rot leaves it on, as measure.py ran, into files tagged `.rot`.
 
-Files (tiny: engine/testdata/tiny.n32.*), in .cache/reference/: <slice>.tokens.npy and, per GGUF and slice, <dump>.inputs.npy and
-<dump>.logits.npy (docs/ENGINE.md, *Validation*, *Tools*).
+Files, in .cache/reference/: <slice>.tokens.npy and, per GGUF and slice, <dump>.inputs.npy and
+<dump>.logits.npy (docs/ENGINE.md, *Validation*, *Tools*). `tiny` writes engine/testdata/tiny.n32.*.
 """
 
 import argparse
@@ -241,6 +241,8 @@ def cmd_tiny(rec, cfg, args) -> None:
     logits for token 0, then TINY_TEXT's first TINY_N − 1 tokens."""
     import numpy as np
 
+    if args.rot:
+        raise Failed("the tiny model's golden logits run with the KV rotation off: no --rot")
     n = TINY_N
     lib = measure.llama_lib()
     bind(lib)
