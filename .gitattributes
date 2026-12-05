@@ -1,0 +1,3 @@
+# LF everywhere, on every platform: Prettier checks for it (endOfLine), and Windows checkouts
+# would otherwise get CRLF.
+* text=auto eol=lf

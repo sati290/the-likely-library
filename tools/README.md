@@ -74,8 +74,9 @@ each file pinned by an immutable URL and its SHA-256, downloaded once into `.cac
     unrelated document, which a library document never does.
 
   Large steps between contexts are real; differences of a few hundredths of a bit per token are
-  within these effects (MODEL-CHOICE.md, *Bits per token by context*). Cost by position from
+  within these effects (MODEL-CHOICE.md, _Bits per token by context_). Cost by position from
   token 0, within each document, would need a measurement of its own.
+
 - **Samples** start from token 0, as every document does, and draw at temperature 1 with nothing
   else (no top-k, top-p or penalties). `llama-completion` can't do that (it stops at once on a
   prompt that ends in end-of-text), so `measure.py` calls the pinned build's `llama.dll` through
@@ -91,7 +92,7 @@ run again; a changed one is. A full report takes a few hours on a desktop CPU, n
 
 ## `reference.py`: llama.cpp reference dumps for the engine (Phase 1)
 
-What the engine is checked against (docs/ENGINE.md, *Validation*), from the same pinned
+What the engine is checked against (docs/ENGINE.md, _Validation_), from the same pinned
 `llama.dll` that `measure.py` drives, into `.cache/reference/`:
 
 ```sh
@@ -100,7 +101,7 @@ python tools/reference.py logits                    # llama.cpp's logits, 512 to
 python tools/reference.py trace                     # token 0 through llama.cpp and `likely trace`
 ```
 
-The files are `.npy` (layouts: docs/ENGINE.md, *Validation*). Then, from `engine/` after
+The files are `.npy` (layouts: docs/ENGINE.md, _Validation_). Then, from `engine/` after
 `cargo build --release`: `likely logits GGUF X.logits.npy...`, `likely compare A.logits.npy
 B.logits.npy` and `likely ppl GGUF SLICE.tokens.npy` (`likely --help`).
 

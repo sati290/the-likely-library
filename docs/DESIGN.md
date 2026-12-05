@@ -8,15 +8,15 @@ what it measured and what it ruled out is at the end ([The POC](#the-poc)).
 
 ## The idea
 
-A library of every possible text, browsable by address, in the spirit of Borges' *Library of
-Babel*, with one change: address length follows a language model's probabilities. Likely text sits
+A library of every possible text, browsable by address, in the spirit of Borges' _Library of
+Babel_, with one change: address length follows a language model's probabilities. Likely text sits
 at short addresses and noise is pushed out to very long ones.
 
 The mechanism is arithmetic coding driven by a language model:
 
 - **Address → document (decoding):** read the address as a bitstream and run the arithmetic
-  *decoder*, using the model's next-token distribution at each step.
-- **Text → address (find):** run the arithmetic *encoder* on the text; the address is the
+  _decoder_, using the model's next-token distribution at each step.
+- **Text → address (find):** run the arithmetic _encoder_ on the text; the address is the
   shortest bitstring that decodes back to it.
 - **A text's shortest address ≈ −log₂ P(text) bits,** i.e. how surprising the model finds it.
 
@@ -24,11 +24,11 @@ What follows from that:
 
 - **Random addresses read like plausible text, not noise.** Decoding random bits is sampling from
   the model at temperature 1. Gibberish exists, but only at long addresses.
-- **The guarantee runs one way.** Every *text* gets an address about as long as its cost. A short
-  *address*, however, is not a likely page: once its few bits are used up, the rest is an ordinary
+- **The guarantee runs one way.** Every _text_ gets an address about as long as its cost. A short
+  _address_, however, is not a likely page: once its few bits are used up, the rest is an ordinary
   random sample seeded by the address.
 - **The most likely texts are dull and repetitive.** The single most probable sequence is not a
-  *typical* one: a loop pays a few bits to start and is then nearly free, while fluent text pays a
+  _typical_ one: a loop pays a few bits to start and is then nearly free, while fluent text pays a
   steady few bits per token. Fluent text dominates because there is so much of it, not because
   any one page is likely.
 - **Random documents often end on their own, but not always:** in Phase 0.5 most ended before
@@ -71,7 +71,7 @@ An arithmetic coder over exact integers, driven by the model's logits, in the Ru
 must be **consistent with itself on every platform**: the edition's test vectors define it, not
 the POC. It keeps **the POC's algorithm and constants** (`poc/coder.js`, `poc/library.js`) anyway,
 since nothing in them is slow or worth changing, so `coder.js` serves as an independent test
-oracle for the port. The procedure and its constants are in [ENGINE.md](ENGINE.md), *Coder*. What
+oracle for the port. The procedure and its constants are in [ENGINE.md](ENGINE.md), _Coder_. What
 it guarantees, and why:
 
 - **Our own `exp`, in f64,** from `+ − × ÷` and rounding only, since `Math.exp` may differ
@@ -97,7 +97,7 @@ it guarantees, and why:
 
 ## Determinism and editions
 
-The engine's exact arithmetic *is* the library: a different kernel, reduction order or library
+The engine's exact arithmetic _is_ the library: a different kernel, reduction order or library
 version gives different logits and re-addresses every document. So the numerics are ours, end to
 end, in one Rust engine.
 
@@ -160,7 +160,8 @@ the tokenizer), engine commit (every kernel's operation order, `exp`), coder con
   Both are plain Llama (RMSNorm, RoPE, grouped-query attention, SwiGLU), vocab 49,152, trained
   context 8,192, input embedding tied to the output layer, head dim 64. 135M: 30 layers of width
   576, 9 heads / 3 KV heads; 360M: 32 layers of width 960, 15 / 5. 135M's full shape is in
-  ENGINE.md, *Model shape*.
+  ENGINE.md, _Model shape_.
+
 - **Tokenizer:** byte-level BPE (`gpt2` model, `smollm` pre-tokenizer), so any input tokenizes.
   Vocab and merges are read from the GGUF metadata: one file, one hash for weights and tokenizer.
   Token 0 is both BOS and EOS.
@@ -249,24 +250,24 @@ the operation order, is in [ENGINE.md](ENGINE.md).
   moves by a whole quantization step, and from there the two runs carry independent rounding
   noise, as far apart as each is from f32. The criterion now checks agreement up to the first
   differing rounding, and that our quantization is no worse than llama.cpp's against f32
-  (ENGINE-SPIKE.md, *Criteria*).
+  (ENGINE-SPIKE.md, _Criteria_).
 
 - **KV cache in WASM memory, appended in place:** attention only reads it. (The POC's slowdown with
   depth was the off-the-shelf design copying the whole cache every token.)
   - **Rejected expectation: ms/token flat with depth** (the spike's first go criterion). Without
     the copy the POC's slowdown goes, but attention still reads every cached position, about as
     much work as the weights at 4,096, so time per token still grows with depth. The criterion is
-    now ≤ 30 ms/token at 4,096, growing through attention only (ENGINE-SPIKE.md, *Criteria*).
+    now ≤ 30 ms/token at 4,096, growing through attention only (ENGINE-SPIKE.md, _Criteria_).
 - **Native build, same bits:** a CLI for test vectors, bulk encoding and offline checks of any
   address.
   - **Rejected: our own binary formats for the reference files** (the spike's `LKLOG`/`LKTOK`:
     a magic, counts, then raw arrays, parsed by hand with no bounds checks). Replaced by `.npy`:
     numpy writes and reads it, any tool can look inside, and the CLI's reader checks every
     length, so a bad file is an error rather than a panic. Reference files: ENGINE.md,
-    *Validation*.
+    _Validation_.
 - **Crates where they're as good:** our own code only where a crate can't give what an edition
   needs (`no_std`, fixed operation order, bits written down in our docs); each case and its
-  reason is in ENGINE.md, *Our own code, and why*.
+  reason is in ENGINE.md, _Our own code, and why_.
 - **GGUF loader:** ours or a light crate; parsing doesn't touch the numerics.
 - **API, deliberately thin:** `Document { open(address), step() -> (bytes, bits) }`,
   `encode(text) -> address`, `fingerprint`. Pages are the app's business, not the engine's.
@@ -300,14 +301,14 @@ the reader decides whether to keep pressing NEXT.
   pool makes peak memory independent of what the reader does, and a device that can't afford it
   fails on the boot screen, not mid-document.
 - **Peak ≈ weights + one KV slot + scratch** (activations, logits, find's batch buffers). The KV
-  slot in Q8_0 is 50.1 MB at 4,096 for 135M (layout: ENGINE.md, *KV cache*; the POC's fp32 KV
+  slot in Q8_0 is 50.1 MB at 4,096 for 135M (layout: ENGINE.md, _KV cache_; the POC's fp32 KV
   was ~190 MB). The other candidates are in MODEL-CHOICE.md.
 - **Budget: 200 MB peak** (decided after the Phase 0.5 choice): weights, KV and scratch together.
   135M Q8_0 takes 144.8 + 50.1 = 194.9 MB before scratch, so scratch gets ~5 MB. A one-token step
   needs well under 1 MB (logits are 49,152 × 4 bytes = 0.2 MB), so it fits. Two things have to
   hold:
   - **Batched find** is sized to fit: full logits alone are 0.2 MB per token in the batch.
-  - **No second copy of the weights** (Engine, *Loading*): holding the GGUF whole in a JS buffer
+  - **No second copy of the weights** (Engine, _Loading_): holding the GGUF whole in a JS buffer
     first would add 145 MB at load.
 
 ## Pages and navigation
@@ -381,7 +382,7 @@ editions) have no such case yet.
   its dev server is configured to send COOP/COEP (`server.headers`); `wrangler dev` for a
   production-like check.
 - **Rust → WASM via `wasm-bindgen`;** one script builds the WASM, then the app.
-- **Tests:** Rust tests and test vectors for the engine (ENGINE.md, *Validation*); Vitest for TS
+- **Tests:** Rust tests and test vectors for the engine (ENGINE.md, _Validation_); Vitest for TS
   logic (paging, URL state, state machine); Playwright for the cross-browser fingerprint check.
 - **Repository:** `engine/` (Cargo workspace, crates in ENGINE.md; Rust pinned in
   `rust-toolchain.toml` since the engine build is part of an edition), `app/` (an npm workspace
@@ -398,7 +399,7 @@ Specified in [design/UI.md](design/UI.md), with `crt.css`, `crt-layout.js` and `
 (every state, fake data) next to it. In short: a phosphor CRT terminal in the style of an 80s
 library catalogue terminal; function keys that are also buttons, no typed commands; a 26-row grid
 fitted to the screen; surprisal shading (a token's brightness follows its cost in bits). Pages are
-*retrieved*, never written or generated. Round 1 of the design exploration is at git tag
+_retrieved_, never written or generated. Round 1 of the design exploration is at git tag
 `design-round-1`.
 
 ## The POC
@@ -436,17 +437,18 @@ spike compares against.
 - **Profile** (KV cache built to a given context, then 20 single-token steps):
 
   | Context | ms/token | KV cache (fp32) |
-  |---|---|---|
-  | 16 | 20.7 | 2 MB |
-  | 512 | 27.1 | 25 MB |
-  | 1,024 | 34.0 | 48 MB |
-  | 2,048 | 51.8 | 95 MB |
-  | 3,072 | 71.3 | 142 MB |
+  | ------- | -------- | --------------- |
+  | 16      | 20.7     | 2 MB            |
+  | 512     | 27.1     | 25 MB           |
+  | 1,024   | 34.0     | 48 MB           |
+  | 2,048   | 51.8     | 95 MB           |
+  | 3,072   | 71.3     | 142 MB          |
 
   ≈ 20.5 ms + 16.5 µs per context token (so ≈ 88 ms at 4,096), nearly all inside the model call. **Cause: copying the KV
   cache.** Each step ONNX Runtime Web copies the whole cache from JS into WASM memory, concatenates
   past + new into a fresh tensor, and copies the result back out (a 142 MB copy took 14–18 ms; three
   of them explain most of the +50 ms at 3,072). Its WASM backend can't keep outputs in WASM memory.
+
 - **4 threads:** deterministic (same fingerprints as 1 thread up to 1,024 tokens) but no real gain
   (48.6 vs 43.7 tok/s on page 1, 29.7 vs 30.0 at 1,024): single-token matrix-vector work splits
   poorly, and threads don't touch the copies.

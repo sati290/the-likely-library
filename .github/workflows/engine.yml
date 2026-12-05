@@ -22,7 +22,7 @@ defaults:
 env:
   CARGO_TERM_COLOR: always
   # The one pin; docs/ENGINE.md points here.
-  WASMTIME_VERSION: "51.0.0"
+  WASMTIME_VERSION: '51.0.0'
 
 jobs:
   # Whether the PR touches engine/ or this workflow. The checkout is the PR merged into its base, so

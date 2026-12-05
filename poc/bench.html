@@ -1,74 +1,120 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<title>LoE bench</title>
-<style>body { font: 13px/1.5 ui-monospace, Consolas, monospace; padding: 16px; } pre { white-space: pre-wrap; }</style>
-</head>
-<body>
-<p>Decodes a fixed address token by token with <code>?threads=N</code> ONNX Runtime threads
-(<code>?tokens=</code>, <code>?addr=</code> optional) and prints per-segment speed plus a
-fingerprint of every quantized probability table. Same fingerprint = same library.</p>
-<pre id="out">starting…</pre>
-<script type="module">
-import { AutoModelForCausalLM, Tensor, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
-import { quantize, Interval, symbolAt, fromAddress } from './coder.js';
+  <head>
+    <meta charset="utf-8" />
+    <title>LoE bench</title>
+    <style>
+      body {
+        font:
+          13px/1.5 ui-monospace,
+          Consolas,
+          monospace;
+        padding: 16px;
+      }
+      pre {
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <p>
+      Decodes a fixed address token by token with <code>?threads=N</code> ONNX Runtime threads
+      (<code>?tokens=</code>, <code>?addr=</code> optional) and prints per-segment speed plus a
+      fingerprint of every quantized probability table. Same fingerprint = same library.
+    </p>
+    <pre id="out">starting…</pre>
+    <script type="module">
+      import {
+        AutoModelForCausalLM,
+        Tensor,
+        env,
+      } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
+      import { quantize, Interval, symbolAt, fromAddress } from './coder.js';
 
-const q = new URLSearchParams(location.search);
-const threads = parseInt(q.get('threads') || '1', 10);
-const N = parseInt(q.get('tokens') || '1024', 10);
-const addr = q.get('addr') || 'g';
-const dtype = q.get('dtype') || 'q8';
-const out = document.getElementById('out');
-const log = (s) => { out.textContent += '\n' + s; };
-out.textContent = `dtype=${dtype} threads=${threads} tokens=${N} addr=${addr} crossOriginIsolated=${self.crossOriginIsolated}`;
+      const q = new URLSearchParams(location.search);
+      const threads = parseInt(q.get('threads') || '1', 10);
+      const N = parseInt(q.get('tokens') || '1024', 10);
+      const addr = q.get('addr') || 'g';
+      const dtype = q.get('dtype') || 'q8';
+      const out = document.getElementById('out');
+      const log = (s) => {
+        out.textContent += '\n' + s;
+      };
+      out.textContent = `dtype=${dtype} threads=${threads} tokens=${N} addr=${addr} crossOriginIsolated=${self.crossOriginIsolated}`;
 
-env.allowLocalModels = false;
-env.backends.onnx.wasm.numThreads = threads;
-const model = await AutoModelForCausalLM.from_pretrained('onnx-community/SmolLM2-135M-ONNX',
-  { revision: 'd0ae6834f1df45e0e95b5fdae95e536f9ca7cd3f', dtype, device: 'wasm' });
+      env.allowLocalModels = false;
+      env.backends.onnx.wasm.numThreads = threads;
+      const model = await AutoModelForCausalLM.from_pretrained('onnx-community/SmolLM2-135M-ONNX', {
+        revision: 'd0ae6834f1df45e0e95b5fdae95e536f9ca7cd3f',
+        dtype,
+        device: 'wasm',
+      });
 
-const { v, n } = fromAddress(addr);
-const iv = new Interval();
-const freq = new Uint32Array(49152);
-let past = null, pos = 0, fp = 0x811c9dc5;
-const step = async (tok) => {
-  pos++;
-  const inputs = {
-    input_ids: new Tensor('int64', BigInt64Array.of(BigInt(tok)), [1, 1]),
-    attention_mask: new Tensor('int64', new BigInt64Array(pos).fill(1n), [1, pos]),
-  };
-  if (past) inputs.past_key_values = past;
-  const o = await model(inputs);
-  past = model.getPastKeyValues(o, past);
-  if (o.logits.type !== 'float16') return o.logits.data;
-  const h = o.logits.data, f = new Float32Array(h.length); // exact fp16 -> fp32
-  for (let i = 0; i < h.length; i++) {
-    const x = h[i], s = x & 0x8000 ? -1 : 1, e = (x >> 10) & 31, m = x & 1023;
-    f[i] = e === 0 ? s * m * 2 ** -24 : e === 31 ? (m ? NaN : s * Infinity) : s * (1024 + m) * 2 ** (e - 25);
-  }
-  return f;
-};
-let logits = await step(0);
-let t0 = performance.now(), seg = 256;
-const results = [];
-for (let i = 0; i < N; i++) {
-  const T = quantize(logits, freq);
-  for (let j = 0; j < freq.length; j++) { fp ^= freq[j]; fp = Math.imul(fp, 0x01000193); }
-  const { sym, cum } = symbolAt(freq, iv.target(v, n, T));
-  iv.narrow(cum, freq[sym], T);
-  if (sym === 0) { log(`EOS at ${i}`); break; }
-  logits = await step(sym);
-  if ((i + 1) % seg === 0) {
-    const s = (performance.now() - t0) / 1000;
-    const r = { upTo: i + 1, tokPerSec: +(seg / s).toFixed(1), fp: (fp >>> 0).toString(16).padStart(8, '0') };
-    results.push(r);
-    log(JSON.stringify(r));
-    t0 = performance.now();
-  }
-}
-window.__bench = { threads, results, done: true };
-log('done');
-</script>
-</body>
+      const { v, n } = fromAddress(addr);
+      const iv = new Interval();
+      const freq = new Uint32Array(49152);
+      let past = null,
+        pos = 0,
+        fp = 0x811c9dc5;
+      const step = async (tok) => {
+        pos++;
+        const inputs = {
+          input_ids: new Tensor('int64', BigInt64Array.of(BigInt(tok)), [1, 1]),
+          attention_mask: new Tensor('int64', new BigInt64Array(pos).fill(1n), [1, pos]),
+        };
+        if (past) inputs.past_key_values = past;
+        const o = await model(inputs);
+        past = model.getPastKeyValues(o, past);
+        if (o.logits.type !== 'float16') return o.logits.data;
+        const h = o.logits.data,
+          f = new Float32Array(h.length); // exact fp16 -> fp32
+        for (let i = 0; i < h.length; i++) {
+          const x = h[i],
+            s = x & 0x8000 ? -1 : 1,
+            e = (x >> 10) & 31,
+            m = x & 1023;
+          f[i] =
+            e === 0
+              ? s * m * 2 ** -24
+              : e === 31
+                ? m
+                  ? NaN
+                  : s * Infinity
+                : s * (1024 + m) * 2 ** (e - 25);
+        }
+        return f;
+      };
+      let logits = await step(0);
+      let t0 = performance.now(),
+        seg = 256;
+      const results = [];
+      for (let i = 0; i < N; i++) {
+        const T = quantize(logits, freq);
+        for (let j = 0; j < freq.length; j++) {
+          fp ^= freq[j];
+          fp = Math.imul(fp, 0x01000193);
+        }
+        const { sym, cum } = symbolAt(freq, iv.target(v, n, T));
+        iv.narrow(cum, freq[sym], T);
+        if (sym === 0) {
+          log(`EOS at ${i}`);
+          break;
+        }
+        logits = await step(sym);
+        if ((i + 1) % seg === 0) {
+          const s = (performance.now() - t0) / 1000;
+          const r = {
+            upTo: i + 1,
+            tokPerSec: +(seg / s).toFixed(1),
+            fp: (fp >>> 0).toString(16).padStart(8, '0'),
+          };
+          results.push(r);
+          log(JSON.stringify(r));
+          t0 = performance.now();
+        }
+      }
+      window.__bench = { threads, results, done: true };
+      log('done');
+    </script>
+  </body>
 </html>

@@ -6,11 +6,11 @@ measured against each, and the decision.
 ## Decision: go (2026-12-05)
 
 All six criteria are met, Firefox's fingerprint still to check (Phase 3's cross-browser CI at the
-latest). The engine is ours; the llama.cpp fallback (DESIGN.md, *Engine*) isn't needed.
+latest). The engine is ours; the llama.cpp fallback (DESIGN.md, _Engine_) isn't needed.
 
 ## Criteria
 
-Set before the spike; the checks use ENGINE.md's *Validation*, *Tools*.
+Set before the spike; the checks use ENGINE.md's _Validation_, _Tools_.
 
 **Go** when all of these hold:
 
@@ -23,7 +23,7 @@ Set before the spike; the checks use ENGINE.md's *Validation*, *Tools*.
    dumps, our KL to llama.cpp's F32 run is no larger than llama.cpp's own Q8_0 run's (within
    10%), and top-1 disagreements with llama.cpp's Q8_0 run happen only at near-ties, as above.
    (Rewritten during the spike: the first version can't be met by any engine that doesn't copy
-   ggml's float order, DESIGN.md, *Engine*.)
+   ggml's float order, DESIGN.md, _Engine_.)
 3. **Bits per token match:** `likely ppl` within 0.005 bits/token of `llama-perplexity` with a
    Q8_0 KV cache, per corpus slice, on the same chunks: a few chunks per slice are enough,
    against llama-perplexity's running estimate after those chunks (for scale, a Q8_0 instead of
@@ -35,12 +35,12 @@ Set before the spike; the checks use ENGINE.md's *Validation*, *Tools*.
    Time grows with depth only through attention, never through copying: ms/token is linear in
    depth, and a profile at 4,096 puts the rise from depth 16 in attention. Estimate: reading
    every weight once per token bounds one thread at roughly 10–15 ms/token (145 MB), and
-   attention at 4,096 adds about as much work again (ENGINE.md, *Kernels and operation order*).
-6. **Fits:** peak WASM memory ≤ 200 MB (DESIGN.md, *Memory*).
+   attention at 4,096 adds about as much work again (ENGINE.md, _Kernels and operation order_).
+6. **Fits:** peak WASM memory ≤ 200 MB (DESIGN.md, _Memory_).
 
 A failed 1–4 is a bug to find, not a verdict, unless it turns out to be inherent to our
 approach. **No-go** if 5 or 6 can't be met after the spike's open choices are tried (block order,
-`exp` precision, threads): fall back to llama.cpp in WASM (DESIGN.md, *Engine*).
+`exp` precision, threads): fall back to llama.cpp in WASM (DESIGN.md, _Engine_).
 
 ## Results
 
@@ -63,13 +63,13 @@ against llama.cpp `v1.1.1`.
    2.7.8 with the scalar and the SIMD128 builds, and in Chromium 156 (the bench page).
 5. **Met.** ms/token at depth 16 / 1,024 / 4,076 (20 steps each):
 
-   | Where | 16 | 1,024 | 4,076 |
-   |---|---:|---:|---:|
-   | WASM SIMD, Chromium 156, 1 thread | 13.4 | 16.4 | **24.3** |
-   | WASM SIMD, Deno 2.7.8, 1 thread | 15.1 | 17.6 | 26.2 |
-   | Native, 1 thread | 9.8 | 14.5 | 30.9 |
-   | Native, 4 threads | 4.4 | 11.4 | 21.1 |
-   | WASM scalar, Deno (4,096-step average) | | 85 | |
+   | Where                                  |   16 | 1,024 |    4,076 |
+   | -------------------------------------- | ---: | ----: | -------: |
+   | WASM SIMD, Chromium 156, 1 thread      | 13.4 |  16.4 | **24.3** |
+   | WASM SIMD, Deno 2.7.8, 1 thread        | 15.1 |  17.6 |     26.2 |
+   | Native, 1 thread                       |  9.8 |  14.5 |     30.9 |
+   | Native, 4 threads                      |  4.4 |  11.4 |     21.1 |
+   | WASM scalar, Deno (4,096-step average) |      |    85 |          |
 
    No profile was taken: the rise is attention's by construction (nothing is copied per token,
    the KV cache is appended in place, and attention is the only work that grows with depth), and
@@ -77,8 +77,9 @@ against llama.cpp `v1.1.1`.
    1,024 to 4,076). Natively the matvecs are scalar code
    (auto-vectorized), hence native attention is slower than WASM's SIMD at 4,096. Two steps got
    WASM there: attention scores as a SIMD matvec over the head's keys (it was a scalar dot per
-   position), and the i16 matvec (*Kernels and operation order*; it took depth 16 from 16.6 to
+   position), and the i16 matvec (_Kernels and operation order_; it took depth 16 from 16.6 to
    15.1 and 4,076 from 30.1 to 26.2 in Deno).
+
 6. **Met.** WASM memory 196.9 MB with the KV cache for 4,096 positions (weights 144.8, KV 50.1,
    the rest scratch, the f16 table and the allocator). Not counted: the bench page and the Deno
    runner also hold the whole GGUF in a JS buffer while loading (≈ 340 MB at peak); streaming it

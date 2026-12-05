@@ -1,0 +1,4 @@
+# npm writes it.
+package-lock.json
+# Claude Code's worktrees: checkouts of other branches.
+.claude/worktrees/

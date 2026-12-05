@@ -7,13 +7,17 @@
 // Usage: import { watchLayout } from './crt-layout.js'; watchLayout(document.body);
 
 export function fitLayout(root = document.body) {
-  const cs = getComputedStyle(root), px = (v) => parseFloat(cs.getPropertyValue(v));
-  const W = innerWidth, H = innerHeight;
-  const pad = px('--pad'), gap = px('--gap'), bezel = px('--bezel');
-  const byHeight = (H - 2 * pad - 2 * bezel) * 4 / 3 + 2 * bezel; // monitor width that fits the height
+  const cs = getComputedStyle(root),
+    px = (v) => parseFloat(cs.getPropertyValue(v));
+  const W = innerWidth,
+    H = innerHeight;
+  const pad = px('--pad'),
+    gap = px('--gap'),
+    bezel = px('--bezel');
+  const byHeight = ((H - 2 * pad - 2 * bezel) * 4) / 3 + 2 * bezel; // monitor width that fits the height
   const stacked = (W - byHeight - 4 * gap) / 2 < px('--band-min');
   const width = Math.min(px('--cap'), stacked ? Math.min(byHeight, W - 2 * gap) : byHeight);
-  const row = (width - 2 * bezel) * 3 / 4 / px('--rows');
+  const row = ((width - 2 * bezel) * 3) / 4 / px('--rows');
   const mobile = row < px('--min-row');
   root.classList.toggle('crt-mobile', mobile);
   root.classList.toggle('crt-stacked', stacked && !mobile);
@@ -38,7 +42,10 @@ export function watchLayout(root = document.body, onChange = () => {}) {
 // CSS `field-sizing: content` does this where supported; this covers the other browsers.
 export function autoSize(textarea) {
   if (CSS.supports('field-sizing', 'content')) return;
-  const fit = () => { textarea.style.height = 'auto'; textarea.style.height = textarea.scrollHeight + 'px'; };
+  const fit = () => {
+    textarea.style.height = 'auto';
+    textarea.style.height = textarea.scrollHeight + 'px';
+  };
   textarea.addEventListener('input', fit);
   addEventListener('resize', fit);
   fit();

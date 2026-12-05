@@ -1,235 +1,392 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>The Likely Library (POC)</title>
-<style>
-  :root { --ink:#2a2520; --paper:#f4efe6; --muted:#7a6f62; --line:#d8cfc0; --accent:#8a3b12; }
-  * { box-sizing: border-box; }
-  body { margin:0; background:var(--paper); color:var(--ink); font: 16px/1.5 Georgia, serif; }
-  main { max-width: 860px; margin: 0 auto; padding: 24px 20px 64px; }
-  h1 { font-weight: normal; letter-spacing: .04em; margin: 0 0 4px; }
-  .sub { color: var(--muted); margin: 0 0 20px; font-style: italic; }
-  .status { font: 13px/1.4 ui-monospace, Consolas, monospace; color: var(--muted); min-height: 1.4em; margin-bottom: 16px; }
-  section { border-top: 1px solid var(--line); padding: 16px 0; }
-  h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); font-weight: normal; margin: 0 0 10px; }
-  textarea { width: 100%; font: 13px/1.4 ui-monospace, Consolas, monospace; background: #fbf8f2; color: var(--ink);
-             border: 1px solid var(--line); border-radius: 4px; padding: 8px; resize: vertical; }
-  #addr { height: 4.5em; word-break: break-all; }
-  #query { height: 6em; font-family: Georgia, serif; font-size: 15px; }
-  .row { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; align-items: center; }
-  button { font: 14px Georgia, serif; padding: 6px 14px; border: 1px solid var(--accent); background: transparent;
-           color: var(--accent); border-radius: 4px; cursor: pointer; }
-  button:hover:not(:disabled) { background: var(--accent); color: var(--paper); }
-  button:disabled { opacity: .4; cursor: default; }
-  .page { white-space: pre-wrap; word-wrap: break-word; background: #fffdf8; border: 1px solid var(--line);
-          padding: 24px 28px; min-height: 12em; margin-top: 12px; font-size: 16px; line-height: 1.6; }
-  .meta { font: 12px/1.5 ui-monospace, Consolas, monospace; color: var(--muted); margin-top: 8px; word-break: break-all; }
-  .meta b { color: var(--ink); font-weight: normal; }
-  .err { color: #a11; }
-  a { color: var(--accent); }
-  .pager { justify-content: center; }
-  .pageNo { font-style: italic; color: var(--muted); min-width: 16em; text-align: center; }
-</style>
-</head>
-<body>
-<main>
-  <h1>The Likely Library</h1>
-  <p class="sub">Every text has an address. The more likely the text, the shorter its address.</p>
-  <div class="status" id="status">Loading…</div>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>The Likely Library (POC)</title>
+    <style>
+      :root {
+        --ink: #2a2520;
+        --paper: #f4efe6;
+        --muted: #7a6f62;
+        --line: #d8cfc0;
+        --accent: #8a3b12;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font:
+          16px/1.5 Georgia,
+          serif;
+      }
+      main {
+        max-width: 860px;
+        margin: 0 auto;
+        padding: 24px 20px 64px;
+      }
+      h1 {
+        font-weight: normal;
+        letter-spacing: 0.04em;
+        margin: 0 0 4px;
+      }
+      .sub {
+        color: var(--muted);
+        margin: 0 0 20px;
+        font-style: italic;
+      }
+      .status {
+        font:
+          13px/1.4 ui-monospace,
+          Consolas,
+          monospace;
+        color: var(--muted);
+        min-height: 1.4em;
+        margin-bottom: 16px;
+      }
+      section {
+        border-top: 1px solid var(--line);
+        padding: 16px 0;
+      }
+      h2 {
+        font-size: 15px;
+        text-transform: uppercase;
+        letter-spacing: 0.12em;
+        color: var(--muted);
+        font-weight: normal;
+        margin: 0 0 10px;
+      }
+      textarea {
+        width: 100%;
+        font:
+          13px/1.4 ui-monospace,
+          Consolas,
+          monospace;
+        background: #fbf8f2;
+        color: var(--ink);
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        padding: 8px;
+        resize: vertical;
+      }
+      #addr {
+        height: 4.5em;
+        word-break: break-all;
+      }
+      #query {
+        height: 6em;
+        font-family: Georgia, serif;
+        font-size: 15px;
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+        margin-top: 8px;
+        flex-wrap: wrap;
+        align-items: center;
+      }
+      button {
+        font:
+          14px Georgia,
+          serif;
+        padding: 6px 14px;
+        border: 1px solid var(--accent);
+        background: transparent;
+        color: var(--accent);
+        border-radius: 4px;
+        cursor: pointer;
+      }
+      button:hover:not(:disabled) {
+        background: var(--accent);
+        color: var(--paper);
+      }
+      button:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+      .page {
+        white-space: pre-wrap;
+        word-wrap: break-word;
+        background: #fffdf8;
+        border: 1px solid var(--line);
+        padding: 24px 28px;
+        min-height: 12em;
+        margin-top: 12px;
+        font-size: 16px;
+        line-height: 1.6;
+      }
+      .meta {
+        font:
+          12px/1.5 ui-monospace,
+          Consolas,
+          monospace;
+        color: var(--muted);
+        margin-top: 8px;
+        word-break: break-all;
+      }
+      .meta b {
+        color: var(--ink);
+        font-weight: normal;
+      }
+      .err {
+        color: #a11;
+      }
+      a {
+        color: var(--accent);
+      }
+      .pager {
+        justify-content: center;
+      }
+      .pageNo {
+        font-style: italic;
+        color: var(--muted);
+        min-width: 16em;
+        text-align: center;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>The Likely Library</h1>
+      <p class="sub">
+        Every text has an address. The more likely the text, the shorter its address.
+      </p>
+      <div class="status" id="status">Loading…</div>
 
-  <section>
-    <h2>Open an address</h2>
-    <textarea id="addr" spellcheck="false" placeholder="base32 address (0-9, a-v)"></textarea>
-    <div class="row">
-      <button id="open" disabled>Open</button>
-      <button id="random" disabled>Random document</button>
-      <button id="stop" disabled>Stop</button>
-    </div>
-    <div class="page" id="page"></div>
-    <div class="row pager">
-      <button id="prev" disabled title="Previous page (← key)">← Prev</button>
-      <span id="pageNo" class="pageNo"></span>
-      <button id="next" disabled title="Next page (→ key)">Next →</button>
-    </div>
-    <div class="meta" id="pageMeta"></div>
-  </section>
+      <section>
+        <h2>Open an address</h2>
+        <textarea id="addr" spellcheck="false" placeholder="base32 address (0-9, a-v)"></textarea>
+        <div class="row">
+          <button id="open" disabled>Open</button>
+          <button id="random" disabled>Random document</button>
+          <button id="stop" disabled>Stop</button>
+        </div>
+        <div class="page" id="page"></div>
+        <div class="row pager">
+          <button id="prev" disabled title="Previous page (← key)">← Prev</button>
+          <span id="pageNo" class="pageNo"></span>
+          <button id="next" disabled title="Next page (→ key)">Next →</button>
+        </div>
+        <div class="meta" id="pageMeta"></div>
+      </section>
 
-  <section>
-    <h2>Find a text</h2>
-    <textarea id="query" placeholder="Type any text (up to 4096 tokens)"></textarea>
-    <div class="row">
-      <button id="find" disabled>Find its address</button>
-    </div>
-    <div class="meta" id="findMeta"></div>
-  </section>
+      <section>
+        <h2>Find a text</h2>
+        <textarea id="query" placeholder="Type any text (up to 4096 tokens)"></textarea>
+        <div class="row">
+          <button id="find" disabled>Find its address</button>
+        </div>
+        <div class="meta" id="findMeta"></div>
+      </section>
 
-  <section>
-    <h2>Self-test</h2>
-    <div class="row">
-      <button id="selftest" disabled>Run round-trip + fingerprint</button>
-    </div>
-    <div class="meta" id="testMeta">Encodes a sample, decodes the address, checks they match, and prints a fingerprint of every
-      probability table used. Run it in two browsers: the fingerprints must be identical.</div>
-  </section>
-</main>
+      <section>
+        <h2>Self-test</h2>
+        <div class="row">
+          <button id="selftest" disabled>Run round-trip + fingerprint</button>
+        </div>
+        <div class="meta" id="testMeta">
+          Encodes a sample, decodes the address, checks they match, and prints a fingerprint of
+          every probability table used. Run it in two browsers: the fingerprints must be identical.
+        </div>
+      </section>
+    </main>
 
-<script type="module">
-import { load, decode, encode, Document, PAGE_TOKENS, EDITION } from './library.js';
-import { randomAddress } from './coder.js';
+    <script type="module">
+      import { load, decode, encode, Document, PAGE_TOKENS, EDITION } from './library.js';
+      import { randomAddress } from './coder.js';
 
-const $ = (id) => document.getElementById(id);
-const status = (s, cls) => { $('status').textContent = s; $('status').className = 'status ' + (cls || ''); };
-const btns = ['open', 'random', 'find', 'selftest'];
-let busy = null, running = Promise.resolve();
-let view = null; // { doc, k }: the document and 1-based page on screen
+      const $ = (id) => document.getElementById(id);
+      const status = (s, cls) => {
+        $('status').textContent = s;
+        $('status').className = 'status ' + (cls || '');
+      };
+      const btns = ['open', 'random', 'find', 'selftest'];
+      let busy = null,
+        running = Promise.resolve();
+      let view = null; // { doc, k }: the document and 1-based page on screen
 
-function setBusy(ctrl) {
-  busy = ctrl;
-  for (const b of btns) $(b).disabled = !!ctrl;
-  $('stop').disabled = !ctrl;
-  $('prev').disabled = !!ctrl || !view || view.k <= 1;
-  $('next').disabled = !!ctrl || !view || (view.doc.ended && view.k >= view.doc.pages);
-}
+      function setBusy(ctrl) {
+        busy = ctrl;
+        for (const b of btns) $(b).disabled = !!ctrl;
+        $('stop').disabled = !ctrl;
+        $('prev').disabled = !!ctrl || !view || view.k <= 1;
+        $('next').disabled = !!ctrl || !view || (view.doc.ended && view.k >= view.doc.pages);
+      }
 
-function run(fn) {
-  const ctrl = new AbortController();
-  setBusy(ctrl);
-  running = (async () => {
-    try { await fn(ctrl.signal); }
-    catch (e) { if (e.name !== 'AbortError') { status('Error: ' + e.message, 'err'); console.error(e); } else status('Stopped.'); }
-    finally { if (busy === ctrl) setBusy(null); }
-  })();
-  return running;
-}
+      function run(fn) {
+        const ctrl = new AbortController();
+        setBusy(ctrl);
+        running = (async () => {
+          try {
+            await fn(ctrl.signal);
+          } catch (e) {
+            if (e.name !== 'AbortError') {
+              status('Error: ' + e.message, 'err');
+              console.error(e);
+            } else status('Stopped.');
+          } finally {
+            if (busy === ctrl) setBusy(null);
+          }
+        })();
+        return running;
+      }
 
-// ---- document cache: the last few documents keep their decoder state ------------
-const CACHE_SIZE = 4;
-const cache = new Map(); // address -> Document (Map keeps insertion order = LRU)
-function getDoc(addr) {
-  let doc = cache.get(addr);
-  if (doc) cache.delete(addr); else doc = new Document(addr);
-  cache.set(addr, doc);
-  while (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value);
-  return doc;
-}
+      // ---- document cache: the last few documents keep their decoder state ------------
+      const CACHE_SIZE = 4;
+      const cache = new Map(); // address -> Document (Map keeps insertion order = LRU)
+      function getDoc(addr) {
+        let doc = cache.get(addr);
+        if (doc) cache.delete(addr);
+        else doc = new Document(addr);
+        cache.set(addr, doc);
+        while (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value);
+        return doc;
+      }
 
-// ---- navigation: everything goes through the URL hash #a=<address>&p=<page> -------
-function parseHash() {
-  const m = location.hash.match(/^#a=([0-9a-v]*)(?:&p=(\d+))?$/);
-  return m ? { addr: m[1], p: Math.max(1, parseInt(m[2] || '1', 10)) } : null;
-}
-function navigate(addr, p = 1) {
-  const h = `#a=${addr}&p=${p}`;
-  if (location.hash === h) show(addr, p); else location.hash = h; // hashchange -> show
-}
-window.addEventListener('hashchange', () => { const h = parseHash(); if (h) show(h.addr, h.p); });
-
-const ENDS = { eos: 'ends with end-of-text', cap: `stops at the ${EDITION.maxTokens}-token limit` };
-
-async function show(addr, p) {
-  if (busy) { busy.abort(); await running; }
-  $('addr').value = addr;
-  const doc = getDoc(addr);
-  if (view?.doc !== doc) $('pageMeta').textContent = '';
-  await run(async (signal) => {
-    const t0 = performance.now();
-    let made = 0;
-    while (doc.pages < p && !doc.ended) {
-      const k = doc.pages + 1;
-      $('pageNo').textContent = `page ${k}…`;
-      $('page').textContent = '';
-      await doc.fillPage({
-        signal,
-        onToken: (text, n) => {
-          $('page').textContent = text;
-          const s = (performance.now() - t0) / 1000;
-          made++;
-          status(`Writing page ${k}… ${n}/${PAGE_TOKENS} tokens, ${(made / s).toFixed(1)} tok/s`);
-        },
+      // ---- navigation: everything goes through the URL hash #a=<address>&p=<page> -------
+      function parseHash() {
+        const m = location.hash.match(/^#a=([0-9a-v]*)(?:&p=(\d+))?$/);
+        return m ? { addr: m[1], p: Math.max(1, parseInt(m[2] || '1', 10)) } : null;
+      }
+      function navigate(addr, p = 1) {
+        const h = `#a=${addr}&p=${p}`;
+        if (location.hash === h) show(addr, p);
+        else location.hash = h; // hashchange -> show
+      }
+      window.addEventListener('hashchange', () => {
+        const h = parseHash();
+        if (h) show(h.addr, h.p);
       });
-    }
-    const k = Math.min(p, doc.pages);
-    if (k !== p) history.replaceState(null, '', `#a=${addr}&p=${k}`);
-    view = { doc, k };
-    render();
-    const s = (performance.now() - t0) / 1000;
-    status(made ? `Wrote ${made} tokens in ${s.toFixed(1)} s (${(made / s).toFixed(1)} tok/s).`
-                : `Page ${k} from cache.`);
-  });
-}
 
-function render() {
-  const { doc, k } = view;
-  $('page').textContent = doc.page(k);
-  const nt = doc.pageEnds[k - 1] - (k > 1 ? doc.pageEnds[k - 2] : 0);
-  $('pageNo').textContent = doc.ended
-    ? `page ${k} of ${doc.pages}${k === doc.pages ? ' (the end)' : ''}`
-    : `page ${k} of ${doc.pages} so far`;
-  $('pageMeta').innerHTML =
-    `page: <b>${nt}</b> token${nt === 1 ? '' : 's'} · document so far: <b>${doc.tokens.length}</b> tokens, ` +
-    `<b>${doc.bits.toFixed(1)}</b> bits` +
-    (doc.ended
-      ? `<br>document ${ENDS[doc.end]} · ` +
-        (doc.shortest === doc.address ? 'this is its shortest address'
-          : `shortest address (${doc.shortest.length} chars): <a href="#a=${doc.shortest}&p=1">${doc.shortest || '(empty)'}</a>`)
-      : '<br>more pages on demand; the shortest address is known once the document ends');
-  setBusy(busy);
-}
+      const ENDS = {
+        eos: 'ends with end-of-text',
+        cap: `stops at the ${EDITION.maxTokens}-token limit`,
+      };
 
-$('open').onclick = () => navigate($('addr').value.trim().toLowerCase());
-$('random').onclick = () => navigate(randomAddress());
-$('stop').onclick = () => busy?.abort();
-$('prev').onclick = () => view && navigate(view.doc.address, view.k - 1);
-$('next').onclick = () => view && navigate(view.doc.address, view.k + 1);
-document.addEventListener('keydown', (e) => {
-  if (busy || !view || e.target.tagName === 'TEXTAREA') return;
-  if (e.key === 'ArrowRight' && !$('next').disabled) $('next').click();
-  if (e.key === 'ArrowLeft' && !$('prev').disabled) $('prev').click();
-});
+      async function show(addr, p) {
+        if (busy) {
+          busy.abort();
+          await running;
+        }
+        $('addr').value = addr;
+        const doc = getDoc(addr);
+        if (view?.doc !== doc) $('pageMeta').textContent = '';
+        await run(async (signal) => {
+          const t0 = performance.now();
+          let made = 0;
+          while (doc.pages < p && !doc.ended) {
+            const k = doc.pages + 1;
+            $('pageNo').textContent = `page ${k}…`;
+            $('page').textContent = '';
+            await doc.fillPage({
+              signal,
+              onToken: (text, n) => {
+                $('page').textContent = text;
+                const s = (performance.now() - t0) / 1000;
+                made++;
+                status(
+                  `Writing page ${k}… ${n}/${PAGE_TOKENS} tokens, ${(made / s).toFixed(1)} tok/s`,
+                );
+              },
+            });
+          }
+          const k = Math.min(p, doc.pages);
+          if (k !== p) history.replaceState(null, '', `#a=${addr}&p=${k}`);
+          view = { doc, k };
+          render();
+          const s = (performance.now() - t0) / 1000;
+          status(
+            made
+              ? `Wrote ${made} tokens in ${s.toFixed(1)} s (${(made / s).toFixed(1)} tok/s).`
+              : `Page ${k} from cache.`,
+          );
+        });
+      }
 
-$('find').onclick = () => run(async (signal) => {
-  const text = $('query').value;
-  $('findMeta').textContent = '';
-  const t0 = performance.now();
-  const res = await encode(text, { signal, onProgress: (i, n) => status(`Searching… ${i}/${n}`) });
-  $('findMeta').innerHTML =
-    `<b>${res.tokens}</b> tokens · <b>${res.bits.toFixed(1)}</b> bits · address is <b>${res.address.length}</b> characters` +
-    `<br><a href="#a=${res.address}&p=1">${res.address || '(empty)'}</a>`;
-  status(`Found in ${((performance.now() - t0) / 1000).toFixed(1)} s.`);
-});
+      function render() {
+        const { doc, k } = view;
+        $('page').textContent = doc.page(k);
+        const nt = doc.pageEnds[k - 1] - (k > 1 ? doc.pageEnds[k - 2] : 0);
+        $('pageNo').textContent = doc.ended
+          ? `page ${k} of ${doc.pages}${k === doc.pages ? ' (the end)' : ''}`
+          : `page ${k} of ${doc.pages} so far`;
+        $('pageMeta').innerHTML =
+          `page: <b>${nt}</b> token${nt === 1 ? '' : 's'} · document so far: <b>${doc.tokens.length}</b> tokens, ` +
+          `<b>${doc.bits.toFixed(1)}</b> bits` +
+          (doc.ended
+            ? `<br>document ${ENDS[doc.end]} · ` +
+              (doc.shortest === doc.address
+                ? 'this is its shortest address'
+                : `shortest address (${doc.shortest.length} chars): <a href="#a=${doc.shortest}&p=1">${doc.shortest || '(empty)'}</a>`)
+            : '<br>more pages on demand; the shortest address is known once the document ends');
+        setBusy(busy);
+      }
 
-const SAMPLE = 'The library is composed of an indefinite number of rooms, and every book in it is a sentence someone might have written.';
+      $('open').onclick = () => navigate($('addr').value.trim().toLowerCase());
+      $('random').onclick = () => navigate(randomAddress());
+      $('stop').onclick = () => busy?.abort();
+      $('prev').onclick = () => view && navigate(view.doc.address, view.k - 1);
+      $('next').onclick = () => view && navigate(view.doc.address, view.k + 1);
+      document.addEventListener('keydown', (e) => {
+        if (busy || !view || e.target.tagName === 'TEXTAREA') return;
+        if (e.key === 'ArrowRight' && !$('next').disabled) $('next').click();
+        if (e.key === 'ArrowLeft' && !$('prev').disabled) $('prev').click();
+      });
 
-$('selftest').onclick = () => run(async (signal) => {
-  status('Self-test: encoding…');
-  const enc = await encode(SAMPLE, { signal });
-  status('Self-test: decoding…');
-  const dec = await decode(enc.address, { signal, fingerprint: true });
-  const ok = dec.text === SAMPLE && dec.shortest === enc.address;
-  $('testMeta').innerHTML =
-    `${ok ? '<b>PASS</b>' : '<b class="err">FAIL</b>'}: round-trip ${dec.text === SAMPLE ? 'ok' : 'MISMATCH'}, ` +
-    `shortest address ${dec.shortest === enc.address ? 'matches' : 'differs'}<br>` +
-    `address: ${enc.address}<br>bits: ${enc.bits.toFixed(1)} · fingerprint: <b>${dec.fingerprint}</b> · edition ${EDITION.name}` +
-    `<br>${navigator.userAgent}`;
-  status(ok ? 'Self-test passed.' : 'Self-test FAILED.', ok ? '' : 'err');
-});
+      $('find').onclick = () =>
+        run(async (signal) => {
+          const text = $('query').value;
+          $('findMeta').textContent = '';
+          const t0 = performance.now();
+          const res = await encode(text, {
+            signal,
+            onProgress: (i, n) => status(`Searching… ${i}/${n}`),
+          });
+          $('findMeta').innerHTML =
+            `<b>${res.tokens}</b> tokens · <b>${res.bits.toFixed(1)}</b> bits · address is <b>${res.address.length}</b> characters` +
+            `<br><a href="#a=${res.address}&p=1">${res.address || '(empty)'}</a>`;
+          status(`Found in ${((performance.now() - t0) / 1000).toFixed(1)} s.`);
+        });
 
+      const SAMPLE =
+        'The library is composed of an indefinite number of rooms, and every book in it is a sentence someone might have written.';
 
-const files = {};
-status('Loading model (~137 MB, cached after the first visit)…');
-await load((p) => {
-  if (p.status === 'progress' && p.total) {
-    files[p.file] = [p.loaded, p.total];
-    const [l, t] = Object.values(files).reduce((a, [x, y]) => [a[0] + x, a[1] + y], [0, 0]);
-    status(`Loading model… ${(l / 1e6).toFixed(0)} / ${(t / 1e6).toFixed(0)} MB`);
-  }
-}).catch((e) => { status('Failed to load model: ' + e.message, 'err'); throw e; });
-status(`Ready. Edition ${EDITION.name}: ${EDITION.model.split('/')[1]} ${EDITION.dtype}, documents up to ${EDITION.maxTokens} tokens in ${PAGE_TOKENS}-token pages, WASM, 1 thread.`);
-setBusy(null);
-const h = parseHash();
-if (h) show(h.addr, h.p);
-</script>
-</body>
+      $('selftest').onclick = () =>
+        run(async (signal) => {
+          status('Self-test: encoding…');
+          const enc = await encode(SAMPLE, { signal });
+          status('Self-test: decoding…');
+          const dec = await decode(enc.address, { signal, fingerprint: true });
+          const ok = dec.text === SAMPLE && dec.shortest === enc.address;
+          $('testMeta').innerHTML =
+            `${ok ? '<b>PASS</b>' : '<b class="err">FAIL</b>'}: round-trip ${dec.text === SAMPLE ? 'ok' : 'MISMATCH'}, ` +
+            `shortest address ${dec.shortest === enc.address ? 'matches' : 'differs'}<br>` +
+            `address: ${enc.address}<br>bits: ${enc.bits.toFixed(1)} · fingerprint: <b>${dec.fingerprint}</b> · edition ${EDITION.name}` +
+            `<br>${navigator.userAgent}`;
+          status(ok ? 'Self-test passed.' : 'Self-test FAILED.', ok ? '' : 'err');
+        });
+
+      const files = {};
+      status('Loading model (~137 MB, cached after the first visit)…');
+      await load((p) => {
+        if (p.status === 'progress' && p.total) {
+          files[p.file] = [p.loaded, p.total];
+          const [l, t] = Object.values(files).reduce((a, [x, y]) => [a[0] + x, a[1] + y], [0, 0]);
+          status(`Loading model… ${(l / 1e6).toFixed(0)} / ${(t / 1e6).toFixed(0)} MB`);
+        }
+      }).catch((e) => {
+        status('Failed to load model: ' + e.message, 'err');
+        throw e;
+      });
+      status(
+        `Ready. Edition ${EDITION.name}: ${EDITION.model.split('/')[1]} ${EDITION.dtype}, documents up to ${EDITION.maxTokens} tokens in ${PAGE_TOKENS}-token pages, WASM, 1 thread.`,
+      );
+      setBusy(null);
+      const h = parseHash();
+      if (h) show(h.addr, h.p);
+    </script>
+  </body>
 </html>

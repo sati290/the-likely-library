@@ -1,21 +1,21 @@
 # The Likely Library: engine
 
 How the Rust engine (`engine/`) works, down to the operation order: the detail that would crowd
-[DESIGN.md](DESIGN.md). DESIGN.md says *what* the engine must guarantee and *why* (*Coder*,
-*Engine*, *Determinism and editions*, *Model and weights*, *Memory*); this file says *how*. The plan
+[DESIGN.md](DESIGN.md). DESIGN.md says _what_ the engine must guarantee and _why_ (_Coder_,
+_Engine_, _Determinism and editions_, _Model and weights_, _Memory_); this file says _how_. The plan
 and its status are in [ROADMAP.md](ROADMAP.md).
 
 **Status:** Phase 1 (engine spike) done, except the Firefox check ([ENGINE-SPIKE.md](ENGINE-SPIKE.md)). Its open
 choices are settled below. Rejected ideas go in DESIGN.md, except crates checked and not used:
-*Our own code, and why*.
+_Our own code, and why_.
 
 ## Crates
 
-| Crate | Kind | What |
-|---|---|---|
-| `likely-engine` | `no_std` + `alloc` | GGUF parsing, kernels, forward pass, KV cache; later coder and tokenizer. No dependencies yet; the coder brings `num-bigint` |
-| `likely-cli` | native binary (`likely`) | `info`, `logits`, `compare`, `ppl`, `bench`, `fingerprint`, `trace`; later `decode`, `encode`. Uses `rayon` and `lexopt` |
-| `likely-wasm` | `cdylib` | The WASM build: raw `extern "C"` exports for now, for the bench page; Phase 3 moves it to `wasm-bindgen` and adds the worker |
+| Crate           | Kind                     | What                                                                                                                         |
+| --------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| `likely-engine` | `no_std` + `alloc`       | GGUF parsing, kernels, forward pass, KV cache; later coder and tokenizer. No dependencies yet; the coder brings `num-bigint` |
+| `likely-cli`    | native binary (`likely`) | `info`, `logits`, `compare`, `ppl`, `bench`, `fingerprint`, `trace`; later `decode`, `encode`. Uses `rayon` and `lexopt`     |
+| `likely-wasm`   | `cdylib`                 | The WASM build: raw `extern "C"` exports for now, for the bench page; Phase 3 moves it to `wasm-bindgen` and adds the worker |
 
 Both paths, the Q8_0 `Engine` and the f32 `Reference`, implement one trait, `Forward` (`step`,
 `reset`, `cfg`, `name`); `open` picks one for a GGUF, and `fingerprint` and `argmax` work on
@@ -26,19 +26,19 @@ either. Threads come from outside through
 
 Where a crate could do the job, why we wrote our own, or now don't:
 
-| Ours | A crate instead | Why |
-|---|---|---|
-| GGUF parser (`gguf.rs`) | `ggus`, `gguf-rs`, `gguf-rs-lib`, candle's reader | Ours is `no_std`, zero-copy over one buffer (the weights live once in WASM memory) and about 370 lines plus tests. Checked in Phase 2 (December 2026): `ggus` 0.5 (MIT, last release June 2025) is zero-copy too, but needs `std` and brings `regex`, `indexmap`, `num_enum` and `ggml-quants`, 4.7k lines; `gguf-rs` 0.1 (MIT) is a CLI as much as a library, with `clap`, `comfy-table`, `serde_json` and a logger as hard dependencies; `gguf-rs-lib` 0.3 (MIT, active) builds `no_std`, but reads through `std::io::Read` into owned buffers and is 13.8k lines with a writer we don't need |
-| `exp` (f32) | `libm::expf` | The SIMD kernel must do the same operations lane by lane, so the formula has to be ours (*Kernels and operation order*) |
-| `dexp`, `ln`, `sin_cos` (f64) | `libm` | Their bits are part of an edition (RoPE angles, the coder), so the algorithm is written down here and can be reimplemented from this file; `libm`'s results are only reproducible by using `libm` |
-| `sqrt` | `libm::sqrtf` | Same bits either way (correctly rounded is unique); ours saves a dependency for one function. Switch if `libm` comes in for something else |
-| `round_even` | `f32::round_ties_even` | `std` only, not `core` |
-| `Fnv` | `fnv` | The fingerprint hashes whole 32-bit words, not bytes (*Validation*); five lines |
-| `Parallel` | `rayon` in the engine | The engine is `no_std`; rayon is behind `Parallel` in the CLI |
-| Kernels (matvec, softmax, …) | BLAS, `gemm`, candle | A fixed operation order, ggml's Q8_0 rounding, no FMA, and SIMD equal to scalar bit for bit; libraries choose order and FMA per CPU |
-| f16 ↔ f32 (`f16.rs`) | `half` | Checked: the same bits on every f32, NaN payloads aside (ours always writes the quiet NaN `0x7e00`; finite inputs never make one). But `half` 2.7 always brings `zerocopy` and its proc-macro chain (`syn`, `quote`), built for every engine target, into a crate with no other dependencies; ours is 45 lines with tests. Switch if `half` drops that, or the engine takes on proc macros anyway |
-| `.npy` reader (CLI, `files.rs`) | `npyz` | `npyz` brings about 20 crates (`pest`, `num-bigint`, proc macros, a C build script) to read two kinds of array; ours reads exactly those (`<i4`, `<f4`, C order) in about 80 lines, checking every length |
-| ~~CLI arguments~~ | `lexopt` (now used) | No reason to keep ours; `lexopt` has no dependencies |
+| Ours                            | A crate instead                                   | Why                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ------------------------------- | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GGUF parser (`gguf.rs`)         | `ggus`, `gguf-rs`, `gguf-rs-lib`, candle's reader | Ours is `no_std`, zero-copy over one buffer (the weights live once in WASM memory) and about 370 lines plus tests. Checked in Phase 2 (December 2026): `ggus` 0.5 (MIT, last release June 2025) is zero-copy too, but needs `std` and brings `regex`, `indexmap`, `num_enum` and `ggml-quants`, 4.7k lines; `gguf-rs` 0.1 (MIT) is a CLI as much as a library, with `clap`, `comfy-table`, `serde_json` and a logger as hard dependencies; `gguf-rs-lib` 0.3 (MIT, active) builds `no_std`, but reads through `std::io::Read` into owned buffers and is 13.8k lines with a writer we don't need |
+| `exp` (f32)                     | `libm::expf`                                      | The SIMD kernel must do the same operations lane by lane, so the formula has to be ours (_Kernels and operation order_)                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `dexp`, `ln`, `sin_cos` (f64)   | `libm`                                            | Their bits are part of an edition (RoPE angles, the coder), so the algorithm is written down here and can be reimplemented from this file; `libm`'s results are only reproducible by using `libm`                                                                                                                                                                                                                                                                                                                                                                                               |
+| `sqrt`                          | `libm::sqrtf`                                     | Same bits either way (correctly rounded is unique); ours saves a dependency for one function. Switch if `libm` comes in for something else                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `round_even`                    | `f32::round_ties_even`                            | `std` only, not `core`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `Fnv`                           | `fnv`                                             | The fingerprint hashes whole 32-bit words, not bytes (_Validation_); five lines                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `Parallel`                      | `rayon` in the engine                             | The engine is `no_std`; rayon is behind `Parallel` in the CLI                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Kernels (matvec, softmax, …)    | BLAS, `gemm`, candle                              | A fixed operation order, ggml's Q8_0 rounding, no FMA, and SIMD equal to scalar bit for bit; libraries choose order and FMA per CPU                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| f16 ↔ f32 (`f16.rs`)            | `half`                                            | Checked: the same bits on every f32, NaN payloads aside (ours always writes the quiet NaN `0x7e00`; finite inputs never make one). But `half` 2.7 always brings `zerocopy` and its proc-macro chain (`syn`, `quote`), built for every engine target, into a crate with no other dependencies; ours is 45 lines with tests. Switch if `half` drops that, or the engine takes on proc macros anyway                                                                                                                                                                                               |
+| `.npy` reader (CLI, `files.rs`) | `npyz`                                            | `npyz` brings about 20 crates (`pest`, `num-bigint`, proc macros, a C build script) to read two kinds of array; ours reads exactly those (`<i4`, `<f4`, C order) in about 80 lines, checking every length                                                                                                                                                                                                                                                                                                                                                                                       |
+| ~~CLI arguments~~               | `lexopt` (now used)                               | No reason to keep ours; `lexopt` has no dependencies                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 ## Model shape
 
@@ -47,16 +47,16 @@ Q/K weights already permuted by its converter for RoPE. The shape is read from t
 (`llama.*` keys), never hard-coded; the engine refuses a file whose
 architecture isn't `llama` or whose tensor types it doesn't implement. SmolLM2-135M:
 
-| Key | Value |
-|---|---|
-| `block_count` | 30 |
-| `embedding_length` | 576 (18 Q8_0 blocks) |
-| `feed_forward_length` | 1,536 |
-| `attention.head_count` / `head_count_kv` | 9 / 3 (3 query heads per KV head) |
-| `key_length` / `value_length` / `rope.dimension_count` | 64 |
-| `rope.freq_base` | 100,000 |
-| `attention.layer_norm_rms_epsilon` | 1e-5 (as f32: 9.999999747e-6) |
-| `vocab_size` | 49,152 |
+| Key                                                    | Value                             |
+| ------------------------------------------------------ | --------------------------------- |
+| `block_count`                                          | 30                                |
+| `embedding_length`                                     | 576 (18 Q8_0 blocks)              |
+| `feed_forward_length`                                  | 1,536                             |
+| `attention.head_count` / `head_count_kv`               | 9 / 3 (3 query heads per KV head) |
+| `key_length` / `value_length` / `rope.dimension_count` | 64                                |
+| `rope.freq_base`                                       | 100,000                           |
+| `attention.layer_norm_rms_epsilon`                     | 1e-5 (as f32: 9.999999747e-6)     |
+| `vocab_size`                                           | 49,152                            |
 
 Tensors (Q8_0 file: 211 Q8_0, 61 F32): `token_embd.weight` (Q8_0, 576 × 49,152, also the output
 layer: there is no `output.weight`), `output_norm.weight` (F32), and per layer `blk.N.`
@@ -74,7 +74,7 @@ The F32 file has the same tensors, all F32.
 - Q8_0 blocks are 34 bytes (fp16 scale `d`, then 32 × i8), so unaligned; read bytewise, and WASM
   loads need no alignment anyway.
 - Metadata is 1.8 MB of the file, nearly all the tokenizer (Phase 2).
-- **Kept over a crate** (checked in Phase 2: *Our own code, and why*). Streaming load fits it as
+- **Kept over a crate** (checked in Phase 2: _Our own code, and why_). Streaming load fits it as
   is: the bytes stream into the pre-allocated buffer, then it parses once the buffer is full.
 
 ## Forward pass (one token)
@@ -101,10 +101,10 @@ anywhere: plain f32 matvecs and an f32 KV cache.
 ## Kernels and operation order
 
 Every float operation happens in one fixed order, the same natively and in WASM, scalar or SIMD
-(DESIGN.md, *Determinism and editions*). No FMA, no relaxed SIMD, no libm.
+(DESIGN.md, _Determinism and editions_). No FMA, no relaxed SIMD, no libm.
 
 - **f16 → f32 and f32 → f16:** our own bit conversions (round to nearest even), since Rust's
-  `f16` isn't stable (*Our own code, and why*); the kernels look f16 → f32 up in a 65,536-entry
+  `f16` isn't stable (_Our own code, and why_); the kernels look f16 → f32 up in a 65,536-entry
   table.
 - **`quantize_q8_0`** (ggml's `quantize_row_q8_0`), per block of 32: `amax = max |x_j|`;
   `d = amax / 127`; `id = d ≠ 0 ? 1/d : 0`; `q_j = round(x_j × id)`; the block stores
@@ -142,14 +142,14 @@ Every float operation happens in one fixed order, the same natively and in WASM,
   independent jobs for threads.
 - **No KV rotation.** llama.cpp (from the `v1.1.1` we pin) rotates Q, K and V by a 64 × 64
   Hadamard matrix before a quantized KV cache, and the attention output back
-  (`LLAMA_ATTN_ROT_DISABLE` turns it off). It buys nothing measurable here (DESIGN.md, *Explored
-  and rejected*), so we don't; our reference dumps run llama.cpp with it off.
+  (`LLAMA_ATTN_ROT_DISABLE` turns it off). It buys nothing measurable here (DESIGN.md, _Explored
+  and rejected_), so we don't; our reference dumps run llama.cpp with it off.
 - **`exp`:** ours, in f32, the coder's `dexp` scheme cut down: 0 below −87 and +∞ above 88
   (so `2^k` is always a normal f32); `k = round_even(x / ln 2)`, `r = (x − k·LN2_HI) − k·LN2_LO`
   (`LN2_HI` with 16 significant bits, so `k·LN2_HI` is exact), Taylor to r⁷ by Horner, times
   `2^k` built from bits; within 2 ulp. SIMD does the same operations lane by lane. One call per
   cached position per head per layer, ~1.1 M per token at 4,096. The coder keeps its f64 `exp`
-  (*Coder*).
+  (_Coder_).
 - **SiLU:** `x / (1 + exp(−x))`.
 
 ## KV cache
@@ -165,7 +165,7 @@ reference path has its own f32 cache.
 The POC's algorithm: `dexp`, `quantize` and `fnv` in `poc/coder.js` and `poc/library.js`, which
 the port is tested against on synthetic frequency tables. This file and the edition's test
 vectors define the coder, not the POC (why each choice, and why the POC isn't binding:
-DESIGN.md, *Coder*). The exact interval uses `num-bigint` (`no_std` + `alloc`, MIT/Apache):
+DESIGN.md, _Coder_). The exact interval uses `num-bigint` (`no_std` + `alloc`, MIT/Apache):
 
 - **`exp(x)`, f64, for x ≤ 0:** `0` if x < −50. Otherwise `k = round(x × INV_LN2)` with JS
   `Math.round` semantics (nearest, **ties toward +∞**; Rust's `f64::round` rounds ties away from
@@ -197,7 +197,7 @@ go/no-go criteria and results are in [ENGINE-SPIKE.md](ENGINE-SPIKE.md).
   ctypes, as `measure.py` does) tokenizes each corpus slice as llama-perplexity does, and writes
   llama.cpp's logits for the first 512 tokens, one token at a time from token 0, into
   `.cache/reference/`: the Q8_0 GGUF with a Q8_0 KV cache and flash attention, its KV rotation
-  off (*No KV rotation*), and the F32 GGUF with f32 everywhere. Until the tokenizer exists
+  off (_No KV rotation_), and the F32 GGUF with f32 everywhere. Until the tokenizer exists
   (Phase 2), these ids are also the engine's input. The files, all `.npy` (`numpy.save`; read by
   the CLI's `files.rs`):
   - `<slice>.tokens.npy`: the slice's token ids, int32, `[count]`. Whether a chunk starts with
@@ -217,7 +217,7 @@ go/no-go criteria and results are in [ENGINE-SPIKE.md](ENGINE-SPIKE.md).
   each chunk scored) on the same tokens, so it compares with `measure.py`'s
   numbers chunk for chunk.
 - **Logit fingerprint:** 32-bit FNV-1a over the bit patterns of every logit at every step: the
-  forward pass alone. The coder's fingerprint (*Coder*) adds the frequency tables on top from
+  forward pass alone. The coder's fingerprint (_Coder_) adds the frequency tables on top from
   Phase 2.
 - **`likely bench`** and the bench page: fill the KV cache to depth `n`, then time 20
   single-token steps; `n` = 16, 1,024, 4,076 (so the timed steps end at 4,096).
@@ -228,7 +228,7 @@ Fast tests run on every change with no download; the rest need the real GGUF (ca
 
 - **Kernels, without a model** (done): f16 ↔ f32 over all 65,536 f16 values and the f32 edge
   cases; `quantize_q8_0` on ties, zeros and extremes; each SIMD kernel against its `scalar`
-  version on random inputs and edge cases, bit for bit (*Building and testing*); `exp`, `sin`,
+  version on random inputs and edge cases, bit for bit (_Building and testing_); `exp`, `sin`,
   `cos` against the f64 values to a stated error; `dexp` against golden values from `coder.js`.
 - **CLI, without a model** (done): `info`, `compare`, usage, and bad or truncated files (an
   error, never a panic). The commands that run a model wait for the tiny test model.

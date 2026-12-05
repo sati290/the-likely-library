@@ -3,3 +3,4 @@ engine/target/
 .cache/
 tools/.venv/
 __pycache__/
+node_modules/

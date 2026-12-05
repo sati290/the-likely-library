@@ -1,8 +1,12 @@
 // The model side: one token at a time, identical call sequence for encode and decode.
 // Pinned to Transformers.js 3.8.1: the ONNX Runtime bundled with 4.x (1.31-dev)
 // rejects this export's GroupQueryAttention when the KV cache is empty.
-import { AutoTokenizer, AutoModelForCausalLM, Tensor, env }
-  from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
+import {
+  AutoTokenizer,
+  AutoModelForCausalLM,
+  Tensor,
+  env,
+} from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
 import { quantize, Interval, cumOf, symbolAt, toAddress, fromAddress } from './coder.js';
 
 // ---- the "edition": everything that defines the mapping ------------------------
@@ -13,27 +17,31 @@ export const EDITION = {
   dtype: 'q8',
   runtime: 'transformers.js@3.8.1 / onnxruntime-web 1.22.0-dev.20250409, wasm, 1 thread',
   maxTokens: 4096, // a document ends at EOS or here (bounds KV memory: ~46 KB per token)
-  eos: 0,          // <|endoftext|>; also used as BOS
+  eos: 0, // <|endoftext|>; also used as BOS
 };
 
 // Presentation only, not part of the mapping: documents are shown in pages of this many tokens.
 export const PAGE_TOKENS = 256;
 
 env.allowLocalModels = false;
-env.backends.onnx.wasm.numThreads = 1;  // keep reductions in a fixed order
+env.backends.onnx.wasm.numThreads = 1; // keep reductions in a fixed order
 
 let tokenizer, model;
 
 export async function load(onProgress) {
   const opts = { revision: EDITION.revision, progress_callback: onProgress };
   tokenizer = await AutoTokenizer.from_pretrained(EDITION.model, opts);
-  model = await AutoModelForCausalLM.from_pretrained(EDITION.model,
-    { ...opts, dtype: EDITION.dtype, device: 'wasm' });
+  model = await AutoModelForCausalLM.from_pretrained(EDITION.model, {
+    ...opts,
+    dtype: EDITION.dtype,
+    device: 'wasm',
+  });
 }
 
 // A stepper feeds one token per call and returns the next-token logits.
 function stepper() {
-  let past = null, pos = 0;
+  let past = null,
+    pos = 0;
   return async (tok) => {
     pos++;
     const inputs = {
@@ -50,7 +58,9 @@ function stepper() {
 const V = 49152;
 const freq = new Uint32Array(V);
 
-function log2(x) { return Math.log2(x); } // display only, never on the coding path
+function log2(x) {
+  return Math.log2(x);
+} // display only, never on the coding path
 
 // The WASM model call resolves without ever giving the browser's event loop a turn,
 // so a decode loop would freeze the page (no repaint, no Stop). Yield once per token
@@ -58,7 +68,12 @@ function log2(x) { return Math.log2(x); } // display only, never on the coding p
 const channel = new MessageChannel();
 const waiting = [];
 channel.port1.onmessage = () => waiting.shift()?.();
-function yieldToEventLoop() { return new Promise((r) => { waiting.push(r); channel.port2.postMessage(0); }); }
+function yieldToEventLoop() {
+  return new Promise((r) => {
+    waiting.push(r);
+    channel.port2.postMessage(0);
+  });
+}
 
 // An address names a whole document: the point 0.<bits>000... decoded until EOS
 // (or EDITION.maxTokens). A Document keeps the decoder state (model KV cache +
@@ -69,20 +84,25 @@ export class Document {
     ({ v: this.v, n: this.n } = fromAddress(address));
     this.step = stepper();
     this.iv = new Interval();
-    this.logits = null;       // next-token logits, pending (invariant between calls)
+    this.logits = null; // next-token logits, pending (invariant between calls)
     this.tokens = [];
     this.bits = 0;
-    this.end = null;          // null while open, then 'eos' or 'cap'
-    this.pageEnds = [];       // token index where each finished page ends
-    this.charEnds = [];       // character offset where each finished page ends
-    this.text = '';           // text of all finished pages
-    this.shortest = null;     // shortest address, known once the document has ended
+    this.end = null; // null while open, then 'eos' or 'cap'
+    this.pageEnds = []; // token index where each finished page ends
+    this.charEnds = []; // character offset where each finished page ends
+    this.text = ''; // text of all finished pages
+    this.shortest = null; // shortest address, known once the document has ended
     this.fp = 0x811c9dc5;
   }
-  get pages() { return this.pageEnds.length; }
-  get ended() { return this.end !== null; }
+  get pages() {
+    return this.pageEnds.length;
+  }
+  get ended() {
+    return this.end !== null;
+  }
 
-  page(k) { // 1-based
+  page(k) {
+    // 1-based
     return this.text.slice(k > 1 ? this.charEnds[k - 2] : 0, this.charEnds[k - 1]);
   }
 
@@ -100,10 +120,16 @@ export class Document {
       const { sym, cum } = symbolAt(freq, this.iv.target(this.v, this.n, T));
       this.iv.narrow(cum, freq[sym], T);
       this.bits -= log2(freq[sym] / T);
-      if (sym === EDITION.eos) { this.end = 'eos'; break; }
+      if (sym === EDITION.eos) {
+        this.end = 'eos';
+        break;
+      }
       this.tokens.push(sym);
       onToken?.(detok(this.tokens.slice(start)), this.tokens.length - start);
-      if (this.tokens.length >= EDITION.maxTokens) { this.end = 'cap'; break; }
+      if (this.tokens.length >= EDITION.maxTokens) {
+        this.end = 'cap';
+        break;
+      }
       this.logits = await this.step(sym);
     }
     if (this.ended) this.shortest = toAddress(this.iv.shortest());
@@ -119,22 +145,34 @@ export class Document {
     return true;
   }
 
-  get fingerprint() { return (this.fp >>> 0).toString(16).padStart(8, '0'); }
+  get fingerprint() {
+    return (this.fp >>> 0).toString(16).padStart(8, '0');
+  }
 }
 
 // Decode a whole document at once (self-test and tooling).
 export async function decode(address, { signal, fingerprint } = {}) {
   const doc = new Document(address);
   while (!doc.ended) await doc.fillPage({ signal, fingerprint });
-  return { text: doc.text, tokens: doc.tokens, bits: doc.bits, end: doc.end,
-           shortest: doc.shortest, fingerprint: doc.fingerprint, pages: doc.pages };
+  return {
+    text: doc.text,
+    tokens: doc.tokens,
+    bits: doc.bits,
+    end: doc.end,
+    shortest: doc.shortest,
+    fingerprint: doc.fingerprint,
+    pages: doc.pages,
+  };
 }
 
 // Encode a complete document (followed by EOS unless it reaches the cap) into its shortest address.
 export async function encode(text, { onProgress, signal } = {}) {
   const tokens = tokenizer.encode(text, { add_special_tokens: false });
   if (detok(tokens) !== text) throw new Error('tokenizer does not round-trip this text exactly');
-  if (tokens.length > EDITION.maxTokens) throw new Error(`text is ${tokens.length} tokens; a document holds at most ${EDITION.maxTokens}`);
+  if (tokens.length > EDITION.maxTokens)
+    throw new Error(
+      `text is ${tokens.length} tokens; a document holds at most ${EDITION.maxTokens}`,
+    );
   const syms = tokens.length < EDITION.maxTokens ? [...tokens, EDITION.eos] : tokens;
   const step = stepper();
   const iv = new Interval();
@@ -155,10 +193,16 @@ export async function encode(text, { onProgress, signal } = {}) {
 
 function detok(tokens) {
   if (tokens.length === 0) return '';
-  return tokenizer.decode(tokens, { skip_special_tokens: false, clean_up_tokenization_spaces: false });
+  return tokenizer.decode(tokens, {
+    skip_special_tokens: false,
+    clean_up_tokenization_spaces: false,
+  });
 }
 
 function fnv(h, arr) {
-  for (let i = 0; i < arr.length; i++) { h ^= arr[i]; h = Math.imul(h, 0x01000193); }
+  for (let i = 0; i < arr.length; i++) {
+    h ^= arr[i];
+    h = Math.imul(h, 0x01000193);
+  }
   return h;
 }

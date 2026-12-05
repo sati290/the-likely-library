@@ -1,7 +1,7 @@
 # Model and quantization: the measurements
 
-Phase 0.5's comparison of the candidate GGUFs (ROADMAP.md, *0.5*). The decision, **135M Q8_0 at
-context 4,096**, and its reasons are in [DESIGN.md](DESIGN.md), *Model and weights*; this file holds the numbers behind it and how
+Phase 0.5's comparison of the candidate GGUFs (ROADMAP.md, _0.5_). The decision, **135M Q8_0 at
+context 4,096**, and its reasons are in [DESIGN.md](DESIGN.md), _Model and weights_; this file holds the numbers behind it and how
 they were made. Measured 2026-12-04/05.
 
 ## How
@@ -21,7 +21,7 @@ blocks of 32 like Q4_0 and Q8_0, so it fits any row size.
   for every run, so the two KV types differ only in the cache.
 - **Corpus** (`tools/measure.toml`, every file pinned by commit and SHA-256), three slices:
   - `wiki`: wikitext-2-raw's test split (llama.cpp's usual perplexity text), 1.29 M characters.
-  - `fiction`: *Pride and Prejudice* and *The Adventures of Sherlock Holmes* (Project Gutenberg,
+  - `fiction`: _Pride and Prejudice_ and _The Adventures of Sherlock Holmes_ (Project Gutenberg,
     hard-wrapped lines), 1.25 M characters.
   - `code`: CPython 3.13.0's `Lib/argparse.py` and `Objects/listobject.c`, 0.23 M characters.
 
@@ -29,6 +29,7 @@ blocks of 32 like Q4_0 and Q8_0, so it fits any row size.
   as an absolute score. Standard errors are about ±0.01 bits/token on `wiki` and `fiction` and
   ±0.02 on `code`; differences between candidates on the same text are far tighter than that,
   since the errors are strongly correlated.
+
 - **Samples:** random documents from token 0, temperature 1 with no other sampler (what decoding
   random bits gives), Q8_0 KV. Four 256-token samples per GGUF to read
   ([MODEL-CHOICE-samples.md](MODEL-CHOICE-samples.md)), and eight whole documents per quantized
@@ -36,7 +37,7 @@ blocks of 32 like Q4_0 and Q8_0, so it fits any row size.
   llama.cpp's C API in our own code: `llama-completion` can't start a document at token 0 (it
   stops at once when the prompt ends in end-of-text).
 - **Memory:** the GGUF's size plus one Q8_0 KV slot at 4,096 tokens (34 bytes per 32 values, K
-  and V, every layer). Before scratch buffers (DESIGN.md, *Memory*).
+  and V, every layer). Before scratch buffers (DESIGN.md, _Memory_).
 
 ## Results
 
@@ -44,37 +45,37 @@ blocks of 32 like Q4_0 and Q8_0, so it fits any row size.
 
 Mean over the three slices. Samples: the cost in bits of each 256-token sample. Memory in MB.
 
-| GGUF | KV | wiki | fiction | code | mean | samples | weights | KV | peak |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| 135M F32 | f16 | 3.724 | 3.966 | 1.942 | **3.211** | 1602 1144 1157 1581 | 540 | 50 | 590 |
-| 135M Q8_0 | f16 | 3.729 | 3.972 | 1.946 | **3.216** | | | | |
-| 135M Q8_0 | q8_0 | 3.729 | 3.973 | 1.946 | **3.216** | 1267 959 1107 1328 | 145 | 50 | 195 |
-| 135M Q5_0 | f16 | 3.806 | 4.054 | 2.009 | **3.290** | | | | |
-| 135M Q5_0 | q8_0 | 3.806 | 4.055 | 2.010 | **3.290** | 1534 1507 1105 2250 | 105 | 50 | 155 |
-| 135M Q4_0 | f16 | 4.087 | 4.345 | 2.196 | **3.543** | | | | |
-| 135M Q4_0 | q8_0 | 4.087 | 4.345 | 2.197 | **3.543** | 1496 1785 1199 1760 | 92 | 50 | 142 |
-| 360M F32 | f16 | 3.301 | 3.689 | 1.653 | **2.881** | 500 1402 1190 1146 | 1449 | 89 | 1538 |
-| 360M Q8_0 | f16 | 3.306 | 3.694 | 1.658 | **2.886** | | | | |
-| 360M Q8_0 | q8_0 | 3.306 | 3.696 | 1.658 | **2.887** | 1110 1477 333 1351 | 386 | 89 | 476 |
-| 360M Q5_0 | f16 | 3.362 | 3.747 | 1.694 | **2.934** | | | | |
-| 360M Q5_0 | q8_0 | 3.362 | 3.747 | 1.693 | **2.934** | 2541 1450 1207 134 | 268 | 89 | 358 |
-| 360M Q4_0 | f16 | 3.520 | 3.911 | 1.804 | **3.078** | | | | |
-| 360M Q4_0 | q8_0 | 3.520 | 3.911 | 1.805 | **3.079** | 1520 1816 2460 221 | 229 | 89 | 318 |
+| GGUF      | KV   |  wiki | fiction |  code |      mean |             samples | weights |  KV | peak |
+| --------- | ---- | ----: | ------: | ----: | --------: | ------------------: | ------: | --: | ---: |
+| 135M F32  | f16  | 3.724 |   3.966 | 1.942 | **3.211** | 1602 1144 1157 1581 |     540 |  50 |  590 |
+| 135M Q8_0 | f16  | 3.729 |   3.972 | 1.946 | **3.216** |                     |         |     |      |
+| 135M Q8_0 | q8_0 | 3.729 |   3.973 | 1.946 | **3.216** |  1267 959 1107 1328 |     145 |  50 |  195 |
+| 135M Q5_0 | f16  | 3.806 |   4.054 | 2.009 | **3.290** |                     |         |     |      |
+| 135M Q5_0 | q8_0 | 3.806 |   4.055 | 2.010 | **3.290** | 1534 1507 1105 2250 |     105 |  50 |  155 |
+| 135M Q4_0 | f16  | 4.087 |   4.345 | 2.196 | **3.543** |                     |         |     |      |
+| 135M Q4_0 | q8_0 | 4.087 |   4.345 | 2.197 | **3.543** | 1496 1785 1199 1760 |      92 |  50 |  142 |
+| 360M F32  | f16  | 3.301 |   3.689 | 1.653 | **2.881** |  500 1402 1190 1146 |    1449 |  89 | 1538 |
+| 360M Q8_0 | f16  | 3.306 |   3.694 | 1.658 | **2.886** |                     |         |     |      |
+| 360M Q8_0 | q8_0 | 3.306 |   3.696 | 1.658 | **2.887** |  1110 1477 333 1351 |     386 |  89 |  476 |
+| 360M Q5_0 | f16  | 3.362 |   3.747 | 1.694 | **2.934** |                     |         |     |      |
+| 360M Q5_0 | q8_0 | 3.362 |   3.747 | 1.693 | **2.934** |  2541 1450 1207 134 |     268 |  89 |  358 |
+| 360M Q4_0 | f16  | 3.520 |   3.911 | 1.804 | **3.078** |                     |         |     |      |
+| 360M Q4_0 | q8_0 | 3.520 |   3.911 | 1.805 | **3.079** |  1520 1816 2460 221 |     229 |  89 |  318 |
 
 ### Bits per token, context 512
 
 f16 KV. The last column is the extra cost against context 4,096.
 
-| GGUF | wiki | fiction | code | mean | vs 4,096 |
-|---|---:|---:|---:|---:|---:|
-| 135M F32 | 4.051 | 4.079 | 2.213 | **3.448** | +0.237 |
-| 135M Q8_0 | 4.057 | 4.084 | 2.218 | **3.453** | +0.237 |
-| 135M Q5_0 | 4.133 | 4.161 | 2.285 | **3.526** | +0.237 |
-| 135M Q4_0 | 4.391 | 4.431 | 2.474 | **3.765** | +0.223 |
-| 360M F32 | 3.600 | 3.796 | 1.894 | **3.097** | +0.215 |
-| 360M Q8_0 | 3.604 | 3.802 | 1.899 | **3.102** | +0.216 |
-| 360M Q5_0 | 3.655 | 3.854 | 1.937 | **3.149** | +0.215 |
-| 360M Q4_0 | 3.811 | 4.001 | 2.054 | **3.289** | +0.211 |
+| GGUF      |  wiki | fiction |  code |      mean | vs 4,096 |
+| --------- | ----: | ------: | ----: | --------: | -------: |
+| 135M F32  | 4.051 |   4.079 | 2.213 | **3.448** |   +0.237 |
+| 135M Q8_0 | 4.057 |   4.084 | 2.218 | **3.453** |   +0.237 |
+| 135M Q5_0 | 4.133 |   4.161 | 2.285 | **3.526** |   +0.237 |
+| 135M Q4_0 | 4.391 |   4.431 | 2.474 | **3.765** |   +0.223 |
+| 360M F32  | 3.600 |   3.796 | 1.894 | **3.097** |   +0.215 |
+| 360M Q8_0 | 3.604 |   3.802 | 1.899 | **3.102** |   +0.216 |
+| 360M Q5_0 | 3.655 |   3.854 | 1.937 | **3.149** |   +0.215 |
+| 360M Q4_0 | 3.811 |   4.001 | 2.054 | **3.289** |   +0.211 |
 
 ### Bits per token by context
 
@@ -99,34 +100,34 @@ are the size of the text-selection effect and of the slices' standard errors: 36
 is even slightly cheaper at 2,048 than at 4,096. Settling them needs cost by position, from token
 0, within each document.
 
-| GGUF | context | wiki | fiction | code | mean | vs 4,096 | KV |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| 135M Q8_0 | 512 | 4.057 | 4.084 | 2.218 | **3.453** | +0.237 | 6 |
-| 135M Q8_0 | 1,024 | 3.900 | 4.032 | 2.031 | **3.321** | +0.105 | 13 |
-| 135M Q8_0 | 2,048 | 3.776 | 4.006 | 1.960 | **3.248** | +0.032 | 25 |
-| 135M Q8_0 | 4,096 | 3.729 | 3.972 | 1.946 | **3.216** | | 50 |
-| 135M Q8_0 | 8,192 | 3.713 | 3.942 | 1.896 | **3.184** | −0.032 | 100 |
-| 360M Q5_0 | 2,048 | 3.402 | 3.779 | 1.692 | **2.958** | +0.024 | 45 |
+| GGUF      | context |  wiki | fiction |  code |      mean | vs 4,096 |  KV |
+| --------- | ------: | ----: | ------: | ----: | --------: | -------: | --: |
+| 135M Q8_0 |     512 | 4.057 |   4.084 | 2.218 | **3.453** |   +0.237 |   6 |
+| 135M Q8_0 |   1,024 | 3.900 |   4.032 | 2.031 | **3.321** |   +0.105 |  13 |
+| 135M Q8_0 |   2,048 | 3.776 |   4.006 | 1.960 | **3.248** |   +0.032 |  25 |
+| 135M Q8_0 |   4,096 | 3.729 |   3.972 | 1.946 | **3.216** |          |  50 |
+| 135M Q8_0 |   8,192 | 3.713 |   3.942 | 1.896 | **3.184** |   −0.032 | 100 |
+| 360M Q5_0 |   2,048 | 3.402 |   3.779 | 1.692 | **2.958** |   +0.024 |  45 |
 
 ### Whole random documents
 
 Eight per GGUF (seeds 11–18), up to 4,096 tokens, Q8_0 KV. Bits per token over all their tokens.
 
-| GGUF | ended | tokens (each document) | bits/token |
-|---|---:|---|---:|
-| 135M Q8_0 | 5/8 | 489 646 184 4096 15 4096 4096 890 | 7.57 |
-| 135M Q5_0 | 4/8 | 4096 3262 8 4096 4096 439 2719 4096 | 7.00 |
-| 135M Q4_0 | 5/8 | 4096 11 4096 4096 15 46 469 90 | 6.38 |
-| 360M Q8_0 | 6/8 | 223 4096 4082 372 1245 2857 4096 630 | 7.18 |
-| 360M Q5_0 | 7/8 | 4096 508 867 577 749 1106 393 1138 | 7.79 |
-| 360M Q4_0 | 5/8 | 3834 3262 1445 4096 4096 2857 335 4096 | 7.25 |
+| GGUF      | ended | tokens (each document)                 | bits/token |
+| --------- | ----: | -------------------------------------- | ---------: |
+| 135M Q8_0 |   5/8 | 489 646 184 4096 15 4096 4096 890      |       7.57 |
+| 135M Q5_0 |   4/8 | 4096 3262 8 4096 4096 439 2719 4096    |       7.00 |
+| 135M Q4_0 |   5/8 | 4096 11 4096 4096 15 46 469 90         |       6.38 |
+| 360M Q8_0 |   6/8 | 223 4096 4082 372 1245 2857 4096 630   |       7.18 |
+| 360M Q5_0 |   7/8 | 4096 508 867 577 749 1106 393 1138     |       7.79 |
+| 360M Q4_0 |   5/8 | 3834 3262 1445 4096 4096 2857 335 4096 |       7.25 |
 
 ## What the numbers say
 
 - **Q8_0 KV is free:** at most +0.002 bits/token against f16, on every GGUF and slice. The int8
-  KV cache (DESIGN.md, *Memory*) holds. These runs had llama.cpp's KV rotation on (found in
-  Phase 1); without it, as our engine runs, the difference is negligible (DESIGN.md, *Model and
-  weights*).
+  KV cache (DESIGN.md, _Memory_) holds. These runs had llama.cpp's KV rotation on (found in
+  Phase 1); without it, as our engine runs, the difference is negligible (DESIGN.md, _Model and
+  weights_).
 - **Q8_0 weights are as good as f32:** +0.005 bits/token on both models.
 - **Q4_0 is expensive, Q5_0 is not:** against Q8_0, Q4_0 costs +0.33 bits/token on 135M (+10%)
   and +0.19 on 360M (+7%); Q5_0 costs +0.07 and +0.05 (2%). The smaller model suffers more.
@@ -167,7 +168,7 @@ Eight per GGUF (seeds 11–18), up to 4,096 tokens, Q8_0 KV. Bits per token over
   scales roughly with the GGUF: by the roadmap's estimate (10–15 ms/token for 145 MB), about 18–28
   ms/token for 360M Q5_0 and 27–40 for 360M Q8_0, one thread, before attention.
 - **The memory budget:** set after the choice at 200 MB peak, scratch included (DESIGN.md,
-  *Memory*). Peak here is before scratch buffers.
+  _Memory_). Peak here is before scratch buffers.
 - **Download size:** every visitor downloads the weights once: 145 MB (135M Q8_0), 268 MB (360M
   Q5_0), 386 MB (360M Q8_0).
 - **Engine cost:** a Q8_0 file needs one weight kernel; Q5_0 and Q4_0 files need their own plus
