@@ -15,8 +15,8 @@ blocks of 32 like Q4_0 and Q8_0, so it fits any row size.
 - **Bits per token** = log₂ of `llama-perplexity`'s final PPL estimate: the average address length
   per token, the library's own measure. Context 4,096, the library's; llama-perplexity scores the
   second half of each chunk, so every scored token has 2,048–4,095 tokens of context. Again at
-  context 512 (256–511 tokens of context), for a document's first pages, and for 135M Q8_0 at
-  every doubling up to the trained context, 8,192 (`llama.context_length`). The chunks don't start
+  context 512 (256–511 tokens of context), for a document's first pages (`--ctx 512`), and for
+  135M Q8_0 at every doubling up to the trained context, 8,192 (`llama.context_length`). The chunks don't start
   with token 0 (SmolLM2's GGUF has `add_bos_token = false`), unlike a document. Flash attention on
   for every run, so the two KV types differ only in the cache.
 - **Corpus** (`tools/measure.toml`, every file pinned by commit and SHA-256), three slices:

@@ -295,12 +295,17 @@ def kv_types(g: dict, cfg: dict) -> list[str]:
     return kv if "type" in g else kv[:1]
 
 
+def other_ctx(cfg: dict, args) -> list[int]:
+    """The contexts given with --ctx, other than the main one, in order."""
+    return sorted(set(args.ctx) - {cfg["perplexity"]["ctx"]})
+
+
 def cmd_ppl(rec, cfg, args) -> dict:
     """{(GGUF, ctx, KV, slice): (bits per token, error)}: at the main context with every KV type
-    (kv_types), and at each other context with the first KV type (f16) alone."""
+    (kv_types), and at each context given with --ctx with the first KV type (f16) alone."""
     files = slices(cfg)
     p = cfg["perplexity"]
-    runs = [(p["ctx"], None)] + [(c, p["kv"][0]) for c in p.get("other_ctx", [])]
+    runs = [(p["ctx"], None)] + [(c, p["kv"][0]) for c in other_ctx(cfg, args)]
     results = {}
     for g in candidates(rec, args.names):
         print(f"{g['name']}:")
@@ -375,7 +380,7 @@ def cmd_report(rec, cfg, args) -> None:
             smp = " ".join(f"{c:.0f}" for c in costs[n]) if last else ""
             lines.append(f"| {n} | {kv} | " + " | ".join(f"{b:.3f}" for b in bits) +
                          f" | **{mean(bits):.3f}** | {smp} | {mem} |")
-    others = p.get("other_ctx", [])
+    others = other_ctx(cfg, args)
     if others:
         kv = p["kv"][0]
         ctxs = sorted(others + [ctx])
@@ -414,6 +419,9 @@ def main() -> int:
     p.add_argument("--edition", default="dev")
     p.add_argument("cmd", nargs="?", default="report", choices=["corpus", "ppl", "samples", "documents", "report"])
     p.add_argument("names", nargs="*", help="GGUFs from the record (default: all)")
+    p.add_argument("--ctx", type=int, nargs="+", default=[], metavar="N",
+                   help="bits per token at these contexts as well, f16 KV only (the main context, "
+                        "from measure.toml, always runs)")
     args = p.parse_args()
     fn = {"corpus": cmd_corpus, "ppl": cmd_ppl, "samples": cmd_samples,
           "documents": cmd_documents, "report": cmd_report}[args.cmd]
