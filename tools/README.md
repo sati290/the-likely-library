@@ -62,7 +62,7 @@ each file pinned by an immutable URL and its SHA-256, downloaded once into `.cac
 
 - **Bits per token** is log₂ of `llama-perplexity`'s final estimate, at context 4,096 with flash
   attention, once with an f16 KV cache and once with Q8_0 (the F32 references: f16 only). Again
-  at context 512 (f16 only), for what a document's first pages cost.
+  at the `other_ctx` contexts (f16 only), from a document's first pages up to the trained 8,192.
 - **Samples** start from token 0, as every document does, and draw at temperature 1 with nothing
   else (no top-k, top-p or penalties). `llama-completion` can't do that (it stops at once on a
   prompt that ends in end-of-text), so `measure.py` calls the pinned build's `llama.dll` through

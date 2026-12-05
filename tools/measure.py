@@ -297,10 +297,10 @@ def kv_types(g: dict, cfg: dict) -> list[str]:
 
 def cmd_ppl(rec, cfg, args) -> dict:
     """{(GGUF, ctx, KV, slice): (bits per token, error)}: at the main context with every KV type
-    (kv_types), and at each short context with the first KV type (f16) alone."""
+    (kv_types), and at each other context with the first KV type (f16) alone."""
     files = slices(cfg)
     p = cfg["perplexity"]
-    runs = [(p["ctx"], None)] + [(c, p["kv"][0]) for c in p.get("short_ctx", [])]
+    runs = [(p["ctx"], None)] + [(c, p["kv"][0]) for c in p.get("other_ctx", [])]
     results = {}
     for g in candidates(rec, args.names):
         print(f"{g['name']}:")
@@ -375,17 +375,17 @@ def cmd_report(rec, cfg, args) -> None:
             smp = " ".join(f"{c:.0f}" for c in costs[n]) if last else ""
             lines.append(f"| {n} | {kv} | " + " | ".join(f"{b:.3f}" for b in bits) +
                          f" | **{mean(bits):.3f}** | {smp} | {mem} |")
-    for short in p.get("short_ctx", []):
+    others = p.get("other_ctx", [])
+    if others:
         kv = p["kv"][0]
-        lines += ["", f"Bits per token at context {short} (KV {kv}), and the extra cost against "
-                  f"context {ctx} (mean over slices).", "",
-                  "| GGUF | " + " | ".join(slice_names) + f" | mean | vs {ctx} |",
-                  "|---|" + "---:|" * (len(slice_names) + 2)]
+        ctxs = sorted(others + [ctx])
+        lines += ["", f"Bits per token by context (KV {kv}, mean over slices); at context c the "
+                  "scored tokens see c/2 to c-1 tokens. Per slice in .cache/measure/ppl/.", "",
+                  "| GGUF | " + " | ".join(str(c) for c in ctxs) + " |",
+                  "|---|" + "---:|" * len(ctxs)]
         for n in names:
-            bits = [results[n, short, kv, s][0] for s in slice_names]
-            long = mean([results[n, ctx, kv, s][0] for s in slice_names])
-            lines.append(f"| {n} | " + " | ".join(f"{b:.3f}" for b in bits) +
-                         f" | **{mean(bits):.3f}** | +{mean(bits) - long:.3f} |")
+            lines.append(f"| {n} | " + " | ".join(
+                f"{mean([results[n, c, kv, s][0] for s in slice_names]):.3f}" for c in ctxs) + " |")
     if docs:
         d = cfg["documents"]
         lines += ["", f"Random documents from token 0, temperature 1, up to {d['tokens']} tokens "

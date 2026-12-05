@@ -15,7 +15,8 @@ blocks of 32 like Q4_0 and Q8_0, so it fits any row size.
 - **Bits per token** = log₂ of `llama-perplexity`'s final PPL estimate: the average address length
   per token, the library's own measure. Context 4,096, the library's; llama-perplexity scores the
   second half of each chunk, so every scored token has 2,048–4,095 tokens of context. Again at
-  context 512 (256–511 tokens of context), for a document's first pages. The chunks don't start
+  context 512 (256–511 tokens of context), for a document's first pages, and for 135M Q8_0 at
+  every doubling up to the trained context, 8,192 (`llama.context_length`). The chunks don't start
   with token 0 (SmolLM2's GGUF has `add_bos_token = false`), unlike a document. Flash attention on
   for every run, so the two KV types differ only in the cache.
 - **Corpus** (`tools/measure.toml`, every file pinned by commit and SHA-256), three slices:
@@ -75,6 +76,21 @@ f16 KV. The last column is the extra cost against context 4,096.
 | 360M Q5_0 | 3.655 | 3.854 | 1.937 | **3.149** | +0.215 |
 | 360M Q4_0 | 3.811 | 4.001 | 2.054 | **3.289** | +0.211 |
 
+### Bits per token by context
+
+f16 KV. At context c, scored tokens see c/2 to c−1 tokens. KV is one Q8_0 slot at that context,
+in MB. 8,192 is past the library's 4,096 cap: what a longer cap or a wider rolling-context window
+would buy.
+
+| GGUF | context | wiki | fiction | code | mean | vs 4,096 | KV |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 135M Q8_0 | 512 | 4.057 | 4.084 | 2.218 | **3.453** | +0.237 | 6 |
+| 135M Q8_0 | 1,024 | 3.900 | 4.032 | 2.031 | **3.321** | +0.105 | 13 |
+| 135M Q8_0 | 2,048 | 3.776 | 4.006 | 1.960 | **3.248** | +0.032 | 25 |
+| 135M Q8_0 | 4,096 | 3.729 | 3.972 | 1.946 | **3.216** | | 50 |
+| 135M Q8_0 | 8,192 | 3.713 | 3.942 | 1.896 | **3.184** | −0.032 | 100 |
+| 360M Q5_0 | 2,048 | 3.402 | 3.779 | 1.692 | **2.958** | +0.024 | 45 |
+
 ### Whole random documents
 
 Eight per GGUF (seeds 11–18), up to 4,096 tokens, Q8_0 KV. Bits per token over all their tokens.
@@ -106,6 +122,12 @@ Eight per GGUF (seeds 11–18), up to 4,096 tokens, Q8_0 KV. Bits per token over
   0.047.
 - **Short context:** at 512, every file costs about 0.21–0.24 bits/token more than at 4,096; the
   ranking is the same (135M gains slightly more from long context than 360M).
+- **Longer context keeps paying, slowly:** on 135M Q8_0 each doubling saves 0.132, 0.073, 0.032,
+  then 0.032 bits/token (512 → 8,192), while the KV cache doubles each time. From 4,096 to 8,192,
+  50 MB more KV buys 1% (`code` −0.050, `fiction` −0.030, `wiki` −0.016). 135M Q8_0 at 8,192 (3.184,
+  ~245 MB peak) is still far from 360M Q5_0 at 2,048 (2.958, ~313 MB peak).
+- **360M Q5_0 at 2,048 instead of 4,096** costs +0.024 bits/token and saves 45 MB of KV: the
+  cheapest way to 360M's quality (~313 MB peak, against 358 at 4,096).
 - **Random documents often end on their own:** 32 of 48 ended before the cap, from 8 tokens to
   4,082 (median length of those that ended: ~600 tokens). Eight per file is too few to rank the files on
   this; the point is that it's common for every one of them. This contradicts DESIGN.md's earlier
