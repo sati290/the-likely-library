@@ -181,8 +181,11 @@ Builds on Phase 1's crates (ENGINE.md), following DESIGN.md (*Coder*, *Determini
   stay local.
 - [ ] **Prettier over the whole repo** (deferred): JS, HTML, CSS, JSON, YAML and Markdown, run on
   Node (installed through fnm), Markdown with `proseWrap: preserve`; the first run as one
-  formatting-only commit, listed in `.git-blame-ignore-revs`; a check in CI. Open: where
-  Prettier is pinned (a root `package.json`, or one that waits for `app/`).
+  formatting-only commit, listed in `.git-blame-ignore-revs`; a check in CI. Pinned in a
+  root `package.json` (private, Prettier as an exact-version dev dependency, with
+  `package-lock.json`) and the Node version in `.node-version`, which fnm reads: Prettier formats
+  the whole repo, so it belongs at the root, and needn't wait for Phase 4. `app/` joins later as
+  an npm workspace of that root, sharing the one lockfile.
 - [ ] **Numerics:** the coder's f64 `exp` (port of `coder.js`'s `dexp`) next to Phase 1's kernels;
   fixed reduction order, no FMA or relaxed SIMD, no per-CPU code paths.
 - [x] **GGUF loader:** Phase 1's own parser is kept; the crates checked need `std`, copy, or

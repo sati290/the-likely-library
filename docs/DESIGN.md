@@ -373,9 +373,13 @@ fixed-size context. Deterministic as long as the window rule is part of the edit
 - **Tests:** Rust tests and test vectors for the engine (ENGINE.md, *Validation*); Vitest for TS
   logic (paging, URL state, state machine); Playwright for the cross-browser fingerprint check.
 - **Repository:** `engine/` (Cargo workspace, crates in ENGINE.md; Rust pinned in
-  `rust-toolchain.toml` since the engine build is part of an edition), `app/` (with a root
-  `package.json`), `docs/` (these notes and the UI reference), `poc/` (kept runnable as a
+  `rust-toolchain.toml` since the engine build is part of an edition), `app/` (an npm workspace
+  of the root `package.json`, which also pins Prettier for the whole repo; Node pinned in
+  `.node-version`), `docs/` (these notes and the UI reference), `poc/` (kept runnable as a
   reference). Public, dual-licensed MIT OR Apache-2.0.
+  - **Rejected: `deno fmt` instead of Prettier,** though Deno already runs the WASM outside the
+    browser. It would do the job, but `app/` brings Node and npm anyway, and Prettier is what
+    the TypeScript and Vite tooling expects.
 
 ## The screen
 
