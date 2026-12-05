@@ -3,7 +3,7 @@
 // rejects this export's GroupQueryAttention when the KV cache is empty.
 import { AutoTokenizer, AutoModelForCausalLM, Tensor, env }
   from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
-import { quantize, Interval, cumOf, symbolAt, toAddress, fromAddress } from './coder.js';
+import { quantize, Interval, cumOf, symbolAt, toAddress, fromAddress, fnv, FNV_BASIS } from './coder.js';
 
 // ---- the "edition": everything that defines the mapping ------------------------
 export const EDITION = {
@@ -77,7 +77,7 @@ export class Document {
     this.charEnds = [];       // character offset where each finished page ends
     this.text = '';           // text of all finished pages
     this.shortest = null;     // shortest address, known once the document has ended
-    this.fp = 0x811c9dc5;
+    this.fp = FNV_BASIS;
   }
   get pages() { return this.pageEnds.length; }
   get ended() { return this.end !== null; }
@@ -156,9 +156,4 @@ export async function encode(text, { onProgress, signal } = {}) {
 function detok(tokens) {
   if (tokens.length === 0) return '';
   return tokenizer.decode(tokens, { skip_special_tokens: false, clean_up_tokenization_spaces: false });
-}
-
-function fnv(h, arr) {
-  for (let i = 0; i < arr.length; i++) { h ^= arr[i]; h = Math.imul(h, 0x01000193); }
-  return h;
 }
