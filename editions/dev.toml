@@ -2,7 +2,8 @@
 #
 # What defines the weights: pinned sources, a pinned llama.cpp, and the commands that turn one into
 # the other. `tools/weights.py` fetches, builds and checks against this file (docs/DESIGN.md,
-# *Model and weights*). Until Phase 0.5 picks one, it lists all the candidates.
+# *Model and weights*). Phase 0.5 picked 135M Q8_0; every candidate stays listed, so the
+# measurements can be rerun.
 
 [llama_cpp]
 repo = "https://github.com/ggml-org/llama.cpp"
