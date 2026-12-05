@@ -9,9 +9,9 @@ use std::fs;
 use std::process::ExitCode;
 use std::time::Instant;
 
-use files::{read_dump, read_tokens};
-use likely_engine::gguf::{GGML_TYPE_F32, Gguf, Value, type_name};
-use likely_engine::{Engine, Fnv, Forward, Parallel, Reference, Serial};
+use files::{check_tokens, read, read_dump, read_tokens};
+use likely_engine::gguf::{Gguf, Value, type_name};
+use likely_engine::{Engine, Fnv, Forward, Parallel, Serial};
 
 const USAGE: &str = "\
 likely: the Likely Library's engine, natively
@@ -98,22 +98,9 @@ fn pool(threads: usize) -> Box<dyn Parallel> {
     }
 }
 
-/// The Q8_0 engine, or the f32 reference path for a GGUF whose token embedding is F32.
-fn open<'a>(g: &Gguf<'a>, max_ctx: usize) -> Result<(Box<dyn Forward + 'a>, &'static str), String> {
-    let embd = g
-        .tensor("token_embd.weight")
-        .ok_or("no token_embd.weight")?;
-    Ok(if embd.ty == GGML_TYPE_F32 {
-        let r = Reference::new(g, max_ctx).map_err(|e| e.to_string())?;
-        (Box::new(r), "f32 reference path")
-    } else {
-        let e = Engine::new(g, max_ctx).map_err(|e| e.to_string())?;
-        (Box::new(e), "Q8_0 engine")
-    })
-}
-
-fn read(path: &str) -> Result<Vec<u8>, String> {
-    fs::read(path).map_err(|e| format!("{path}: {e}"))
+/// The forward pass for the GGUF (`likely_engine::open`).
+fn open<'a>(g: &Gguf<'a>, max_ctx: usize) -> Result<Box<dyn Forward + 'a>, String> {
+    likely_engine::open(g, max_ctx).map_err(|e| e.to_string())
 }
 
 /// log-softmax in f64.
@@ -124,13 +111,10 @@ fn log_softmax(x: &[f32]) -> Vec<f64> {
     x.iter().map(|&v| v as f64 - m - ls).collect()
 }
 
-/// The indices of the `k` largest values (all of them if fewer), largest first.
+/// The indices of the `k` largest values (all of them if fewer; at least one), largest first.
 fn top(x: &[f32], k: usize) -> Vec<usize> {
     let k = k.min(x.len());
     let mut idx: Vec<usize> = (0..x.len()).collect();
-    if k == 0 {
-        return idx;
-    }
     idx.select_nth_unstable_by(k - 1, |&a, &b| x[b].total_cmp(&x[a]));
     idx.truncate(k);
     idx.sort_by(|&a, &b| x[b].total_cmp(&x[a]));
@@ -258,40 +242,22 @@ fn cmd_info(a: &Args) -> Result<(), String> {
     Ok(())
 }
 
-/// Every id below the model's vocabulary.
-fn check_tokens(path: &str, tokens: &[u32], vocab: usize) -> Result<(), String> {
-    match tokens.iter().find(|&&t| t as usize >= vocab) {
-        Some(t) => Err(format!(
-            "{path}: token {t} is outside the vocabulary ({vocab})"
-        )),
-        None => Ok(()),
-    }
-}
-
 fn cmd_logits(a: &Args) -> Result<(), String> {
     let buf = read(&a.pos[1])?;
     let g = gguf(&buf)?;
     let par = pool(a.threads);
-    let paths = &a.pos[2..];
-    let dumps = paths
+    let dumps = a.pos[2..]
         .iter()
         .map(|p| read_dump(p))
         .collect::<Result<Vec<_>, _>>()?;
     let max_n = dumps.iter().map(|d| d.tokens.len()).max().unwrap_or(0);
-    let (mut m, name) = open(&g, max_n)?;
-    let vocab = m.cfg().vocab;
-    for (path, d) in paths.iter().zip(&dumps) {
-        if d.vocab != vocab {
-            return Err(format!(
-                "{path}: {} logits per row, the model has {vocab}",
-                d.vocab
-            ));
-        }
-        check_tokens(path, &d.tokens, vocab)?;
+    let mut m = open(&g, max_n)?;
+    for d in &dumps {
+        d.check_vocab(m.cfg().vocab)?;
     }
-    println!("{name}, {} thread(s)", par.threads());
+    println!("{}, {} thread(s)", m.name(), par.threads());
     let mut all = Stats::default();
-    for (path, d) in paths.iter().zip(&dumps) {
+    for d in &dumps {
         m.reset();
         let mut s = Stats::default();
         let mut fp = Fnv::default();
@@ -304,8 +270,8 @@ fn cmd_logits(a: &Args) -> Result<(), String> {
         }
         let ms = t0.elapsed().as_secs_f64() * 1e3 / d.tokens.len() as f64;
         s.print(&format!(
-            "{path} ({ms:.1} ms/token, fingerprint {:08x})",
-            fp.0
+            "{} ({ms:.1} ms/token, fingerprint {:08x})",
+            d.path, fp.0
         ));
     }
     all.disagreements.clear();
@@ -317,15 +283,7 @@ fn cmd_logits(a: &Args) -> Result<(), String> {
 
 fn cmd_compare(a: &Args) -> Result<(), String> {
     let (x, y) = (read_dump(&a.pos[1])?, read_dump(&a.pos[2])?);
-    if x.tokens != y.tokens {
-        return Err("the dumps ran different tokens".into());
-    }
-    if x.vocab != y.vocab {
-        return Err(format!(
-            "the dumps' vocabularies differ ({} and {})",
-            x.vocab, y.vocab
-        ));
-    }
+    x.check_same_run(&y)?;
     let mut s = Stats::default();
     for i in 0..x.tokens.len() {
         s.add(i, x.row(i), y.row(i));
@@ -358,13 +316,14 @@ fn cmd_ppl(a: &Args) -> Result<(), String> {
     if n_ctx < 2 {
         return Err("--ctx must be at least 2".into());
     }
-    let (mut m, name) = open(&g, n_ctx)?;
+    let mut m = open(&g, n_ctx)?;
     check_tokens(&a.pos[2], &tokens, m.cfg().vocab)?;
     let chunks = a.chunks.min(tokens.len() / n_ctx);
     let first = n_ctx / 2;
     let (mut nll, mut count) = (0.0f64, 0usize);
     println!(
-        "{name}, {} thread(s), {chunks} chunks of {n_ctx}",
+        "{}, {} thread(s), {chunks} chunks of {n_ctx}",
+        m.name(),
         par.threads()
     );
     for c in 0..chunks {
@@ -396,9 +355,10 @@ fn cmd_bench(a: &Args) -> Result<(), String> {
     let par = pool(a.threads);
     let steps = a.steps.unwrap_or(20);
     let max = a.depths.iter().max().copied().unwrap_or(0) + steps;
-    let (mut m, name) = open(&g, max)?;
+    let mut m = open(&g, max)?;
     println!(
-        "{name}, {} thread(s), {steps} steps after each depth",
+        "{}, {} thread(s), {steps} steps after each depth",
+        m.name(),
         par.threads()
     );
     for &depth in &a.depths {
@@ -427,7 +387,7 @@ fn cmd_trace(a: &Args) -> Result<(), String> {
     let g = gguf(&buf)?;
     let mut e = Engine::new(&g, 1).map_err(|e| e.to_string())?;
     let mut out = Vec::new();
-    e.step_traced(0, &Serial, &mut |name, layer, x| {
+    e.step_traced(0, &Serial, |name, layer, x| {
         let name = format!("{name}-{layer}");
         out.extend((name.len() as u32).to_le_bytes());
         out.extend(name.as_bytes());
@@ -444,7 +404,7 @@ fn cmd_fingerprint(a: &Args) -> Result<(), String> {
     let g = gguf(&buf)?;
     let par = pool(a.threads);
     let steps = a.steps.unwrap_or(4096);
-    let (mut m, _) = open(&g, steps)?;
+    let mut m = open(&g, steps)?;
     let (fp, last) = likely_engine::fingerprint(&mut *m, steps, &*par);
     println!(
         "{} steps: fingerprint {:08x} (last token {last})",
@@ -474,13 +434,14 @@ fn main() -> ExitCode {
         Some("bench") if need(2) => cmd_bench(&a),
         Some("fingerprint") if need(2) => cmd_fingerprint(&a),
         Some("trace") if need(3) => cmd_trace(&a),
-        _ => {
-            eprintln!("{USAGE}");
-            return ExitCode::FAILURE;
-        }
+        _ => Err(String::new()),
     };
     match r {
         Ok(()) => ExitCode::SUCCESS,
+        Err(e) if e.is_empty() => {
+            eprintln!("{USAGE}");
+            ExitCode::FAILURE
+        }
         Err(e) => {
             eprintln!("error: {e}");
             ExitCode::FAILURE

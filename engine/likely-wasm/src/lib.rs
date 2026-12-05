@@ -68,9 +68,8 @@ pub extern "C" fn step(token: u32) -> *const f32 {
 /// The logit fingerprint over `steps` steps (`likely_engine::fingerprint`).
 #[unsafe(no_mangle)]
 pub extern "C" fn fingerprint(steps: u32) -> u32 {
-    likely_engine::fingerprint(engine(), steps as usize, &Serial)
-        .0
-        .0
+    let (fp, _last) = likely_engine::fingerprint(engine(), steps as usize, &Serial);
+    fp.0
 }
 
 /// 1 if built with SIMD128 kernels.

@@ -12,12 +12,13 @@ choices are settled below. Rejected ideas go in DESIGN.md, not here.
 
 | Crate | Kind | What |
 |---|---|---|
-| `likely-engine` | `no_std` + `alloc` | GGUF parsing, kernels, forward pass, KV cache; later coder and tokenizer. Depends only on `half` |
-| `likely-cli` | native binary (`likely`) | `info`, `logits`, `compare`, `ppl`, `bench`, `fingerprint`, `trace`; later `decode`, `encode`. Uses `rayon`, `lexopt`, `npyz` |
+| `likely-engine` | `no_std` + `alloc` | GGUF parsing, kernels, forward pass, KV cache; later coder and tokenizer. No dependencies |
+| `likely-cli` | native binary (`likely`) | `info`, `logits`, `compare`, `ppl`, `bench`, `fingerprint`, `trace`; later `decode`, `encode`. Uses `rayon` and `lexopt` |
 | `likely-wasm` | `cdylib` | The WASM build: raw `extern "C"` exports for now, for the bench page; Phase 3 moves it to `wasm-bindgen` and adds the worker |
 
 Both paths, the Q8_0 `Engine` and the f32 `Reference`, implement one trait, `Forward` (`step`,
-`reset`, `cfg`); `fingerprint` and `argmax` work on either. Threads come from outside through
+`reset`, `cfg`, `name`); `open` picks one for a GGUF, and `fingerprint` and `argmax` work on
+either. Threads come from outside through
 `Parallel` (the CLI's is rayon), since the engine is `no_std`.
 
 ## Our own code, and why
@@ -34,9 +35,9 @@ Where a crate could do the job, why we wrote our own, or now don't:
 | `Fnv` | `fnv` | The fingerprint hashes whole 32-bit words, not bytes (*Validation*); five lines |
 | `Parallel` | `rayon` in the engine | The engine is `no_std`; rayon is behind `Parallel` in the CLI |
 | Kernels (matvec, softmax, …) | BLAS, `gemm`, candle | A fixed operation order, ggml's Q8_0 rounding, no FMA, and SIMD equal to scalar bit for bit; libraries choose order and FMA per CPU |
-| ~~f16 ↔ f32~~ | `half` (now used) | Ours gave the same bits on every f32, NaN payloads aside (ours always wrote the quiet NaN `0x7e00`; finite inputs never make one). `half` 2.7 brings `zerocopy` and its proc-macro build dependencies, build-time only |
-| ~~CLI arguments~~ | `lexopt` (now used) | No reason to keep ours |
-| ~~Reference file reader~~ | `npyz` (now used) | The spike's ad hoc binary formats became `.npy` (DESIGN.md, *Engine*) |
+| f16 ↔ f32 (`f16.rs`) | `half` | Checked: the same bits on every f32, NaN payloads aside (ours always writes the quiet NaN `0x7e00`; finite inputs never make one). But `half` 2.7 always brings `zerocopy` and its proc-macro chain (`syn`, `quote`), built for every engine target, into a crate with no other dependencies; ours is 45 lines with tests. Switch if `half` drops that, or the engine takes on proc macros anyway |
+| `.npy` reader (CLI, `files.rs`) | `npyz` | `npyz` brings about 20 crates (`pest`, `num-bigint`, proc macros, a C build script) to read two kinds of array; ours reads exactly those (`<i4`, `<f4`, C order) in about 80 lines, checking every length |
+| ~~CLI arguments~~ | `lexopt` (now used) | No reason to keep ours; `lexopt` has no dependencies |
 
 ## Model shape
 
@@ -101,8 +102,9 @@ anywhere: plain f32 matvecs and an f32 KV cache.
 Every float operation happens in one fixed order, the same natively and in WASM, scalar or SIMD
 (DESIGN.md, *Determinism and editions*). No FMA, no relaxed SIMD, no libm.
 
-- **f16 → f32 and f32 → f16:** the `half` crate's bit conversions (round to nearest even), since
-  Rust's `f16` isn't stable; the kernels look f16 → f32 up in a 65,536-entry table.
+- **f16 → f32 and f32 → f16:** our own bit conversions (round to nearest even), since Rust's
+  `f16` isn't stable (*Our own code, and why*); the kernels look f16 → f32 up in a 65,536-entry
+  table.
 - **`quantize_q8_0`** (ggml's `quantize_row_q8_0`), per block of 32: `amax = max |x_j|`;
   `d = amax / 127`; `id = d ≠ 0 ? 1/d : 0`; `q_j = round(x_j × id)`; the block stores
   `f16(d)`. Rounding is **ties to even** (adding and subtracting 1.5 × 2²³, exact for |x| < 2²²), as in
@@ -273,10 +275,10 @@ cargo build --release                                                    # nativ
 cargo build --release --target wasm32-unknown-unknown -p likely-wasm     # WASM, scalar
 RUSTFLAGS="-C target-feature=+simd128" cargo build --release \
     --target wasm32-unknown-unknown -p likely-wasm --target-dir target/simd
-cargo test                                                               # native
-cargo test -p likely-engine --target wasm32-wasip1                       # WASM, scalar
-RUSTFLAGS="-C target-feature=+simd128" cargo test -p likely-engine \
-    --target wasm32-wasip1 --target-dir target/simd-test                  # WASM, SIMD128
+cargo test --release                                                     # native
+cargo test --release -p likely-engine --target wasm32-wasip1             # WASM, scalar
+RUSTFLAGS="-C target-feature=+simd128" cargo test --release -p likely-engine \
+    --target wasm32-wasip1 --target-dir target/simd                       # WASM, SIMD128
 ```
 
 Natively the kernel tests compare `scalar` with itself; built with SIMD128 they compare the real

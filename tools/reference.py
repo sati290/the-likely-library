@@ -117,8 +117,8 @@ def cmd_logits(rec, cfg, args) -> None:
         lib = None
         for s, toks in tokens.items():
             rot = ".rot" if args.rot and not f32 else ""
-            stem = OUT / f"{measure.tag(g)}.{s}.n{args.n}{rot}"
-            out = stem.with_name(stem.name + ".logits.npy")
+            stem = f"{measure.tag(g)}.{s}.n{args.n}{rot}"
+            out = OUT / f"{stem}.logits.npy"
             if out.exists():
                 print(f"  {out.name}: done")
                 continue
@@ -139,7 +139,7 @@ def cmd_logits(rec, cfg, args) -> None:
                     raise Failed("llama_decode failed")
                 rows[i] = np.ctypeslib.as_array(lib.llama_get_logits_ith(ctx, -1), (n_vocab,))
             lib.llama_free(ctx)
-            save(stem.with_name(stem.name + ".inputs.npy"), np.array(inputs, dtype="<i4"))
+            save(OUT / f"{stem}.inputs.npy", np.array(inputs, dtype="<i4"))
             save(out, rows)
             print(f"  {out.name}: {args.n} tokens, KV {kv}, flash attention {'off' if f32 else 'on'}")
         if lib is not None:

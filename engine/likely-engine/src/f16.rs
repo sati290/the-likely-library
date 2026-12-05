@@ -1,17 +1,64 @@
-//! IEEE half precision ↔ f32 by bits, through the `half` crate (round to nearest even), and the
-//! kernels' lookup table. ENGINE.md, *Our own code, and why*: our own conversion gave the same bits
-//! on every f32 (NaN payloads aside), so the crate replaced it.
+//! IEEE half precision ↔ f32, by bits (Rust's `f16` isn't stable). Round to nearest even. The
+//! same bits as the `half` crate on every f32, NaN payloads aside (ENGINE.md, *Our own code, and
+//! why*).
 
 /// f16 bits → f32. Exact (every f16 is an f32).
-#[inline]
 pub fn to_f32(h: u16) -> f32 {
-    half::f16::from_bits(h).to_f32()
+    let sign = ((h as u32) & 0x8000) << 16;
+    let exp = ((h >> 10) & 0x1f) as u32;
+    let man = (h & 0x3ff) as u32;
+    let bits = if exp == 0x1f {
+        sign | 0x7f80_0000 | (man << 13) // inf / NaN
+    } else if exp != 0 {
+        sign | ((exp + 112) << 23) | (man << 13)
+    } else if man == 0 {
+        sign
+    } else {
+        // Subnormal: normalise.
+        let lz = man.leading_zeros() - 21; // shifts to bring the top bit to bit 10
+        let man = (man << lz) & 0x3ff;
+        sign | ((113 - lz) << 23) | (man << 13)
+    };
+    f32::from_bits(bits)
 }
 
-/// f32 → f16 bits, round to nearest, ties to even (overflow to inf).
-#[inline]
+/// f32 → f16 bits, round to nearest, ties to even (overflow to inf, NaN kept quiet).
 pub fn from_f32(x: f32) -> u16 {
-    half::f16::from_f32(x).to_bits()
+    let b = x.to_bits();
+    let sign = ((b >> 16) & 0x8000) as u16;
+    let exp = ((b >> 23) & 0xff) as i32;
+    let man = b & 0x7f_ffff;
+    if exp == 0xff {
+        return sign | 0x7c00 | if man != 0 { 0x200 } else { 0 };
+    }
+    let e = exp - 127 + 15; // biased f16 exponent
+    if e >= 0x1f {
+        return sign | 0x7c00;
+    }
+    if e <= 0 {
+        // Subnormal or zero in f16.
+        if e < -10 {
+            return sign;
+        }
+        let m = man | 0x80_0000; // 24 bits
+        let shift = (14 - e) as u32; // so that the result has 10 - (1 - e)... bits
+        let q = m >> shift;
+        let rem = m & ((1 << shift) - 1);
+        let half = 1 << (shift - 1);
+        let q = if rem > half || (rem == half && q & 1 == 1) {
+            q + 1
+        } else {
+            q
+        };
+        return sign | q as u16;
+    }
+    let q = (man >> 13) as u16;
+    let rem = man & 0x1fff;
+    let mut h = sign | ((e as u16) << 10) | q;
+    if rem > 0x1000 || (rem == 0x1000 && q & 1 == 1) {
+        h += 1; // may carry into the exponent, up to inf: correct
+    }
+    h
 }
 
 /// All 65,536 conversions, for the kernels (256 KB).
@@ -21,7 +68,6 @@ pub fn table() -> alloc::vec::Vec<f32> {
 
 #[cfg(test)]
 mod tests {
-    //! Pins the crate's behaviour that the kernels and the KV cache rely on.
     use super::*;
 
     #[test]

@@ -9,7 +9,7 @@ use crate::Forward;
 use crate::gguf::{Error, GGML_TYPE_F32, Gguf};
 use crate::kernels;
 use crate::math;
-use crate::model::{Config, Weights, rope, rope_table};
+use crate::model::{Config, Weights, f32s_into, rope, rope_table};
 use crate::par::Parallel;
 
 pub struct Reference<'a> {
@@ -70,6 +70,10 @@ impl Forward for Reference<'_> {
         &self.cfg
     }
 
+    fn name(&self) -> &'static str {
+        "f32 reference path"
+    }
+
     fn reset(&mut self) {
         self.pos = 0;
     }
@@ -81,9 +85,7 @@ impl Forward for Reference<'_> {
         let (d, kvd, hd, eps) = (c.dim, c.kv_dim(), c.head_dim, c.eps);
         let (n_head, rep) = (c.n_head, c.n_head / c.n_kv_head);
         let row = &self.w.embd[token as usize * d * 4..(token as usize + 1) * d * 4];
-        for (x, b) in self.x.iter_mut().zip(row.chunks_exact(4)) {
-            *x = f32::from_le_bytes([b[0], b[1], b[2], b[3]]);
-        }
+        f32s_into(row, &mut self.x);
         rope_table(&self.inv_freq, self.pos, &mut self.cs);
         let n = self.pos + 1;
         let scale = 1.0 / math::sqrt(hd as f32);

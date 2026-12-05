@@ -5,8 +5,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-use npyz::WriterBuilder;
-
 /// A fresh directory for one test's files.
 fn dir(name: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("likely-cli-{}-{name}", std::process::id()));
@@ -43,16 +41,46 @@ fn stdout(out: &Output) -> String {
     s
 }
 
-fn npy<T: npyz::AutoSerialize + Copy>(path: &Path, shape: &[u64], data: &[T]) {
-    let mut f = fs::File::create(path).unwrap();
-    let mut w = npyz::WriteOptions::<T>::new()
-        .default_dtype()
-        .shape(shape)
-        .writer(&mut f)
-        .begin_nd()
-        .unwrap();
-    w.extend(data.iter().copied()).unwrap();
-    w.finish().unwrap();
+/// Values an `.npy` can hold here: numpy's dtype and the little-endian bytes.
+trait Elem: Copy {
+    const DESCR: &'static str;
+    fn bytes(self) -> [u8; 4];
+}
+impl Elem for f32 {
+    const DESCR: &'static str = "<f4";
+    fn bytes(self) -> [u8; 4] {
+        self.to_le_bytes()
+    }
+}
+impl Elem for i32 {
+    const DESCR: &'static str = "<i4";
+    fn bytes(self) -> [u8; 4] {
+        self.to_le_bytes()
+    }
+}
+
+/// An `.npy` (version 1.0) as `numpy.save` writes it.
+fn npy<T: Elem>(path: &Path, shape: &[u64], data: &[T]) {
+    let dims: Vec<String> = shape.iter().map(|d| d.to_string()).collect();
+    let shape = match dims.len() {
+        1 => format!("({},)", dims[0]),
+        _ => format!("({})", dims.join(", ")),
+    };
+    let mut header = format!(
+        "{{'descr': '{}', 'fortran_order': False, 'shape': {shape}, }}",
+        T::DESCR
+    );
+    while (10 + header.len() + 1) % 64 != 0 {
+        header.push(' ');
+    }
+    header.push('\n');
+    let mut out = b"\x93NUMPY\x01\x00".to_vec();
+    out.extend((header.len() as u16).to_le_bytes());
+    out.extend(header.as_bytes());
+    for &x in data {
+        out.extend(x.bytes());
+    }
+    fs::write(path, out).unwrap();
 }
 
 /// A dump `<stem>.logits.npy` with its `.inputs.npy`.

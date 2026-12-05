@@ -245,8 +245,8 @@ the operation order, is in [ENGINE.md](ENGINE.md).
   address.
   - **Rejected: our own binary formats for the reference files** (the spike's `LKLOG`/`LKTOK`:
     a magic, counts, then raw arrays, parsed by hand with no bounds checks). Replaced by `.npy`:
-    numpy writes and reads it, any tool can look inside, and the CLI reads it through a checked
-    parser (`npyz`), so a bad file is an error rather than a panic. Reference files: ENGINE.md,
+    numpy writes and reads it, any tool can look inside, and the CLI's reader checks every
+    length, so a bad file is an error rather than a panic. Reference files: ENGINE.md,
     *Validation*.
 - **Crates where they're as good:** our own code only where a crate can't give what an edition
   needs (`no_std`, fixed operation order, bits written down in our docs); each case and its

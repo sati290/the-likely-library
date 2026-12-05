@@ -168,7 +168,8 @@ Builds on Phase 1's crates (ENGINE.md), following DESIGN.md (*Coder*, *Determini
   instead of the CLI's `Model` enum, `.npy` reference files instead of ad hoc formats; tests for
   what the spike only checked by hand (SIMD vs scalar kernels under wasmtime, the `likely`
   commands that need no model); `dexp` pinned by golden values from `coder.js`; crates where
-  they're as good (`half`, `lexopt`, `npyz`; the rest: ENGINE.md, *Our own code, and why*); CI
+  they're as good (`lexopt`; `half` and `npyz` checked and declined, with the rest: ENGINE.md,
+  *Our own code, and why*); CI
   for build, lints and tests (`.github/workflows/engine.yml`).
 - [ ] **Drift check in CI** (a job added to `.github/workflows/engine.yml`): the logit fingerprint over
   256 steps natively (1 and 4 threads) and in Deno (scalar and SIMD128 builds), against a golden

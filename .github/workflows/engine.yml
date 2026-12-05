@@ -48,11 +48,12 @@ jobs:
         run: cargo build --release --target wasm32-unknown-unknown -p likely-wasm --target-dir target/simd
         env:
           RUSTFLAGS: -C target-feature=+simd128
+      # Tests in release, reusing the builds above.
       - name: Test (native)
-        run: cargo test
+        run: cargo test --release
       - name: Test (WASM, scalar)
-        run: cargo test -p likely-engine --target wasm32-wasip1
+        run: cargo test --release -p likely-engine --target wasm32-wasip1
       - name: Test (WASM, SIMD128)
-        run: cargo test -p likely-engine --target wasm32-wasip1 --target-dir target/simd-test
+        run: cargo test --release -p likely-engine --target wasm32-wasip1 --target-dir target/simd
         env:
           RUSTFLAGS: -C target-feature=+simd128

@@ -7,6 +7,8 @@
 
 extern crate alloc;
 
+use alloc::boxed::Box;
+
 pub mod f16;
 pub mod gguf;
 pub mod kernels;
@@ -22,15 +24,26 @@ pub use reference::Reference;
 /// A forward pass, one token per call: the Q8_0 [`Engine`] or the f32 [`Reference`] path.
 pub trait Forward {
     fn cfg(&self) -> &Config;
+    /// Which path, for reports.
+    fn name(&self) -> &'static str;
     /// Runs `token` at the next position and returns the logits for the one after it.
     fn step(&mut self, token: u32, par: &dyn Parallel) -> &[f32];
     /// Forget the document: the next token is at position 0.
     fn reset(&mut self);
 }
 
-/// A debugging and validation hook ([`Engine::step_traced`]): called with a tensor's llama.cpp
-/// name, its layer and its values.
-pub type Trace<'t> = &'t mut dyn FnMut(&str, usize, &[f32]);
+/// The forward pass for a GGUF: the f32 [`Reference`] path if its token embedding is F32 (native
+/// only, for validation), otherwise the Q8_0 [`Engine`]; a KV cache for `max_ctx` positions.
+pub fn open<'a>(g: &gguf::Gguf<'a>, max_ctx: usize) -> Result<Box<dyn Forward + 'a>, gguf::Error> {
+    let embd = g
+        .tensor("token_embd.weight")
+        .ok_or(gguf::Error::Missing("token_embd.weight"))?;
+    Ok(if embd.ty == gguf::GGML_TYPE_F32 {
+        Box::new(Reference::new(g, max_ctx)?)
+    } else {
+        Box::new(Engine::new(g, max_ctx)?)
+    })
+}
 
 /// The engine's version, as recorded in an edition.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

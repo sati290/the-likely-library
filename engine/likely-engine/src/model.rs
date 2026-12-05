@@ -4,11 +4,11 @@
 use alloc::vec;
 use alloc::vec::Vec;
 
+use crate::Forward;
 use crate::gguf::{Error, GGML_TYPE_F32, GGML_TYPE_Q8_0, Gguf, Q8_0_BYTES, QK, Value};
 use crate::kernels::{self, Q8Vec};
 use crate::math;
 use crate::par::{Parallel, SyncPtr};
-use crate::{Forward, Trace};
 
 /// The shape, read from `llama.*` metadata.
 #[derive(Clone, Debug, PartialEq)]
@@ -116,10 +116,17 @@ pub(crate) fn tensor<'a>(
     t.data.ok_or_else(|| err("unsupported type for this path"))
 }
 
+/// Little-endian f32s from bytes, into `out`.
+pub(crate) fn f32s_into(data: &[u8], out: &mut [f32]) {
+    for (x, b) in out.iter_mut().zip(data.chunks_exact(4)) {
+        *x = f32::from_le_bytes([b[0], b[1], b[2], b[3]]);
+    }
+}
+
 pub(crate) fn f32s(data: &[u8]) -> Vec<f32> {
-    data.chunks_exact(4)
-        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
-        .collect()
+    let mut out = vec![0.0; data.len() / 4];
+    f32s_into(data, &mut out);
+    out
 }
 
 /// Per-token RoPE: `(cos θ_i, sin θ_i)` as f32 for θ_i = pos × inv_freq_i, in f64.
@@ -196,14 +203,6 @@ impl<'a> Weights<'a> {
     }
 }
 
-/// Calls the trace, if there is one.
-#[inline]
-pub(crate) fn emit(trace: &mut Option<Trace>, name: &str, layer: usize, x: &[f32]) {
-    if let Some(t) = trace {
-        t(name, layer, x);
-    }
-}
-
 /// The Q8_0 engine: weights borrowed from the GGUF buffer, plus one KV slot and scratch,
 /// allocated once.
 pub struct Engine<'a> {
@@ -266,19 +265,16 @@ impl<'a> Engine<'a> {
         })
     }
 
-    pub fn pos(&self) -> usize {
-        self.pos
-    }
-
-    pub fn max_ctx(&self) -> usize {
-        self.max_ctx
-    }
-
-    /// [`Forward::step`], calling `trace` with llama.cpp's tensor names (`attn_norm`, `Qcur`, …,
-    /// `l_out`), the layer and the values, in the order llama.cpp computes them (ENGINE.md,
-    /// *Validation*).
-    pub fn step_traced(&mut self, token: u32, par: &dyn Parallel, trace: Trace) -> &[f32] {
-        self.forward(token, par, Some(trace))
+    /// [`Forward::step`], calling `trace` with each intermediate tensor's llama.cpp name
+    /// (`attn_norm`, `Qcur`, …, `l_out`), its layer and its values, in the order llama.cpp
+    /// computes them (ENGINE.md, *Validation*).
+    pub fn step_traced(
+        &mut self,
+        token: u32,
+        par: &dyn Parallel,
+        mut trace: impl FnMut(&str, usize, &[f32]),
+    ) -> &[f32] {
+        self.forward(token, par, &mut trace)
     }
 
     /// Byte offset of position `t`'s blocks for (layer, K or V, KV head).
@@ -288,7 +284,14 @@ impl<'a> Engine<'a> {
         ((((layer * 2 + which) * self.cfg.n_kv_head + head) * self.max_ctx + t) * bph) * Q8_0_BYTES
     }
 
-    fn forward(&mut self, token: u32, par: &dyn Parallel, mut trace: Option<Trace>) -> &[f32] {
+    /// One token; `trace` sees the intermediate tensors (a no-op closure for [`Forward::step`],
+    /// which compiles away).
+    fn forward<T: FnMut(&str, usize, &[f32])>(
+        &mut self,
+        token: u32,
+        par: &dyn Parallel,
+        trace: &mut T,
+    ) -> &[f32] {
         assert!(self.pos < self.max_ctx, "KV cache full");
         assert!((token as usize) < self.cfg.vocab);
         let (n_layer, dim, eps) = (self.cfg.n_layer, self.cfg.dim, self.cfg.eps);
@@ -302,27 +305,25 @@ impl<'a> Engine<'a> {
         }
         rope_table(&self.inv_freq, self.pos, &mut self.cs);
         for l in 0..n_layer {
-            self.attention(l, par, &mut trace);
+            self.attention(l, par, trace);
             let ly = &self.w.layers[l];
             kernels::rmsnorm(&self.x, &ly.ffn_norm, eps, &mut self.h);
+            trace("ffn_inp", l, &self.x);
+            trace("ffn_norm", l, &self.h);
             kernels::quantize(&self.h, &mut self.hq);
             kernels::matvec(ly.gate, &self.hq, &mut self.g, &self.f16, par);
             kernels::matvec(ly.up, &self.hq, &mut self.u, &self.f16, par);
+            trace("ffn_gate", l, &self.g);
+            trace("ffn_up", l, &self.u);
             kernels::swiglu(&self.g, &self.u, &mut self.a);
+            trace("ffn_swiglu", l, &self.a);
             kernels::quantize(&self.a, &mut self.aq);
             kernels::matvec(ly.down, &self.aq, &mut self.o, &self.f16, par);
-            if trace.is_some() {
-                emit(&mut trace, "ffn_inp", l, &self.x);
-                emit(&mut trace, "ffn_norm", l, &self.h);
-                emit(&mut trace, "ffn_gate", l, &self.g);
-                emit(&mut trace, "ffn_up", l, &self.u);
-                emit(&mut trace, "ffn_swiglu", l, &self.a);
-                emit(&mut trace, "ffn_out", l, &self.o);
-            }
+            trace("ffn_out", l, &self.o);
             for i in 0..dim {
                 self.x[i] += self.o[i];
             }
-            emit(&mut trace, "l_out", l, &self.x);
+            trace("l_out", l, &self.x);
         }
         kernels::rmsnorm(&self.x, &self.w.output_norm, eps, &mut self.h);
         kernels::quantize(&self.h, &mut self.hq);
@@ -331,7 +332,12 @@ impl<'a> Engine<'a> {
         &self.logits
     }
 
-    fn attention(&mut self, l: usize, par: &dyn Parallel, trace: &mut Option<Trace>) {
+    fn attention<T: FnMut(&str, usize, &[f32])>(
+        &mut self,
+        l: usize,
+        par: &dyn Parallel,
+        trace: &mut T,
+    ) {
         let c = &self.cfg;
         let (hd, bph) = (c.head_dim, c.head_dim / QK);
         let ly = &self.w.layers[l];
@@ -340,11 +346,9 @@ impl<'a> Engine<'a> {
         kernels::matvec(ly.q, &self.hq, &mut self.q, &self.f16, par);
         kernels::matvec(ly.k, &self.hq, &mut self.k, &self.f16, par);
         kernels::matvec(ly.v, &self.hq, &mut self.v, &self.f16, par);
-        if trace.is_some() {
-            emit(trace, "attn_norm", l, &self.h);
-            emit(trace, "Qcur", l, &self.q);
-            emit(trace, "Vcur", l, &self.v);
-        }
+        trace("attn_norm", l, &self.h);
+        trace("Qcur", l, &self.q);
+        trace("Vcur", l, &self.v);
         rope(&mut self.q, hd, &self.cs);
         rope(&mut self.k, hd, &self.cs);
         let pos = self.pos;
@@ -355,7 +359,6 @@ impl<'a> Engine<'a> {
             store_kv(&mut self.kv, vat, &self.v[head]);
         }
         kernels::quantize(&self.q, &mut self.qq);
-        let c = &self.cfg;
         let rep = c.n_head / c.n_kv_head;
         let n = pos + 1;
         let max_ctx = self.max_ctx;
@@ -392,14 +395,12 @@ impl<'a> Engine<'a> {
             let vbase = this.kv_at(l, 1, g, 0);
             kernels::weighted_sum_q8(oh, s, &this.kv[vbase..vbase + n * kbytes], &this.f16);
         });
+        trace("kqv_out", l, &self.o);
         kernels::quantize(&self.o, &mut self.hq);
         let ly = &self.w.layers[l];
         let out = &mut self.h; // h is free again
         kernels::matvec(ly.o, &self.hq, out, &self.f16, par);
-        if trace.is_some() {
-            emit(trace, "kqv_out", l, &self.o);
-            emit(trace, "attn_out", l, &self.h);
-        }
+        trace("attn_out", l, &self.h);
         for i in 0..self.cfg.dim {
             self.x[i] += self.h[i];
         }
@@ -417,8 +418,11 @@ impl Forward for Engine<'_> {
     fn cfg(&self) -> &Config {
         &self.cfg
     }
+    fn name(&self) -> &'static str {
+        "Q8_0 engine"
+    }
     fn step(&mut self, token: u32, par: &dyn Parallel) -> &[f32] {
-        self.forward(token, par, None)
+        self.forward(token, par, &mut |_, _, _| {})
     }
     fn reset(&mut self) {
         self.pos = 0;

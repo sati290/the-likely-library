@@ -182,7 +182,7 @@ pub fn swiglu(g: &[f32], u: &[f32], out: &mut [f32]) {
 
 /// The scalar kernels: what runs natively and in the scalar WASM build, and what each SIMD kernel
 /// must equal bit for bit (the tests compare them under a WASM runtime).
-pub mod scalar {
+pub(crate) mod scalar {
     use super::*;
 
     pub fn matvec_rows(w: &[u8], xq: &[i8], xd: &[f32], out: &mut [f32], f16: &[f32]) {
@@ -437,17 +437,12 @@ mod tests {
         }
         let f16 = crate::f16::table();
         let (rows, n) = (300, 64);
-        let mut seed = 1u32;
-        let mut rnd = || {
-            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-            (seed >> 8) as f32 / (1 << 24) as f32 - 0.5
-        };
+        let mut rng = Rng(1);
         let mut w = vec![0u8; rows * 2 * 34];
         for blk in w.chunks_exact_mut(34) {
-            let v: alloc::vec::Vec<f32> = (0..32).map(|_| rnd()).collect();
-            quantize_block(&v, blk);
+            quantize_block(&rng.vec(32, 1.0), blk);
         }
-        let xs: alloc::vec::Vec<f32> = (0..n).map(|_| rnd()).collect();
+        let xs = rng.vec(n, 1.0);
         let mut x = Q8Vec::new(n);
         quantize(&xs, &mut x);
         let mut a = vec![0.0; rows];
