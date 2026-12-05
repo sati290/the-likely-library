@@ -17,6 +17,20 @@ pub mod reference;
 
 pub use model::{Config, Engine};
 pub use par::{Parallel, Serial};
+pub use reference::Reference;
+
+/// A forward pass, one token per call: the Q8_0 [`Engine`] or the f32 [`Reference`] path.
+pub trait Forward {
+    fn cfg(&self) -> &Config;
+    /// Runs `token` at the next position and returns the logits for the one after it.
+    fn step(&mut self, token: u32, par: &dyn Parallel) -> &[f32];
+    /// Forget the document: the next token is at position 0.
+    fn reset(&mut self);
+}
+
+/// A debugging and validation hook ([`Engine::step_traced`]): called with a tensor's llama.cpp
+/// name, its layer and its values.
+pub type Trace<'t> = &'t mut dyn FnMut(&str, usize, &[f32]);
 
 /// The engine's version, as recorded in an edition.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -43,10 +57,28 @@ impl Fnv {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn version_is_set() {
-        assert!(!super::VERSION.is_empty());
+/// Index of the largest logit, the lowest index on ties.
+pub fn argmax(x: &[f32]) -> usize {
+    let mut best = 0;
+    for (i, &v) in x.iter().enumerate() {
+        if v > x[best] {
+            best = i;
+        }
     }
+    best
+}
+
+/// The logit fingerprint (ENGINE.md, *Validation*): from a reset, `steps` greedy steps from
+/// token 0 (argmax, lowest id on ties), FNV-1a over every logit's bits. Returns it and the last
+/// token chosen.
+pub fn fingerprint(m: &mut dyn Forward, steps: usize, par: &dyn Parallel) -> (Fnv, u32) {
+    m.reset();
+    let mut fp = Fnv::default();
+    let mut t = 0u32;
+    for _ in 0..steps {
+        let l = m.step(t, par);
+        fp.floats(l);
+        t = argmax(l) as u32;
+    }
+    (fp, t)
 }

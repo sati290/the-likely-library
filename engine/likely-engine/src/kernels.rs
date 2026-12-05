@@ -1,6 +1,6 @@
 //! The kernels, in ENGINE.md's operation order (*Kernels and operation order*). Each SIMD kernel
 //! (WASM SIMD128, `simd` below) does the same float operations lane by lane as its scalar
-//! version, so the two give the same bits; integer sums are exact in any order.
+//! version in [`scalar`], so the two give the same bits; integer sums are exact in any order.
 
 use crate::gguf::{Q8_0_BYTES, QK};
 use crate::math;
@@ -28,7 +28,6 @@ impl Q8Vec {
 pub fn quantize(x: &[f32], out: &mut Q8Vec) {
     for (b, xb) in x.chunks_exact(QK).enumerate() {
         let (d16, d) = block_scale(xb);
-        let _ = d16;
         let id = if d != 0.0 { 1.0 / d } else { 0.0 };
         for (j, &v) in xb.iter().enumerate() {
             out.q[b * QK + j] = math::round_even(v * id) as i8;
@@ -102,25 +101,14 @@ pub fn matvec(w: &[u8], x: &Q8Vec, out: &mut [f32], f16: &[f32], par: &dyn Paral
     });
 }
 
-/// `out[r] = dot_row(row r)` for consecutive rows. SIMD where built with it.
+/// `out[r] = dot_row(row r)` for consecutive rows.
 pub fn matvec_rows(w: &[u8], xq: &[i8], xd: &[f32], out: &mut [f32], f16: &[f32]) {
     let row_bytes = xd.len() * Q8_0_BYTES;
     assert!(w.len() >= out.len() * row_bytes && xq.len() >= xd.len() * QK && f16.len() == 1 << 16);
     #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
-    {
-        simd::matvec_rows(w, xq, xd, out, f16);
-    }
+    simd::matvec_rows(w, xq, xd, out, f16);
     #[cfg(not(all(target_arch = "wasm32", target_feature = "simd128")))]
-    {
-        matvec_rows_scalar(w, xq, xd, out, f16);
-    }
-}
-
-pub fn matvec_rows_scalar(w: &[u8], xq: &[i8], xd: &[f32], out: &mut [f32], f16: &[f32]) {
-    let row_bytes = xd.len() * Q8_0_BYTES;
-    for (r, o) in out.iter_mut().enumerate() {
-        *o = dot_row(&w[r * row_bytes..(r + 1) * row_bytes], xq, xd, f16);
-    }
+    scalar::matvec_rows(w, xq, xd, out, f16);
 }
 
 /// Attention's output for one head: `o = Σ_t w[t] × deq(v_t)`, t in order, in f32 (each `v_t` the
@@ -132,18 +120,7 @@ pub fn weighted_sum_q8(o: &mut [f32], w: &[f32], v: &[u8], f16: &[f32]) {
     if o.len() == 64 {
         return simd::weighted_sum_64(o, w, v, f16);
     }
-    o.fill(0.0);
-    for (t, &wt) in w.iter().enumerate() {
-        for (b, blk) in v[t * bytes..(t + 1) * bytes]
-            .chunks_exact(Q8_0_BYTES)
-            .enumerate()
-        {
-            let d = scale_of(blk, f16);
-            for j in 0..QK {
-                o[b * QK + j] += wt * ((blk[2 + j] as i8 as f32) * d);
-            }
-        }
-    }
+    scalar::weighted_sum_q8(o, w, v, f16)
 }
 
 /// f32 matvec for the reference path: `out[r] = Σ_j w[r][j] × x[j]`, j in order.
@@ -185,15 +162,9 @@ pub fn rmsnorm(x: &[f32], weight: &[f32], eps: f32, out: &mut [f32]) {
 /// `x_i = exp(x_i − m)` for every i, returning `Σ` in index order (softmax's numerator and sum).
 pub fn exp_sub_sum(x: &mut [f32], m: f32) -> f32 {
     #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
-    {
-        simd::exp_sub(x, m);
-    }
+    simd::exp_sub(x, m);
     #[cfg(not(all(target_arch = "wasm32", target_feature = "simd128")))]
-    {
-        for v in x.iter_mut() {
-            *v = math::exp(*v - m);
-        }
-    }
+    scalar::exp_sub(x, m);
     let mut s = 0.0f32;
     for &v in x.iter() {
         s += v;
@@ -206,6 +177,41 @@ pub fn swiglu(g: &[f32], u: &[f32], out: &mut [f32]) {
     for i in 0..g.len() {
         let x = g[i];
         out[i] = (x / (1.0 + math::exp(-x))) * u[i];
+    }
+}
+
+/// The scalar kernels: what runs natively and in the scalar WASM build, and what each SIMD kernel
+/// must equal bit for bit (the tests compare them under a WASM runtime).
+pub mod scalar {
+    use super::*;
+
+    pub fn matvec_rows(w: &[u8], xq: &[i8], xd: &[f32], out: &mut [f32], f16: &[f32]) {
+        let row_bytes = xd.len() * Q8_0_BYTES;
+        for (r, o) in out.iter_mut().enumerate() {
+            *o = dot_row(&w[r * row_bytes..(r + 1) * row_bytes], xq, xd, f16);
+        }
+    }
+
+    pub fn weighted_sum_q8(o: &mut [f32], w: &[f32], v: &[u8], f16: &[f32]) {
+        let bytes = o.len() / QK * Q8_0_BYTES;
+        o.fill(0.0);
+        for (t, &wt) in w.iter().enumerate() {
+            for (b, blk) in v[t * bytes..(t + 1) * bytes]
+                .chunks_exact(Q8_0_BYTES)
+                .enumerate()
+            {
+                let d = scale_of(blk, f16);
+                for j in 0..QK {
+                    o[b * QK + j] += wt * ((blk[2 + j] as i8 as f32) * d);
+                }
+            }
+        }
+    }
+
+    pub fn exp_sub(x: &mut [f32], m: f32) {
+        for v in x.iter_mut() {
+            *v = math::exp(*v - m);
+        }
     }
 }
 
@@ -245,7 +251,7 @@ mod simd {
         let rb = nb * Q8_0_BYTES;
         let rows = out.len();
         if nb * QK > MAX_X {
-            return matvec_rows_scalar(w, xq, xd, out, f16);
+            return scalar::matvec_rows(w, xq, xd, out, f16);
         }
         // x widened to i16 once, four vectors per block.
         let mut x16 = [[i16x8_splat(0); 4]; MAX_X / QK];
@@ -301,7 +307,7 @@ mod simd {
             }
         }
         if r < rows {
-            matvec_rows_scalar(&w[r * rb..rows * rb], xq, xd, &mut out[r..], f16);
+            scalar::matvec_rows(&w[r * rb..rows * rb], xq, xd, &mut out[r..], f16);
         }
     }
 
@@ -393,6 +399,7 @@ mod tests {
     use super::*;
     use crate::par::Serial;
     use alloc::vec;
+    use alloc::vec::Vec;
 
     #[test]
     fn quantize_matches_ggml() {
@@ -448,5 +455,98 @@ mod tests {
         matvec(&w, &x, &mut a, &f16, &Serial);
         matvec(&w, &x, &mut b, &f16, &Fake(7));
         assert_eq!(a, b);
+    }
+
+    /// A seeded generator for the tests' inputs, uniform in [−0.5, 0.5).
+    struct Rng(u32);
+    impl Rng {
+        fn f(&mut self) -> f32 {
+            self.0 = self.0.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (self.0 >> 8) as f32 / (1 << 24) as f32 - 0.5
+        }
+        fn vec(&mut self, n: usize, scale: f32) -> Vec<f32> {
+            (0..n).map(|_| self.f() * scale).collect()
+        }
+    }
+
+    /// `n` packed Q8_0 blocks of random values, block 1 (if any) all zero.
+    fn blocks(rng: &mut Rng, n: usize) -> Vec<u8> {
+        let mut out = vec![0u8; n * Q8_0_BYTES];
+        for (i, blk) in out.chunks_exact_mut(Q8_0_BYTES).enumerate() {
+            let v = if i == 1 {
+                vec![0.0; QK]
+            } else {
+                rng.vec(QK, 4.0)
+            };
+            quantize_block(&v, blk);
+        }
+        out
+    }
+
+    fn bits(x: &[f32]) -> Vec<u32> {
+        x.iter().map(|v| v.to_bits()).collect()
+    }
+
+    // The SIMD kernels against `scalar`: natively both sides are scalar; under a WASM runtime
+    // with simd128 (ENGINE.md, *Validation*) this compares the real thing.
+
+    #[test]
+    fn matvec_rows_matches_scalar() {
+        let f16 = crate::f16::table();
+        let mut rng = Rng(7);
+        // 64 blocks is the SIMD kernel's longest x (2,048 values); 65 takes its fallback.
+        for nb in [1, 2, 6, 64, 65] {
+            let xs = rng.vec(nb * QK, 2.0);
+            let mut x = Q8Vec::new(nb * QK);
+            quantize(&xs, &mut x);
+            // Row counts around the SIMD kernel's 4-row step.
+            for rows in [1, 3, 4, 5, 8, 13] {
+                let w = blocks(&mut rng, rows * nb);
+                let (mut a, mut b) = (vec![0.0; rows], vec![0.0; rows]);
+                matvec_rows(&w, &x.q, &x.d, &mut a, &f16);
+                scalar::matvec_rows(&w, &x.q, &x.d, &mut b, &f16);
+                assert_eq!(bits(&a), bits(&b), "{nb} blocks, {rows} rows");
+            }
+        }
+    }
+
+    #[test]
+    fn weighted_sum_matches_scalar() {
+        let f16 = crate::f16::table();
+        let mut rng = Rng(11);
+        // 64 values per head takes the SIMD kernel; the others the scalar one in either build.
+        for hd in [32, 64, 128] {
+            for n in [1, 2, 17, 300] {
+                let v = blocks(&mut rng, n * hd / QK);
+                let w: Vec<f32> = (0..n).map(|_| rng.f() + 0.5).collect();
+                let (mut a, mut b) = (vec![1.0; hd], vec![2.0; hd]);
+                weighted_sum_q8(&mut a, &w, &v, &f16);
+                scalar::weighted_sum_q8(&mut b, &w, &v, &f16);
+                assert_eq!(bits(&a), bits(&b), "head {hd}, {n} positions");
+            }
+        }
+    }
+
+    #[test]
+    fn exp_sub_matches_scalar() {
+        let mut rng = Rng(13);
+        // Lengths around the 4-lane step; values across exp's range and past both clamps.
+        let edges = [0.0, -87.0, -87.01, 88.0, 88.01, -1e30, 1e30, -0.0];
+        for n in 0..=13 {
+            for m in [0.0f32, 3.0, -40.0] {
+                let mut x = rng.vec(n, 400.0);
+                for (i, e) in edges.iter().enumerate().take(n) {
+                    if i % 2 == 0 {
+                        x[i] = e + m;
+                    }
+                }
+                let mut y = x.clone();
+                let s = exp_sub_sum(&mut x, m);
+                scalar::exp_sub(&mut y, m);
+                let t = y.iter().fold(0.0f32, |a, &v| a + v);
+                assert_eq!(bits(&x), bits(&y), "n {n}, m {m}");
+                assert_eq!(s.to_bits(), t.to_bits());
+            }
+        }
     }
 }

@@ -10,7 +10,7 @@
 use std::cell::UnsafeCell;
 
 use likely_engine::gguf::Gguf;
-use likely_engine::{Engine, Fnv, Serial};
+use likely_engine::{Engine, Forward, Serial};
 
 struct Global(UnsafeCell<Option<Engine<'static>>>);
 // Safety: WASM here is single-threaded.
@@ -52,7 +52,7 @@ pub unsafe extern "C" fn load(ptr: *const u8, len: usize, max_ctx: usize) -> u32
 
 #[unsafe(no_mangle)]
 pub extern "C" fn vocab() -> u32 {
-    engine().cfg.vocab as u32
+    engine().cfg().vocab as u32
 }
 
 #[unsafe(no_mangle)]
@@ -65,19 +65,12 @@ pub extern "C" fn step(token: u32) -> *const f32 {
     engine().step(token, &Serial).as_ptr()
 }
 
-/// Greedy from token 0 for `steps` steps, FNV-1a over every logit's bits.
+/// The logit fingerprint over `steps` steps (`likely_engine::fingerprint`).
 #[unsafe(no_mangle)]
 pub extern "C" fn fingerprint(steps: u32) -> u32 {
-    let e = engine();
-    e.reset();
-    let mut fp = Fnv::default();
-    let mut t = 0u32;
-    for _ in 0..steps {
-        let l = e.step(t, &Serial);
-        fp.floats(l);
-        t = likely_engine::model::argmax(l) as u32;
-    }
-    fp.0
+    likely_engine::fingerprint(engine(), steps as usize, &Serial)
+        .0
+        .0
 }
 
 /// 1 if built with SIMD128 kernels.
