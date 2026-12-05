@@ -5,8 +5,8 @@ How the Rust engine (`engine/`) works, down to the operation order: the detail t
 *Determinism and editions*, *Model and weights*, *Memory*); this file says *how*. The plan and
 its status are in [ROADMAP.md](ROADMAP.md).
 
-**Status:** Phase 1 (engine foundation). Items marked *(Phase 1)* are still to be settled by it;
-the rest is decided. Rejected ideas go in DESIGN.md, not here.
+**Status:** Phase 1 (engine spike). Items marked *(spike)* are still to be settled by it; the
+rest is decided. Rejected ideas go in DESIGN.md, not here.
 
 ## Crates
 
@@ -16,7 +16,7 @@ the rest is decided. Rejected ideas go in DESIGN.md, not here.
 | `likely-cli` | native binary (`likely`) | `info`, `logits`, `ppl`, `bench`; later `decode`, `encode`, `fingerprint` |
 | `likely-wasm` | `cdylib` | The WASM build: raw `extern "C"` exports for now, for the bench page; Phase 3 moves it to `wasm-bindgen` and adds the worker |
 
-Phase 1 builds the foundation the later phases extend, not a prototype: if it says go, Phase 2
+The spike builds the foundation the later phases extend, not a prototype: if it says go, Phase 2
 carries on from this code.
 
 ## Model shape
@@ -51,7 +51,7 @@ The F32 file has the same tensors, all F32.
 - Q8_0 blocks are 34 bytes (fp16 scale `d`, then 32 × i8), so unaligned; read bytewise, and WASM
   loads need no alignment anyway.
 - Metadata is 1.8 MB of the file, nearly all the tokenizer (Phase 2).
-- *(Phase 2)* keep our parser or switch to a crate; Phase 1 only needs ours.
+- *(Phase 2)* keep our parser or switch to a crate; the spike only needs ours.
 
 ## Forward pass (one token)
 
@@ -90,21 +90,21 @@ Every float operation happens in one fixed order, the same natively and in WASM,
   i32, so any order); then `sum += sumi as f32 × (dx × dy)`, **blocks in order**, in f32.
 - **Matvec:** one Q8_0 dot per output row. SIMD vectorizes **across rows** (each lane a different
   row, each still summing its blocks in order) and within a block's integer sum; threads split
-  rows. Results are identical for any lane or thread count. *(Phase 1: is that fast enough, or does
+  rows. Results are identical for any lane or thread count. *(spike: is that fast enough, or does
   a fixed lane-striped block order pay off?)*
 - **RMSNorm** (ggml's): `Σ x²` accumulated in f64 in index order, `mean = Σ / n`,
   `scale = 1 / sqrt(mean + eps)` in f32 (`sqrt` is exact IEEE in WASM and natively); `x × scale`,
   then `× weight`.
 - **RoPE:** llama.cpp's normal mode (adjacent pairs `(2i, 2i+1)`, the converter having permuted
   Q/K): `θ_i = pos × base^(−2i/64)` for i in 0..32, rotate each pair by `θ_i`. The 32 angles and
-  their `sin`/`cos` are computed per token with our own f64 functions *(Phase 1: exactly which, and
+  their `sin`/`cos` are computed per token with our own f64 functions *(spike: exactly which, and
   how `base^(−2i/64)` is formed)*, then the rotation is in f32.
 - **Attention,** per query head (head `h` reads KV head `h / 3`): `q` quantized to Q8_0; score
   per cached position `s_t = dot_q8_0(q, k_t) × 0.125` (1/√64, exact); softmax over `t = 0..=pos`:
   `m = max s`, `e_t = exp(s_t − m)`, `S = Σ e_t` in position order, `w_t = e_t / S`; output
   `o = Σ w_t × dequantize(v_t)` in position order, f32. At context 4,096 this is about as much
   work as all the weight matvecs, so it matters for speed.
-- **`exp`:** ours, the f32 kernels' own *(Phase 1: an f32 port of the coder's `dexp` scheme, or
+- **`exp`:** ours, the f32 kernels' own *(spike: an f32 port of the coder's `dexp` scheme, or
   `dexp` itself in f64; one call per cached position per head per layer, ~1.1 M per token at
   4,096)*. The coder keeps its f64 `dexp` (DESIGN.md, *Coder*).
 - **SiLU:** `x / (1 + exp(−x))`.
@@ -139,12 +139,12 @@ reference path has its own f32 cache.
   SIMD128 intrinsics behind `cfg(target_feature = "simd128")`, with a scalar path in the same
   order (tests check both agree).
 - **Threads** need `+atomics,+bulk-memory` and a `core`/`alloc` rebuilt with them, which on our
-  pinned stable toolchain means `-Zbuild-std` (nightly or `RUSTC_BOOTSTRAP`) *(Phase 1: whether
+  pinned stable toolchain means `-Zbuild-std` (nightly or `RUSTC_BOOTSTRAP`) *(spike: whether
   that's acceptable for an edition build, or WASM stays one thread)*.
 - **Runs in:** Deno or Node (no browser), and Chrome and Firefox through the bench page `engine/web/`, served
   with COOP/COEP (as `poc/serve.py` does) with the GGUF from `.cache/weights/`.
 
-## Phase 1 results
+## Spike results
 
 *(Filled in by Phase 1: agreement, bits per token, fingerprints, ms/token, peak memory, and the
 go/no-go, whose decision is recorded in DESIGN.md, Engine.)*
