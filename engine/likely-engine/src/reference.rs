@@ -45,12 +45,6 @@ impl State for ReferenceState {
     fn reset(&mut self) {
         self.pos = 0;
     }
-    fn pos(&self) -> usize {
-        self.pos
-    }
-    fn max_ctx(&self) -> usize {
-        self.max_ctx
-    }
 }
 
 impl<'a> Reference<'a> {

@@ -19,7 +19,7 @@ choices are settled below. Rejected ideas go in DESIGN.md, except crates checked
 
 Both paths, the Q8_0 `Engine` and the f32 `Reference`, implement one trait, `Forward` (`state`,
 `step`, `cfg`, `name`). A path holds only the weights, never changed after loading; each
-document's KV cache, position and scratch are a `State` of their own (`reset`, `pos`, `max_ctx`),
+document's KV cache, position and scratch are a `State` of their own (`reset`),
 made by `state(max_ctx)` and passed to every `step`. So any number of documents run on one copy
 of the weights, interleaved or on several threads natively. `Model::open` picks the path for a
 GGUF (an enum over both, with `ModelState`); `fingerprint` and `argmax` work on either. Threads come from outside through
@@ -120,7 +120,7 @@ tokenizes; decoding only looks up each token's bytes (DESIGN.md, *Determinism an
 - **Bytes no token has** (DESIGN.md, *Model and weights*) are dropped, as HF does: the
   pre-tokenizer still sees them, then BPE leaves them out of the piece before merging, so their
   neighbours in the piece can merge. llama.cpp drops them only after merging, so they keep their
-  neighbours apart (`==`, U+0004, `==`: one token `====` in HF, two `==` in llama.cpp).
+  neighbours apart (`==`, U+0004, `==`: one token `====` in HF, two `==` in llama.cpp). `encode` returns whether any were dropped, for find's warning.
 - **Decoding:** `token_bytes(id)` is the token's text with the byte map undone. A control token
   (ids 0–16, such as `<|endoftext|>`) gives its text; the decoder decides what token 0 does.
 - **Special-token strings in a text are plain text:** `<|endoftext|>` typed into find is

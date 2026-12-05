@@ -152,8 +152,7 @@ fn empty() {
 #[test]
 fn cap() {
     let mut ids = vec![];
-    let t = Tokenizer::from_gguf(&Gguf::parse(GGUF).unwrap()).unwrap();
-    t.encode(TEXT, &mut ids);
+    library(256).tokenizer().encode(TEXT, &mut ids);
     let n = ids.len();
     // Exactly at the cap: no end-of-text, and the document stops there.
     let lib = library(n);

@@ -51,16 +51,8 @@ impl<F: Forward> Library<F> {
         })
     }
 
-    pub fn model(&self) -> &F {
-        &self.model
-    }
-
     pub fn tokenizer(&self) -> &Tokenizer {
         &self.tokenizer
-    }
-
-    pub fn cap(&self) -> usize {
-        self.cap
     }
 
     /// A decoder with its own KV cache for the cap (allocated here, once), no document open yet.
@@ -83,7 +75,7 @@ impl<F: Forward> Library<F> {
             coder: IntervalEncoder::default(),
             syms: Vec::new(),
             done: 0,
-            eot: false,
+            tokens: 0,
             dropped: false,
         }
     }
@@ -219,12 +211,13 @@ pub struct Encoder<S> {
     st: S,
     freqs: Freqs,
     coder: IntervalEncoder,
-    /// The tokens to code, end-of-text included unless they reach the cap; empty when idle.
+    /// End-of-text (the token every document starts from), the text's tokens, and end-of-text
+    /// again unless they reach the cap; empty when idle. Each step runs one and codes the next.
     syms: Vec<u32>,
-    /// How many of them are coded.
+    /// Steps done.
     done: usize,
-    /// Whether `syms` ends with an appended end-of-text.
-    eot: bool,
+    /// The text's tokens, end-of-text not counted.
+    tokens: usize,
     dropped: bool,
 }
 
@@ -239,23 +232,22 @@ impl<S: State> Encoder<S> {
     ) -> Result<usize, TooLong> {
         self.syms.clear();
         self.done = 0;
-        lib.tokenizer.encode(text, &mut self.syms);
-        let tokens = self.syms.len();
-        if tokens > lib.cap {
+        self.syms.push(EOT);
+        self.dropped = lib.tokenizer.encode(text, &mut self.syms);
+        self.tokens = self.syms.len() - 1;
+        if self.tokens > lib.cap {
             self.syms.clear();
             return Err(TooLong {
-                tokens,
+                tokens: self.tokens,
                 cap: lib.cap,
             });
         }
-        self.dropped = lib.tokenizer.decode(&self.syms) != text.as_bytes();
-        self.eot = tokens < lib.cap;
-        if self.eot {
+        if self.tokens < lib.cap {
             self.syms.push(EOT);
         }
         self.st.reset();
         self.coder = IntervalEncoder::default();
-        Ok(self.syms.len())
+        Ok(self.syms.len() - 1)
     }
 
     /// Codes up to `max` more tokens (at least one). Returns what was found once the last one is
@@ -266,33 +258,28 @@ impl<S: State> Encoder<S> {
         par: &dyn Parallel,
         max: usize,
     ) -> Option<Found> {
-        if self.syms.is_empty() {
-            return None;
-        }
-        let end = self.syms.len().min(self.done + max.max(1));
+        let steps = self.syms.len().checked_sub(1)?;
+        let end = steps.min(self.done.saturating_add(max.max(1)));
         while self.done < end {
-            let prev = match self.done {
-                0 => EOT,
-                i => self.syms[i - 1],
-            };
-            self.freqs.quantize(lib.model.step(&mut self.st, prev, par));
-            self.coder.step(&self.freqs, self.syms[self.done]);
+            let logits = lib.model.step(&mut self.st, self.syms[self.done], par);
+            self.freqs.quantize(logits);
+            self.coder.step(&self.freqs, self.syms[self.done + 1]);
             self.done += 1;
         }
-        if self.done < self.syms.len() {
+        if self.done < steps {
             return None;
         }
-        let tokens = self.syms.len() - self.eot as usize;
         self.syms.clear();
+        self.done = 0;
         Some(Found {
             address: self.coder.address(),
-            tokens,
+            tokens: self.tokens,
             dropped: self.dropped,
         })
     }
 
     /// Steps done and steps in all, for the find under way; `(0, 0)` when idle.
     pub fn progress(&self) -> (usize, usize) {
-        (self.done.min(self.syms.len()), self.syms.len())
+        (self.done, self.syms.len().saturating_sub(1))
     }
 }

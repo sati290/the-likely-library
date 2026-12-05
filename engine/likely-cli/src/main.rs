@@ -441,15 +441,6 @@ fn bits(freq: u32, total: u64) -> f64 {
     (total as f64 / freq as f64).log2()
 }
 
-/// Bytes as text, with anything but printable ASCII escaped (`\n`, `\xNN`).
-fn escape(bytes: &[u8]) -> String {
-    bytes
-        .iter()
-        .flat_map(|b| b.escape_ascii())
-        .map(char::from)
-        .collect()
-}
-
 fn cmd_decode(a: &Args) -> Result<(), String> {
     use std::io::Write;
     let buf = read(&a.pos[1])?;
@@ -465,7 +456,7 @@ fn cmd_decode(a: &Args) -> Result<(), String> {
         let b = bits(t.freq, t.total);
         total += b;
         let r = if a.tokens {
-            writeln!(out, "{}\t{b:.3}\t{}", t.id, escape(t.bytes))
+            writeln!(out, "{}\t{b:.3}\t{}", t.id, t.bytes.escape_ascii())
         } else {
             out.write_all(t.bytes)
         };
@@ -510,11 +501,9 @@ fn cmd_encode(a: &Args) -> Result<(), String> {
             e.tokens, e.cap
         )
     })?;
-    let found = loop {
-        if let Some(f) = enc.step(&lib, &*par, usize::MAX) {
-            break f;
-        }
-    };
+    let found = enc
+        .step(&lib, &*par, usize::MAX)
+        .expect("one step codes every token");
     println!("{}", found.address);
     eprintln!(
         "{} tokens, a {}-bit address",

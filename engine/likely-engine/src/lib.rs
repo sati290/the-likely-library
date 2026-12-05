@@ -42,10 +42,6 @@ pub trait Forward {
 pub trait State {
     /// Forget the document: the next token is at position 0.
     fn reset(&mut self);
-    /// The next token's position.
-    fn pos(&self) -> usize;
-    /// The positions its KV cache holds.
-    fn max_ctx(&self) -> usize;
 }
 
 /// The forward pass for a GGUF chosen at run time: the f32 [`Reference`] path if its token
@@ -108,18 +104,6 @@ impl State for ModelState {
         match self {
             ModelState::Engine(s) => s.reset(),
             ModelState::Reference(s) => s.reset(),
-        }
-    }
-    fn pos(&self) -> usize {
-        match self {
-            ModelState::Engine(s) => s.pos(),
-            ModelState::Reference(s) => s.pos(),
-        }
-    }
-    fn max_ctx(&self) -> usize {
-        match self {
-            ModelState::Engine(s) => s.max_ctx(),
-            ModelState::Reference(s) => s.max_ctx(),
         }
     }
 }
