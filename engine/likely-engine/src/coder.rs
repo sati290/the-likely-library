@@ -64,8 +64,13 @@ impl Freqs {
         &self.freq
     }
 
+    /// The table's total; 0 until [`Freqs::quantize`] fills it.
     pub fn total(&self) -> u64 {
         self.total
+    }
+
+    fn check_filled(&self) {
+        assert!(self.total > 0, "a frequency table used before quantize");
     }
 
     /// The cumulative frequency below `sym`.
@@ -197,6 +202,7 @@ impl Decoder {
 
     /// The next token, from this step's table; hashes the table into the fingerprint.
     pub fn step(&mut self, freqs: &Freqs) -> u32 {
+        freqs.check_filled();
         freqs.hash_into(&mut self.fp);
         let t = self.interval.target(&self.address, freqs.total());
         let (sym, cum, f) = freqs.find(t);
@@ -224,6 +230,7 @@ pub struct Encoder {
 impl Encoder {
     /// Codes `sym` with this step's table.
     pub fn step(&mut self, freqs: &Freqs, sym: u32) {
+        freqs.check_filled();
         let f = freqs.freqs()[sym as usize];
         self.interval.narrow(freqs.cum(sym), f, freqs.total());
     }
