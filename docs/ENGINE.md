@@ -2,8 +2,8 @@
 
 How the Rust engine (`engine/`) works, down to the operation order: the detail that would crowd
 [DESIGN.md](DESIGN.md). DESIGN.md says *what* the engine must guarantee and *why* (*Coder*,
-*Engine*, *Determinism and editions*, *Model and weights*, *Memory*); this file says *how*. The plan and
-its status are in [ROADMAP.md](ROADMAP.md).
+*Engine*, *Determinism and editions*, *Model and weights*, *Memory*); this file says *how*. The plan
+and its status are in [ROADMAP.md](ROADMAP.md).
 
 **Status:** Phase 1 (engine spike). Items marked *(spike)* are still to be settled by it; the
 rest is decided. Rejected ideas go in DESIGN.md, not here.
@@ -178,14 +178,18 @@ what an edition needs.
 2. **The quantization matches ggml's:** our Q8_0 path against llama.cpp's Q8_0 run, mean KL at
    most a tenth of the KL between llama.cpp's own Q8_0 and F32 runs (we must be much closer to
    llama.cpp than quantization is to f32); top-1 disagreements only at near-ties, as above.
-3. **Bits per token match:** `likely ppl` within 0.005 bits/token of `llama-perplexity` on the
-   same chunks (for scale, a Q8_0 instead of f16 KV cache costs 0.002).
+3. **Bits per token match:** `likely ppl` within 0.005 bits/token of `llama-perplexity` with a
+   Q8_0 KV cache, per corpus slice, on the same chunks: a few chunks per slice are enough,
+   against llama-perplexity's running estimate after those chunks (for scale, a Q8_0 instead of
+   f16 KV cache costs 0.002).
 4. **Bit-identical:** the logit fingerprint over 4,096 steps is the same natively, in Deno or
    Node, in Chrome and in Firefox; scalar and SIMD kernels agree; 1 and 4 threads agree
    (natively, and in WASM if threads build).
 5. **Fast enough:** WASM, 1 thread, ≤ 30 ms/token at depth 4,096 (the POC's fit gives ≈ 88).
-   Time grows with depth only through attention (about as much work as the weights at 4,096),
-   never through copying: the step at 4,096 costs at most about twice the step at 16.
+   Time grows with depth only through attention, never through copying: ms/token is linear in
+   depth, and a profile at 4,096 puts the rise from depth 16 in attention. Estimate: reading
+   every weight once per token bounds one thread at roughly 10–15 ms/token (145 MB), and
+   attention at 4,096 adds about as much work again (*Kernels and operation order*).
 6. **Fits:** peak WASM memory ≤ 200 MB (DESIGN.md, *Memory*).
 
 A failed 1–4 is a bug to find, not a verdict, unless it turns out to be inherent to our
@@ -225,8 +229,9 @@ Fast tests run on every change with no download; the rest need the real GGUF (ca
 - **Threads** need `+atomics,+bulk-memory` and a `core`/`alloc` rebuilt with them, which on our
   pinned stable toolchain means `-Zbuild-std` (nightly or `RUSTC_BOOTSTRAP`) *(spike: whether
   that's acceptable for an edition build, or WASM stays one thread)*.
-- **Runs in:** Deno or Node (no browser), and Chrome and Firefox through the bench page
-  `engine/web/`, served with COOP/COEP (as `poc/serve.py` does) with the GGUF from `.cache/weights/`.
+- **Runs in:** a WASM runtime outside the browser (Deno or Node in the spike, Node in CI from
+  Phase 3), and Chrome and Firefox through the bench page `engine/web/`, served with COOP/COEP
+  (as `poc/serve.py` does) with the GGUF from `.cache/weights/`.
 
 ## Spike results
 

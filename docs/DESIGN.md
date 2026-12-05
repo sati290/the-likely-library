@@ -103,8 +103,8 @@ end, in one Rust engine.
   it).
 - **No numerics in TypeScript.** Coder, `exp`, quantization and tokenizer all live in the engine,
   so the TS toolchain can't affect any address.
-- **Checked by fingerprints:** native, WASM in Node, and Chrome, Firefox and Safari must produce
-  the same fingerprints (Playwright's WebKit helps but isn't Safari).
+- **Checked by fingerprints:** native, WASM outside a browser, and Chrome, Firefox and Safari must
+  produce the same fingerprints (Playwright's WebKit helps but isn't Safari).
 
 **An edition** is everything that defines the library: model and weights (GGUF hash, which covers
 the tokenizer), engine commit (every kernel's operation order, `exp`), coder constants, token cap
@@ -142,8 +142,9 @@ the tokenizer), engine commit (every kernel's operation order, `exp`), coder con
     second kernel. Q5_0 wasn't in the plan: it joined once Q4_0 turned out that costly.
 
   Both are plain Llama (RMSNorm, RoPE, grouped-query attention, SwiGLU), vocab 49,152, trained
-  context 8,192, input embedding tied to the output layer; 135M has 30 layers of width 576, 360M
-  32 of width 960. 135M's full shape is in ENGINE.md, *Model shape*.
+  context 8,192, input embedding tied to the output layer, head dim 64. 135M: 30 layers of width
+  576, 9 heads / 3 KV heads; 360M: 32 layers of width 960, 15 / 5. 135M's full shape is in
+  ENGINE.md, *Model shape*.
 - **Tokenizer:** byte-level BPE (`gpt2` model, `smollm` pre-tokenizer), so any input tokenizes.
   Vocab and merges are read from the GGUF metadata: one file, one hash for weights and tokenizer.
   Token 0 is both BOS and EOS.
@@ -164,10 +165,10 @@ the tokenizer), engine commit (every kernel's operation order, `exp`), coder con
     would need five kernels (Q4_K, Q5_0, Q6_K, Q8_0 and f32), and it isn't a candidate.
   - A later edition can use another ggml type without restructuring: GGUF tensor types name the
     format. One engine build only implements its own edition's types.
-- **Quantization scheme: ggml's, throughout:** activations are quantized to Q8_0 per row before
-  each matrix multiply, as ggml does on CPU, so llama.cpp measures what the engine does and batch
-  shape doesn't change the logits. KV cache in Q8_0. An f32 reference path exists natively, for
-  checks only. The kernels: ENGINE.md.
+- **Quantization scheme: ggml's, throughout:** activations are quantized to Q8_0 per row before each
+  matrix multiply, as ggml does on CPU, so llama.cpp measures what the engine does and batch shape
+  shouldn't change the logits (to verify in Phase 2: Determinism and editions). KV cache in Q8_0. An
+  f32 reference path exists natively, for checks only. The kernels: ENGINE.md.
 - **Every GGUF is made by us,** from HuggingFaceTB's base safetensors at a pinned commit, with
   llama.cpp at a pinned release: `convert_hf_to_gguf.py --outtype f32` (lossless from bf16, and
   the native f32 reference), then `llama-quantize` with the token embedding and output pinned to
@@ -217,6 +218,10 @@ the operation order, is in [ENGINE.md](ENGINE.md).
 
 - **KV cache in WASM memory, appended in place:** attention only reads it. (The POC's slowdown with
   depth was the off-the-shelf design copying the whole cache every token.)
+  - **Rejected expectation: ms/token flat with depth** (the spike's first go criterion). Without
+    the copy the POC's slowdown goes, but attention still reads every cached position, about as
+    much work as the weights at 4,096, so time per token still grows with depth. The criterion is
+    now ≤ 30 ms/token at 4,096, growing through attention only (ENGINE.md, *Validation*).
 - **Native build, same bits:** a CLI for test vectors, bulk encoding and offline checks of any
   address.
 - **GGUF loader:** ours or a light crate; parsing doesn't touch the numerics.
@@ -324,8 +329,8 @@ fixed-size context. Deterministic as long as the window rule is part of the edit
   its dev server is configured to send COOP/COEP (`server.headers`); `wrangler dev` for a
   production-like check.
 - **Rust → WASM via `wasm-bindgen`;** one script builds the WASM, then the app.
-- **Tests:** Rust tests and test vectors for the engine (ENGINE.md, *Validation*); Vitest for TS logic (paging, URL state, state
-  machine); Playwright for the cross-browser fingerprint check.
+- **Tests:** Rust tests and test vectors for the engine (ENGINE.md, *Validation*); Vitest for TS
+  logic (paging, URL state, state machine); Playwright for the cross-browser fingerprint check.
 - **Repository:** `engine/` (Cargo workspace, crates in ENGINE.md; Rust pinned in
   `rust-toolchain.toml` since the engine build is part of an edition), `app/` (with a root
   `package.json`), `docs/` (these notes and the UI reference), `poc/` (kept runnable as a

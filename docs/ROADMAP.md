@@ -5,7 +5,8 @@ paging) and how it *looks* (`design/`). What's left is a new engine, the app on 
 first edition that never changes once published.
 
 This file is the plan: phases, tasks, gates and open questions. How things work and why is in
-[DESIGN.md](DESIGN.md); the engine's internals in [ENGINE.md](ENGINE.md); the screen and every state in [design/UI.md](design/UI.md).
+[DESIGN.md](DESIGN.md); the engine's internals in [ENGINE.md](ENGINE.md); the screen and every
+state in [design/UI.md](design/UI.md).
 
 ## The rules that shape the plan
 
@@ -113,12 +114,12 @@ go/no-go is about the engine, at the model chosen here).
 
 ## 1. Engine spike (go/no-go)
 
-A `runq.c`-style forward pass for SmolLM2-135M Q8_0 in Rust, checked against llama.cpp and
-timed in browsers. The engine details (crates, kernels, operation order, KV layout) and the
-go/no-go criteria with how each is checked are in [ENGINE.md](ENGINE.md) (*Validation*); results
-go there too. Parser, kernels and forward
-pass, the native CLI and the WASM crate are the start of the real engine, which later phases
-extend. Tokenizer and coder wait for Phase 2: the spike feeds token ids tokenized by llama.cpp.
+A `runq.c`-style forward pass for SmolLM2-135M Q8_0 in Rust, checked against llama.cpp and timed in
+browsers. The engine details (crates, kernels, operation order, KV layout) and the go/no-go criteria
+with how each is checked are in [ENGINE.md](ENGINE.md) (*Validation*); results go there too. Parser,
+kernels and forward pass, the native CLI and the WASM crate are the start of the real engine, which
+later phases extend. Tokenizer and coder wait for Phase 2: the spike feeds token ids tokenized by
+llama.cpp.
 
 1. [ ] **Scaffold:** `likely-cli` (native binary `likely`) and `likely-wasm` (raw
    `extern "C"` exports for now; `wasm-bindgen` joins in Phase 3) in the workspace;
@@ -131,21 +132,17 @@ extend. Tokenizer and coder wait for Phase 2: the spike feeds token ids tokenize
    the architecture (RoPE mode, GQA mapping, norms) before quantization enters.
 5. [ ] **Q8_0 path:** activation quantization, Q8_0 matvec, Q8_0 KV cache appended in place, in
    ENGINE.md's operation order, meeting criterion 2.
-6. [ ] **Bits per token** on the corpus (`measure.py`: 3.216), criterion 3; a subset of chunks is
-   enough, against llama-perplexity's running estimate.
+6. [ ] **Bits per token** on the corpus, meeting criterion 3.
 7. [ ] **WASM:** SIMD128 kernels (a scalar path in the same order) and the bench page
    `engine/web/`, meeting criterion 4.
 8. [ ] **Speed and memory** (criteria 5 and 6): native 1 and 4 threads, WASM 1 thread (4 if
    `-Zbuild-std` threads work, ENGINE.md, *WASM build*), against the POC baseline (DESIGN.md,
    *Baseline measurements*).
-   Estimate: reading every weight once per token bounds one thread at roughly 10–15 ms/token
-   (145 MB); attention over a full 4,096-token Q8_0 cache adds about as much work again.
 9. [ ] **Decide** go/no-go: results in ENGINE.md, the decision in DESIGN.md (*Engine*), and the
    spike's open choices (`exp` precision, RoPE angles, block order, WASM threads) settled.
 
-**Go** in short: close to llama.cpp, the same bits per token, bit-identical native and in
-browsers, ≤ 30 ms/token at depth 4,096 in WASM on one thread, ≤ 200 MB (the exact criteria:
-ENGINE.md, *Validation*). **No-go** falls back to llama.cpp/ggml in WASM (DESIGN.md, *Engine*).
+**Go** when ENGINE.md's six criteria (*Validation*) hold. **No-go** falls back to llama.cpp/ggml in
+WASM (DESIGN.md, *Engine*).
 
 ### 1b. Optional: rolling context (may be skipped)
 
@@ -168,15 +165,15 @@ Builds on Phase 1's crates (ENGINE.md), following DESIGN.md (*Coder*, *Determini
   fixed reduction order, no FMA or relaxed SIMD, no per-CPU code paths.
 - [ ] **GGUF loader:** keep Phase 1's own parser or switch to a light crate (check maturity and
   license).
-- [ ] **Batched prefill** on Phase 1's activation quantization: verify it equals one-token steps. If it
-  does, **find gets batched and much faster**; if not, find stays one token per call.
+- [ ] **Batched prefill** on Phase 1's activation quantization: verify it equals one-token steps.
+  If it does, **find gets batched and much faster**; if not, find stays one token per call.
 - [ ] **Streaming load:** the GGUF streamed into pre-allocated memory, hashed with a streaming
   SHA-256 on the way.
 - [ ] **Tokenizer** from the GGUF metadata. Its vectors need the real GGUF's metadata: the tiny
   test model can't carry the 49k vocabulary.
 - [ ] **Coder:** an exact port of `coder.js`, tested without the model.
-- [ ] **API and native CLI** (`decode <addr>`, `encode <text>`, `fingerprint`, `bench`); the CLI
-  generates the test vectors.
+- [ ] **API and native CLI** (its commands: ENGINE.md, *Crates*); the CLI generates the test
+  vectors.
 - [ ] **Tiny test model in the repo,** written as a GGUF with `gguf-py` by a script (rolling-window
   tests run on it too, if 1b is kept).
 - [ ] **Tests:** everything in ENGINE.md, *Validation*, *Correctness from Phase 2 on*, up to the
