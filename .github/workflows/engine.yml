@@ -2,10 +2,13 @@
 # fingerprint drift check (ROADMAP, Phase 2) extends this workflow.
 name: engine
 
+# Pull requests only, and only when they touch the engine: a push to main would rerun what its PR
+# ran, if the PR was up to date with main before merging.
 on:
-  push:
-    branches: [main]
   pull_request:
+    paths:
+      - "engine/**"
+      - ".github/workflows/engine.yml"
 
 permissions:
   contents: read
@@ -20,7 +23,7 @@ defaults:
 
 env:
   CARGO_TERM_COLOR: always
-  # Pinned here and in docs/ENGINE.md.
+  # The one pin; docs/ENGINE.md points here.
   WASMTIME_VERSION: "51.0.0"
 
 jobs:

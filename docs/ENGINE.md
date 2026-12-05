@@ -268,8 +268,8 @@ Fast tests run on every change with no download; the rest need the real GGUF (ca
 From `engine/`. Development tools, pinned: the Rust toolchain in `rust-toolchain.toml` (rustup
 installs it with its targets), and **wasmtime** at the version CI pins (`WASMTIME_VERSION` in
 `.github/workflows/engine.yml`; `cargo install wasmtime-cli --locked --version <that>`), the
-runner for the WASM tests (`.cargo/config.toml`). CI
-(`.github/workflows/engine.yml`) runs all of the following on every pull request:
+runner for the WASM tests (`.cargo/config.toml`). CI (`.github/workflows/engine.yml`) runs all of
+the following on every pull request that changes `engine/` or the workflow:
 
 ```sh
 cargo fmt --check && cargo clippy --all-targets -- -D warnings
