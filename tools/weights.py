@@ -43,9 +43,9 @@ BIN = BUILD / "bin"
 STAMPS = CACHE / "stamps"
 EXE = ".exe" if sys.platform == "win32" else ""
 
-# The llama.cpp tools: llama-quantize makes the GGUFs; llama-perplexity and llama-completion are
-# for Phase 0.5's measurements.
-TOOLS = ["llama-quantize", "llama-perplexity", "llama-completion"]
+# The llama.cpp tools: llama-quantize makes the GGUFs; llama-perplexity is for measure.py, which
+# also samples through the shared library they're both built on (llama.dll / libllama.so).
+TOOLS = ["llama-quantize", "llama-perplexity"]
 CMAKE_OPTIONS = ["-DCMAKE_BUILD_TYPE=Release", "-DLLAMA_OPENSSL=OFF", "-DLLAMA_BUILD_TESTS=OFF",
                  "-DLLAMA_BUILD_SERVER=OFF", "-DLLAMA_BUILD_EXAMPLES=OFF", "-DLLAMA_BUILD_APP=OFF"]
 

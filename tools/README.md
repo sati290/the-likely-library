@@ -24,8 +24,8 @@ done:
 
 1. llama.cpp cloned at the record's tag, checked against its commit (`.cache/llama.cpp/`).
 2. `tools/.venv`, synced with `uv sync --locked` to `tools/uv.lock` (see below).
-3. llama.cpp's tools: `llama-quantize` for the GGUFs, plus `llama-perplexity` and
-   `llama-completion` for Phase 0.5 (`.cache/llama.cpp/build/bin/`).
+3. llama.cpp's tools: `llama-quantize` for the GGUFs, plus `llama-perplexity` and the shared
+   `llama` library for `measure.py` (`.cache/llama.cpp/build/bin/`).
 4. The sources, downloaded with `huggingface_hub` (Xet, 8 parallel connections) at the pinned
    commit and hash-checked (`.cache/hf/`).
 5. The GGUFs, each checked against its pinned hash (`.cache/weights/`).
@@ -44,6 +44,50 @@ python tools/weights.py compare A.gguf B.gguf       # per-tensor hashes and meta
 ```
 
 A GGUF whose hash isn't in the record yet is reported with its hash, to be added to the record.
+
+## `measure.py`: comparing the candidates (Phase 0.5)
+
+Runs an edition's GGUFs (default: all of them) through the pinned llama.cpp and prints a table:
+bits per token on each corpus slice, per KV cache type, bits per random document, and memory.
+
+```sh
+python tools/measure.py                             # everything: report.md and samples.md
+python tools/measure.py ppl SmolLM2-360M-Q4_0       # one GGUF's bits per token
+python tools/measure.py ppl --ctx 512 2048         # also at other contexts (f16 KV)
+python tools/measure.py samples                     # random documents, to read
+python tools/measure.py documents                   # whole random documents: length, end, cost
+```
+
+`tools/measure.toml` holds the settings and the corpus: three slices (`wiki`, `fiction`, `code`),
+each file pinned by an immutable URL and its SHA-256, downloaded once into `.cache/corpus/`.
+
+- **Bits per token** is log₂ of `llama-perplexity`'s final estimate, at context 4,096 with flash
+  attention, once with an f16 KV cache and once with Q8_0 (the F32 references: f16 only). With
+  `--ctx`, at other contexts as well (f16 only): at context c, scored tokens see c/2 to c−1
+  tokens. The report then adds a table of bits per token by context. **Comparing contexts is
+  rough**, unlike comparing GGUFs at one context, which score the same tokens:
+  - Each context scores different text. llama-perplexity cuts a slice into whole chunks of c
+    tokens, drops the remainder and scores the second half of each chunk, so every context
+    scores a different half of the corpus and drops a different tail (`code`: 124 chunks at 512,
+    7 at 8,192).
+  - A slice is several documents joined end to end, so a long context often reaches back into an
+    unrelated document, which a library document never does.
+
+  Large steps between contexts are real; differences of a few hundredths of a bit per token are
+  within these effects (MODEL-CHOICE.md, *Bits per token by context*). Cost by position from
+  token 0, within each document, would need a measurement of its own.
+- **Samples** start from token 0, as every document does, and draw at temperature 1 with nothing
+  else (no top-k, top-p or penalties). `llama-completion` can't do that (it stops at once on a
+  prompt that ends in end-of-text), so `measure.py` calls the pinned build's `llama.dll` through
+  ctypes and samples in its own code; the struct layouts in it follow that commit's `llama.h`.
+- **Documents** (`documents`) are the same, run to the 4,096-token cap: how often a random
+  document ends on its own, how long it runs, and what it costs per token.
+
+Every run is kept in `.cache/measure/` under the GGUF's hash and a key over the rest of what
+decides it: the llama.cpp commit, plus llama-perplexity's settings and the slice's text, or the
+sampler's version (`SAMPLER` in `measure.py`, to bump when sampling changes). A finished run isn't
+run again; a changed one is. A full report takes a few hours on a desktop CPU, nearly all of it the Q8_0-KV runs
+(llama.cpp's CPU flash attention is ~4× slower with a quantized cache).
 
 ## The Python environment
 

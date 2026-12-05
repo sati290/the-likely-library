@@ -30,9 +30,14 @@ What follows from that:
   *typical* one: a loop pays a few bits to start and is then nearly free, while fluent text pays a
   steady few bits per token. Fluent text dominates because there is so much of it, not because
   any one page is likely.
-- **Random documents rarely end on their own.** Temperature-1 samples from a small model drift
-  into high-entropy text and seldom produce end-of-text; most run to the token cap. (With rolling
-  context they effectively never end, so a random document's end page is rare.)
+- **Random documents often end on their own, but not always:** in Phase 0.5 most ended before
+  the 4,096-token cap and the rest ran to it ([MODEL-CHOICE.md](MODEL-CHOICE.md)). So the
+  end-of-text page is a common sight, and so is the cap. With rolling context the ones that don't end run on.
+  - **Rejected expectation:** that they rarely end and most run to the cap. It came from the POC,
+    whose one long sample ran 2,560 tokens without end-of-text.
+- **Random pages cost far more than ordinary text,** about twice as much per token
+  (MODEL-CHOICE.md): temperature-1 samples drift into high-entropy text (names, lists, code,
+  other scripts), and that costs what it is.
 
 ## Mapping
 
@@ -130,8 +135,20 @@ the tokenizer), engine commit (every kernel's operation order, `exp`), coder con
 ## Model and weights
 
 - **SmolLM2 base** (not instruct: the library should hold general text, not assistant replies).
-  135M or 360M, Q8_0 or Q4_0, is chosen in Phase 0.5 by bits per token within a memory budget.
   English-only is accepted.
+- **Chosen in Phase 0.5: SmolLM2-135M, Q8_0, context 4,096.** The measurements and their
+  reading are in [MODEL-CHOICE.md](MODEL-CHOICE.md). Why:
+  - **Size first:** this is a toy, and 135M Q8_0 fits a 145 MB download and the 200 MB memory
+    budget (see Memory).
+  - **Q8_0:** as good as f32, where Q5_0 and Q4_0 lose measurably for little memory saved.
+  - **One weight kernel** (the tied embedding is Q8_0 in every file), and the fastest candidate.
+  - **Context 4,096:** shorter costs noticeably more per token; 8,192 (the trained context) would
+    gain little for twice the KV cache.
+  - **Rejected: 360M** (at Q8_0, Q5_0 or Q4_0, and at a shorter context). About 10% fewer bits
+    per token, so shorter addresses, but about twice the download and memory: not worth it for a
+    toy. It stays possible as a later edition.
+  - **Rejected: Q5_0 and Q4_0 for 135M:** a small saving in size for a measurable loss, and a
+    second kernel. Q5_0 wasn't in the plan: it joined once Q4_0 turned out that costly.
 
   | | 135M | 360M |
   |---|---|---|
@@ -145,18 +162,24 @@ the tokenizer), engine commit (every kernel's operation order, `exp`), coder con
 - **Tokenizer:** byte-level BPE (`gpt2` model, `smollm` pre-tokenizer), so any input tokenizes.
   Vocab and merges are read from the GGUF metadata: one file, one hash for weights and tokenizer.
   Token 0 is both BOS and EOS.
-- **Weights: a standard GGUF with standard ggml types** (Q8_0 or Q4_0: int8 or int4 in blocks of
-  32 with an fp16 scale). Either a published file pinned to its repo commit, or one made once with
+- **Weights: a standard GGUF with standard ggml types** (Q8_0, Q5_0 or Q4_0: int8, int5 or int4 in
+  blocks of 32 with an fp16 scale). Either a published file pinned to its repo commit, or one made once with
   llama.cpp's converter and quantizer at a pinned version. No format or quantizer of our own: so
   llama.cpp can run our exact weights as a cross-check, the fallback engine loads the same file,
   and standard tools can inspect it.
   - The engine follows llama.cpp's conventions: tensor names (`blk.0.attn_q.weight`, …), metadata
     keys, and **Q/K weights already permuted by its converter for RoPE** (apply RoPE the way
     llama.cpp does for these files).
-  - Q4_0 files keep the tied embedding at Q8_0, so the engine needs Q8_0 kernels in any case.
-  - **K-quants likely don't help here:** they need rows that are a multiple of 256 values, and
-    SmolLM2's hidden sizes (576, 960) aren't, so llama.cpp falls back to older types for most
-    tensors. (From memory of llama.cpp; to confirm with `gguf-dump` in Phase 0.5.)
+  - Q5_0 and Q4_0 files keep the tied embedding at Q8_0, so the engine needs Q8_0 kernels in any
+    case.
+  - Edition 1 is Q8_0 throughout, weights and KV cache: neither costs measurably against f32
+    and f16 (MODEL-CHOICE.md).
+  - **K-quants don't help here** (checked in Phase 0.5): they need rows that are a multiple of
+    256 values, and SmolLM2's hidden sizes (576, 960) aren't, so llama.cpp falls back to older
+    types for most tensors. Our own Q4_K_M build from the F32 GGUF (same recipe) has 166 of 272
+    tensors in Q5_0 for 135M (176 of 290 for 360M); K-types only on `ffn_down`, whose rows are
+    1,536 or 2,560 wide. So it is in effect a Q5_0 file (105 MB for 135M, 271 MB for 360M) that
+    would need five kernels (Q4_K, Q5_0, Q6_K, Q8_0 and f32), and it isn't a candidate.
   - A later edition can use another ggml type without restructuring: GGUF tensor types name the
     format. One engine build only implements its own edition's types.
 - **Quantization scheme: ggml's, throughout.** Activations are quantized to Q8_0 blocks of 32 per
@@ -237,7 +260,7 @@ Our own forward pass in Rust, compiled natively and to WASM: about `llama2.c`'s 
 **Context and memory are decided by peak memory, not deep-page speed.** Deep pages may be slow;
 the reader decides whether to keep pressing NEXT.
 
-- **Context 4,096 tokens** (the cap, or the rolling window).
+- **Context 4,096 tokens** (the cap, or the rolling window); why, in Model and weights.
 - **One KV slot:** only the current document keeps decoder state; opening another document
   reuses it, and so do find and self-test (the open document keeps its text). Caching other
   documents' state would cost a full KV each for little gain.
@@ -249,7 +272,15 @@ the reader decides whether to keep pressing NEXT.
 - **Peak ≈ weights + one KV slot + scratch** (activations, logits, find's batch buffers). The KV
   slot in Q8_0 is 34 bytes per 32 values: 12.2 KB per token, 50 MB at 4,096 for 135M (the POC's
   fp32 KV was ~190 MB). 135M Q8_0: 145 + 50 ≈ 195 MB plus scratch. The other candidates are in
-  ROADMAP.md, Phase 0.5.
+  MODEL-CHOICE.md.
+- **Budget: 200 MB peak** (decided after the Phase 0.5 choice): weights, KV and scratch together.
+  135M Q8_0 takes 144.8 + 50.1 = 194.9 MB before scratch, so scratch gets ~5 MB. A one-token step
+  needs well under 1 MB (logits are 49,152 × 4 bytes = 0.2 MB), so it fits. Two things have to
+  hold:
+  - **Batched find** (if Phase 2 confirms it's safe) is sized to fit: full logits alone are
+    0.2 MB per token in the batch.
+  - **No second copy of the weights:** the GGUF is streamed into WASM memory as it downloads,
+    not held whole in a JS buffer first, which would add 145 MB at load.
 
 ## Pages and navigation
 
