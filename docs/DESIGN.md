@@ -108,10 +108,14 @@ end, in one Rust engine.
   order itself: ENGINE.md). Our own `exp`, `sin` and `cos`: no libm on the coding path.
 - **Threads are safe** only one way: split matrix multiplies by output row, so each dot product is
   still done by one thread in a fixed order. Results are then identical for any thread count.
-- **Batching should be safe** because activations are quantized per row (see Model and weights):
-  a batched prefill would give the same logits as one-token steps, so find could run batched.
-  To verify in Phase 2; until then, one token per call (the POC's per-batch quantization forced
-  it).
+- **Batching is safe by construction,** so find runs batched. Nothing in the forward pass mixes
+  tokens except attention: activations are quantized per row (see Model and weights), and RMSNorm,
+  RoPE, SwiGLU and every dot product work on one token. A batched matrix multiply only reuses
+  each weight row across the batch's tokens, with each dot product still `dot_row`'s
+  (ENGINE.md), in its order. Attention stores the batch's K and V in the cache first, then token
+  i reads positions 0..=i, the same quantized bytes a one-token step reads. A test checks batched
+  logits against one-token steps, bit for bit (the POC's per-batch quantization had made this
+  impossible).
 - **No numerics in TypeScript.** Coder, `exp`, quantization and tokenizer all live in the engine,
   so the TS toolchain can't affect any address.
 - **Checked by fingerprints:** native, WASM outside a browser, and Chrome, Firefox and Safari must
@@ -178,7 +182,7 @@ the tokenizer), engine commit (every kernel's operation order, `exp`), coder con
     format. One engine build only implements its own edition's types.
 - **Quantization scheme: ggml's, throughout:** activations are quantized to Q8_0 per row before each
   matrix multiply, as ggml does on CPU, so llama.cpp measures what the engine does and batch shape
-  shouldn't change the logits (to verify in Phase 2: Determinism and editions). KV cache in Q8_0. An
+  doesn't change the logits (Determinism and editions). KV cache in Q8_0. An
   f32 reference path exists natively, for checks only. The kernels: ENGINE.md.
   - **Rejected: llama.cpp's KV rotation.** From the `v1.1.1` we pin, llama.cpp multiplies Q, K
     and V by a 64 × 64 Hadamard matrix before a quantized KV cache (and the attention output
@@ -301,8 +305,7 @@ the reader decides whether to keep pressing NEXT.
   135M Q8_0 takes 144.8 + 50.1 = 194.9 MB before scratch, so scratch gets ~5 MB. A one-token step
   needs well under 1 MB (logits are 49,152 × 4 bytes = 0.2 MB), so it fits. Two things have to
   hold:
-  - **Batched find** (if Phase 2 confirms it's safe) is sized to fit: full logits alone are
-    0.2 MB per token in the batch.
+  - **Batched find** is sized to fit: full logits alone are 0.2 MB per token in the batch.
   - **No second copy of the weights** (Engine, *Loading*): holding the GGUF whole in a JS buffer
     first would add 145 MB at load.
 

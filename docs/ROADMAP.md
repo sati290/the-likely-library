@@ -187,8 +187,11 @@ Builds on Phase 1's crates (ENGINE.md), following DESIGN.md (*Coder*, *Determini
   fixed reduction order, no FMA or relaxed SIMD, no per-CPU code paths.
 - [x] **GGUF loader:** Phase 1's own parser is kept; the crates checked need `std`, copy, or
   bring heavy dependencies (ENGINE.md, *Our own code, and why*).
-- [ ] **Batched prefill** on Phase 1's activation quantization: verify it equals one-token steps.
-  If it does, **find gets batched and much faster**; if not, find stays one token per call.
+- [ ] **Batched prefill** for find, safe by construction (DESIGN.md, *Determinism and editions*):
+  matrix multiplies reuse each weight row across the batch, each dot product still `dot_row`'s
+  (SIMD included). **Test:** batched logits equal one-token steps bit for bit, at batch sizes 1,
+  2, odd and full, and across a batch boundary. **Measure:** ms/token against batch size, to pick
+  the batch size within the scratch budget (DESIGN.md, *Memory*).
 - [ ] **Streaming load:** the GGUF streamed into pre-allocated memory, hashed with a streaming
   SHA-256 on the way.
 - [ ] **Tokenizer** from the GGUF metadata. Its vectors need the real GGUF's metadata: the tiny
