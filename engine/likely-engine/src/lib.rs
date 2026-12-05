@@ -1,4 +1,4 @@
-//! The Likely Library's engine: the forward pass (and, from Phase 2, the arithmetic coder and the
+//! The Likely Library's engine: the forward pass and the arithmetic coder (and, from Phase 2, the
 //! tokenizer), compiled natively and to WASM. How it computes: `docs/ENGINE.md`.
 
 #![no_std]
@@ -9,6 +9,7 @@ extern crate alloc;
 
 use alloc::boxed::Box;
 
+pub mod coder;
 pub mod f16;
 pub mod gguf;
 pub mod kernels;
