@@ -17,6 +17,7 @@ pub mod math;
 pub mod model;
 pub mod par;
 pub mod reference;
+pub mod tokenizer;
 
 pub use model::{Config, Engine};
 pub use par::{Parallel, Serial};

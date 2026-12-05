@@ -13,7 +13,7 @@ choices are settled below. Rejected ideas go in DESIGN.md, except crates checked
 
 | Crate | Kind | What |
 |---|---|---|
-| `likely-engine` | `no_std` + `alloc` | GGUF parsing, kernels, forward pass, KV cache, coder; later the tokenizer. One dependency: `num-bigint` (with `num-integer` and `num-traits`), for the coder |
+| `likely-engine` | `no_std` + `alloc` | GGUF parsing, kernels, forward pass, KV cache, tokenizer, coder. One dependency: `num-bigint` (with `num-integer` and `num-traits`), for the coder |
 | `likely-cli` | native binary (`likely`) | `info`, `logits`, `compare`, `ppl`, `bench`, `fingerprint`, `trace`; later `decode`, `encode`. Uses `rayon` and `lexopt` |
 | `likely-wasm` | `cdylib` | The WASM build: raw `extern "C"` exports for now, for the bench page; Phase 3 moves it to `wasm-bindgen` and adds the worker |
 
@@ -34,6 +34,9 @@ Where a crate could do the job, why we wrote our own, or now don't:
 | `sqrt` | `libm::sqrtf` | Same bits either way (correctly rounded is unique); ours saves a dependency for one function. Switch if `libm` comes in for something else |
 | `round_even` | `f32::round_ties_even` | `std` only, not `core` |
 | `Fnv` | `fnv` | The fingerprint hashes whole 32-bit words, not bytes (*Validation*); five lines |
+| Tokenizer (`tokenizer.rs`) | HF `tokenizers`, `tiktoken-rs` | `tokenizers` needs `std` and brings Oniguruma (C) or `fancy-regex`, and much we don't use. Ours is about 300 lines, `no_std`, and reads the GGUF's vocabulary. Its rules are written down in *Tokenizer*, so an edition doesn't depend on a crate's version |
+| Pre-tokenizer split | `regex`, `fancy-regex` | `regex` can't do the lookahead `\s+(?!\S)`. `fancy-regex` can, but a crate's Unicode tables follow its version, and a hand-written split is about 50 lines |
+| Unicode tables (`tokenizer/unicode.rs`, from `tools/unicode_tables.py`) | `unicode-general-category`, `regex-syntax`'s tables, Rust's `char::is_alphabetic` | We need the version that matches the reference (16.0.0: *Tokenizer*), pinned for the edition; crates and `core` move to the newest. Generated from the UCD files by our script: 6.4 KB |
 | `Parallel` | `rayon` in the engine | The engine is `no_std`; rayon is behind `Parallel` in the CLI |
 | Kernels (matvec, softmax, …) | BLAS, `gemm`, candle | A fixed operation order, ggml's Q8_0 rounding, no FMA, and SIMD equal to scalar bit for bit; libraries choose order and FMA per CPU |
 | f16 ↔ f32 (`f16.rs`) | `half` | Checked: the same bits on every f32, NaN payloads aside (ours always writes the quiet NaN `0x7e00`; finite inputs never make one). But `half` 2.7 always brings `zerocopy` and its proc-macro chain (`syn`, `quote`), built for every engine target, into a crate with no other dependencies; ours is 45 lines with tests. Switch if `half` drops that, or the engine takes on proc macros anyway |
@@ -73,9 +76,62 @@ The F32 file has the same tensors, all F32.
 - GGUF v3 only. Tensor types: F32 and Q8_0 (the F32 file is native-only, for the reference path).
 - Q8_0 blocks are 34 bytes (fp16 scale `d`, then 32 × i8), so unaligned; read bytewise, and WASM
   loads need no alignment anyway.
-- Metadata is 1.8 MB of the file, nearly all the tokenizer (Phase 2).
+- Metadata is 1.8 MB of the file, nearly all the tokenizer (*Tokenizer*).
 - **Kept over a crate** (checked in Phase 2: *Our own code, and why*). Streaming load fits it as
   is: the bytes stream into the pre-allocated buffer, then it parses once the buffer is full.
+
+## Tokenizer
+
+`tokenizer.rs`: byte-level BPE as HF `tokenizers` does it for SmolLM2 (`tokenizer.json`: no
+normalizer; pre-tokenizer `Digits(individual_digits)` then `ByteLevel`; BPE with no unknown
+token and no byte fallback), and as llama.cpp does for `tokenizer.ggml.pre = smollm`. Only find
+tokenizes; decoding only looks up each token's bytes (DESIGN.md, *Determinism and editions*).
+
+- **From the GGUF:** `tokenizer.ggml.model` must be `gpt2` and `.pre` `smollm`, otherwise the
+  file is refused. `tokenizer.ggml.tokens` (49,152, in GPT-2's byte-level text) and
+  `tokenizer.ggml.merges` (48,900, `"left right"` by rank) are turned once into:
+  - each token's bytes, concatenated;
+  - a token per single byte;
+  - the merges sorted by `(left id, right id)` → `(rank, merged id)`, for binary search.
+
+  About 1.3 MB in all. A merge whose parts or result isn't a token is an error, and so is a
+  token that isn't byte-level text.
+- **GPT-2's byte map:** the bytes `!`…`~`, 0xa1…0xac and 0xae…0xff stand for the same code
+  point; the other 68 stand for U+0100…U+0143, in byte order.
+- **Pre-tokenizer:** every `\p{N}` code point is a piece of its own. Each stretch between them is
+  then split by `'s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+`.
+  The split is written out by hand, after llama.cpp's `unicode_regex_split_custom_gpt2`, since
+  the lookahead is beyond the `regex` crate. A stretch ends where a number was split off, so
+  `\s+(?!\S)` takes a whole whitespace run before a digit, as HF does.
+- **Unicode classes** come from `tokenizer/unicode.rs`, generated by `tools/unicode_tables.py`
+  from **Unicode 16.0.0**'s `UnicodeData.txt` (letter: Lu Ll Lt Lm Lo; number: Nd Nl No) and
+  `PropList.txt` (`White_Space`). The UCD files are pinned by SHA-256. The table is 1,610 runs of
+  `start << 2 | class` (6.4 KB), searched by binary search. 16.0.0 is what HF's regex engine
+  (Oniguruma) has (DESIGN.md, *Model and weights*). `tools/tokenizer_vectors.py` compares every
+  code point's class with HF's. They differ only on 13 digits new in Unicode 17 (U+11DE0–U+11DE9
+  and U+16FF4–U+16FF6), which HF's `Digits` (Rust's `char::is_numeric`) splits off and its regex
+  doesn't know.
+- **BPE,** per piece: one token per byte, then repeatedly merge the adjacent pair with the lowest
+  rank, the leftmost on ties, until no pair has a merge. A heap of candidate merges over a
+  linked list of symbols does this; entries made stale by an earlier merge are skipped.
+- **Bytes no token has** (DESIGN.md, *Model and weights*) are dropped, as HF does: the
+  pre-tokenizer still sees them, then BPE leaves them out of the piece before merging, so their
+  neighbours in the piece can merge. llama.cpp drops them only after merging, so they keep their
+  neighbours apart (`==`, U+0004, `==`: one token `====` in HF, two `==` in llama.cpp).
+- **Decoding:** `token_bytes(id)` is the token's text with the byte map undone. A control token
+  (ids 0–16, such as `<|endoftext|>`) gives its text; the decoder decides what token 0 does.
+- **Special-token strings in a text are plain text:** `<|endoftext|>` typed into find is
+  tokenized like any other text (HF: `encode_special_tokens`; llama.cpp: `parse_special` off).
+- **Vectors:** `tools/tokenizer_vectors.py` tokenizes 244 texts with HF `tokenizers` on the
+  pinned `tokenizer.json`, and with the pinned llama.cpp on the dev edition's GGUF. The texts are
+  written out ones (Unicode, CJK, emoji, code, whitespace runs, digits, contractions, control
+  bytes) plus random ones from a fixed seed. It writes
+  `engine/likely-engine/tests/tokenizer_vectors.txt`, with the pre-tokenizer's pieces and HF's
+  ids. llama.cpp agrees with HF on all but that one. The script also checks the class table
+  against HF's on every code point. The tests that use the vectors need the GGUF, so they are
+  `#[ignore]`d:
+  `cargo test --release -p likely-engine --test tokenizer -- --ignored` (the GGUF from
+  `$LIKELY_GGUF`, or `.cache/weights/` in the repo).
 
 ## Forward pass (one token)
 
@@ -263,8 +319,9 @@ Fast tests run on every change with no download; the rest need the real GGUF (ca
   - every `likely` command that runs a model (`likely-cli/tests/cli.rs`): `logits` (1 and 3
     threads), `ppl` (against the same sum on llama.cpp's logits), `bench`, `fingerprint` (1 and 4
     threads), `trace` (llama.cpp's tensor names and sizes).
-- **Tokenizer:** vectors against HF `tokenizers` (Unicode, CJK, emoji, code, whitespace runs);
-  detokenizing gives back the input bytes.
+- **Tokenizer** (done): unit tests without a model (byte map, classes, pre-tokenizer, BPE on a
+  tiny vocabulary), then *Tokenizer*'s vectors on the real vocabulary: pieces and ids against HF
+  `tokenizers`, and detokenizing gives back the input bytes, less those no token has.
 - **Real model:** the spike's criteria 1–3 (ENGINE-SPIKE.md) stay as regression tests (on fewer tokens); golden
   logit and coder fingerprints at 256 / 1,024 / 4,096 tokens for fixed addresses; round trips
   (empty, Unicode, gibberish, cap-length): encode, decode, same text, and the shortest

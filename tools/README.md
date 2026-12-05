@@ -111,6 +111,17 @@ process, since llama.dll's C runtime doesn't see later `os.environ` changes). `-
 into files tagged `.rot`. `trace` needs the release `likely` binary and prints, tensor by tensor,
 how far the two runs are apart, up to the first Q8_0 rounding that differs.
 
+## `unicode_tables.py` and `tokenizer_vectors.py`: the tokenizer (Phase 2)
+
+```sh
+python tools/unicode_tables.py                      # engine/likely-engine/src/tokenizer/unicode.rs
+python tools/tokenizer_vectors.py                   # engine/likely-engine/tests/tokenizer_vectors.txt
+```
+
+`unicode_tables.py` needs no venv; it downloads the pinned UCD files into `.cache/ucd/`.
+`tokenizer_vectors.py` needs the venv, the 135M source and its Q8_0 GGUF. Both outputs are
+committed; what they hold and why: docs/ENGINE.md, *Tokenizer*.
+
 ## `tiny.py`: the tiny test model
 
 Writes `engine/testdata/tiny.gguf`, the engine's test model (shape and what tests it:
