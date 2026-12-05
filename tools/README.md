@@ -121,6 +121,18 @@ python tools/tokenizer_vectors.py                   # engine/likely-engine/tests
 `tokenizer_vectors.py` needs the venv, the 135M source and its Q8_0 GGUF. Both outputs are
 committed; what they hold and why: docs/ENGINE.md, *Tokenizer*.
 
+## `coder-vectors.js`: test vectors for the coder (Phase 2)
+
+Runs `poc/coder.js`, the coder's independent oracle, on a synthetic model and writes
+`engine/likely-engine/tests/coder-vectors.json`, which `cargo test` checks the engine's coder
+against (docs/ENGINE.md, *Validation*). Needs [Deno](https://deno.com):
+
+```sh
+deno run --allow-read --allow-write tools/coder-vectors.js
+```
+
+The vectors are committed; rerun it only to add cases.
+
 ## The Python environment
 
 `tools/` is a uv project (`pyproject.toml`, `uv.lock`, `.python-version`): llama.cpp's converter
