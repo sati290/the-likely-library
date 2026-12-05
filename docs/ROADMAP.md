@@ -175,7 +175,8 @@ on them.
 
 - A Worker with static assets, an R2 bucket bound to it, a `/w/…` route serving R2 from the same
   origin, COOP/COEP on every response.
-- Deploy a hello-world page and the GGUF chosen in 0.5 (135M Q8_0, 145 MB) to check headers, range requests, caching, `Content-Length`, and that
+- Deploy a hello-world page and the GGUF chosen in 0.5 (135M Q8_0, 145 MB) to check headers,
+  range requests, caching, `Content-Length`, and that
   it's served uncompressed.
 - Upload the chosen GGUF to public R2 and the source safetensors to the private archive; the fetch
   script switches to R2.
