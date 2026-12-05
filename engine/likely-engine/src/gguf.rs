@@ -298,6 +298,24 @@ impl<'a> Gguf<'a> {
             .map(|(_, v)| v)
     }
 
+    /// A string value: `Missing` if the key isn't there, `Wrong` if it holds something else.
+    pub fn str(&self, key: &'static str) -> Result<&'a str, Error> {
+        match self.get(key) {
+            Some(Value::Str(s)) => Ok(*s),
+            Some(_) => Err(Error::Wrong(key)),
+            None => Err(Error::Missing(key)),
+        }
+    }
+
+    /// An array of strings, as [`Gguf::str`] does a string.
+    pub fn strings(&self, key: &'static str) -> Result<impl Iterator<Item = &'a str> + 'a, Error> {
+        match self.get(key) {
+            Some(Value::Array(a)) => a.strings().ok_or(Error::Wrong(key)),
+            Some(_) => Err(Error::Wrong(key)),
+            None => Err(Error::Missing(key)),
+        }
+    }
+
     pub fn tensor(&self, name: &str) -> Option<&Tensor<'a>> {
         self.tensors.iter().find(|t| t.name == name)
     }

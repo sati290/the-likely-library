@@ -58,13 +58,16 @@ def bind(lib):
         fn.restype, fn.argtypes = res, args
 
 
-def tokenize(lib, vocab, text: str) -> list[int]:
-    """common_tokenize(ctx, text, add_special=true, parse_special=false), as llama-perplexity."""
+def tokenize(lib, vocab, text: str, add_special: bool = True) -> list[int]:
+    """common_tokenize(ctx, text, add_special, parse_special=false); add_special as
+    llama-perplexity by default."""
     import ctypes as C
     data = text.encode("utf-8")
-    n = lib.llama_tokenize(vocab, data, len(data), None, 0, True, False)
+    n = lib.llama_tokenize(vocab, data, len(data), None, 0, add_special, False)
+    if n >= 0:  # no tokens
+        return []
     buf = (C.c_int32 * -n)()
-    m = lib.llama_tokenize(vocab, data, len(data), buf, -n, True, False)
+    m = lib.llama_tokenize(vocab, data, len(data), buf, -n, add_special, False)
     if m != -n:
         raise Failed("llama_tokenize failed")
     return list(buf)

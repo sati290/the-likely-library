@@ -180,11 +180,11 @@ Builds on Phase 1's crates (ENGINE.md), following DESIGN.md (*Coder*, *Determini
   the batch size within the scratch budget (DESIGN.md, *Memory*).
 - [ ] **Streaming load:** the GGUF streamed into pre-allocated memory, hashed with a streaming
   SHA-256 on the way.
-- [x] **Tokenizer** from the GGUF metadata (ENGINE.md, *Tokenizer*). The pre-tokenizer is written
-  by hand. Its Unicode tables are our own, generated from Unicode 16.0.0, the version HF
-  `tokenizers` matches. 243 vectors from HF agree with llama.cpp and are checked against the real
-  GGUF; the tiny test model can't carry the 49k vocabulary. Found on the way: 21 byte values have
-  no token, so find refuses texts that hold them (DESIGN.md, *Model and weights*).
+- [x] **Tokenizer** from the GGUF metadata (ENGINE.md, *Tokenizer*): a hand-written
+  pre-tokenizer, and Unicode tables from our own script. Its vectors come from HF `tokenizers`
+  and need the real GGUF, since the tiny test model can't carry the 49k vocabulary. Found on the
+  way: some bytes have no token, so find refuses texts that hold them (DESIGN.md, *Model and
+  weights*).
 - [ ] **Coder:** a port of `coder.js`'s algorithm with `num-bigint`, tested without the model,
   against `coder.js` on synthetic frequency tables (ENGINE.md, *Coder*).
   - [x] **Reviewed:** the coder must be consistent with itself, not with the POC; it keeps the

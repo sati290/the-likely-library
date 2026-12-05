@@ -179,10 +179,8 @@ the tokenizer), engine commit (every kernel's operation order, `exp`), coder con
   - **Rejected: dropping those bytes,** as HF `tokenizers` and llama.cpp do. Find would then
     silently return the address of a different text. Find refuses the text instead and points at
     the first such character, so the app can say why (or offer to drop them).
-  - **Unicode tables:** Unicode 16.0.0, the version HF's regex engine (Oniguruma) has, so we
-    split text as the reference does. The one difference is 13 digits new in Unicode 17, which
-    HF's digit splitter (Rust's `char::is_numeric`) knows and its regex doesn't (ENGINE.md,
-    *Tokenizer*).
+  - **Unicode tables:** the version the reference has, 16.0.0, so that find splits text as HF
+    does (the 13 code points where even that differs: ENGINE.md, *Tokenizer*).
     - **Rejected: the latest Unicode (18.0.0).** It disagrees with HF on 17,467 code points
       (letters and numbers assigned since 16.0), so for those characters find would split text
       differently from the reference and no reference vectors could check them.

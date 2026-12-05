@@ -114,10 +114,9 @@ tokenizes; decoding only looks up each token's bytes (DESIGN.md, *Determinism an
 - **BPE,** per piece: one token per byte, then repeatedly merge the adjacent pair with the lowest
   rank, the leftmost on ties, until no pair has a merge. A heap of candidate merges over a
   linked list of symbols does this; entries made stale by an earlier merge are skipped.
-- **Bytes no token has:** the vocabulary lacks 21 byte values (listed in DESIGN.md, *Model and
-  weights*). `encode` refuses a text that holds one, returning `NoToken { at }`, the byte offset
-  of the first character holding one, and adds no tokens. HF and llama.cpp drop those bytes
-  silently.
+- **Bytes no token has** (why they're refused: DESIGN.md, *Model and weights*): `encode` checks
+  every byte first. If one has no token it returns `NoToken { at }`, the byte offset of the first
+  character holding one, and adds no tokens.
 - **Decoding:** `token_bytes(id)` is the token's text with the byte map undone. A control token
   (ids 0–16, such as `<|endoftext|>`) gives its text; the decoder decides what token 0 does.
 - **Special-token strings in a text are plain text:** `<|endoftext|>` typed into find is
@@ -126,9 +125,10 @@ tokenizes; decoding only looks up each token's bytes (DESIGN.md, *Determinism an
   pinned `tokenizer.json`, and with the pinned llama.cpp on the dev edition's GGUF. The texts are
   written out ones (Unicode, CJK, emoji, code, whitespace runs, digits, contractions, control
   bytes) plus random ones from a fixed seed. It writes
-  `engine/likely-engine/tests/tokenizer_vectors.txt`, with the pre-tokenizer's pieces and HF's
-  ids. llama.cpp agrees with HF on all of them. The tests that use them need the GGUF, so they
-  are `#[ignore]`d:
+  `engine/likely-engine/tests/tokenizer_vectors.txt`, with the pre-tokenizer's pieces, HF's ids,
+  and where the engine refuses a text with a byte no token has. llama.cpp agrees with HF on all
+  of them. The script also checks the class table against HF's on every code point. The tests
+  that use the vectors need the GGUF, so they are `#[ignore]`d:
   `cargo test --release -p likely-engine --test tokenizer -- --ignored` (the GGUF from
   `$LIKELY_GGUF`, or `.cache/weights/` in the repo).
 

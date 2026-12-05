@@ -6,16 +6,16 @@
 Downloads UnicodeData.txt and PropList.txt of one pinned Unicode version into .cache/ucd/, checks
 their SHA-256s, and writes engine/likely-engine/src/tokenizer/unicode.rs: every code point's class
 for the `smollm` pre-tokenizer, one of letter (\\p{L}: Lu, Ll, Lt, Lm, Lo), number (\\p{N}: Nd, Nl,
-No), whitespace (White_Space) or other, as runs. Standard library only.
+No), whitespace (White_Space) or other, as runs. Standard library only (with weights.py).
 
 The tables are part of an edition (they decide find's token split), so the version is pinned here;
 moving it is an engine change. 16.0.0 is what HF `tokenizers` (the reference) matches: its regex
 engine, Oniguruma, has Unicode 16's tables (docs/ENGINE.md, *Tokenizer*).
 """
 
-import hashlib
 import urllib.request
-from pathlib import Path
+
+from weights import CACHE as ROOT_CACHE, ROOT, check_file
 
 VERSION = "16.0.0"
 FILES = {
@@ -23,8 +23,7 @@ FILES = {
     "PropList.txt": "53d614508e2a0b2305a8aa21cd60d993de9326cdf65993660dfcce4503548583",
 }
 
-ROOT = Path(__file__).resolve().parent.parent
-CACHE = ROOT / ".cache" / "ucd" / VERSION
+CACHE = ROOT_CACHE / "ucd" / VERSION
 OUT = ROOT / "engine" / "likely-engine" / "src" / "tokenizer" / "unicode.rs"
 
 OTHER, LETTER, NUMBER, WHITESPACE = 0, 1, 2, 3
@@ -41,11 +40,10 @@ def fetch(name: str) -> str:
             data = r.read()
         path.with_suffix(".part").write_bytes(data)
         path.with_suffix(".part").replace(path)
-    data = path.read_bytes()
-    got = hashlib.sha256(data).hexdigest()
-    if got != FILES[name]:
-        raise SystemExit(f"{path}: SHA-256 {got}, expected {FILES[name]}")
-    return data.decode()
+    if not check_file(path, FILES[name], quiet=True):
+        path.unlink()
+        raise SystemExit(f"{path}: hash mismatch (deleted, run again to download it again)")
+    return path.read_text(encoding="utf-8")
 
 
 def classes() -> bytearray:
@@ -97,7 +95,7 @@ pub(super) static RUNS: [u32; {len(runs)}] = [
 {body}
 ];
 """, newline="\n")
-    counts = [sum(1 for c in cls if c == k) for k in range(4)]
+    counts = [cls.count(k) for k in range(4)]
     print(f"{OUT.relative_to(ROOT)}: {len(runs)} runs; code points: {counts[LETTER]} letters, "
           f"{counts[NUMBER]} numbers, {counts[WHITESPACE]} whitespace")
 
