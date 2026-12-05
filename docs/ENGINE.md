@@ -28,7 +28,7 @@ Where a crate could do the job, why we wrote our own, or now don't:
 
 | Ours | A crate instead | Why |
 |---|---|---|
-| GGUF parser (`gguf.rs`) | `gguf-rs`, `ggus`, candle's reader | `no_std` and zero-copy over one buffer, so the weights live once in WASM memory; open for Phase 2 (*GGUF*) |
+| GGUF parser (`gguf.rs`) | `ggus`, `gguf-rs`, `gguf-rs-lib`, candle's reader | Ours is `no_std`, zero-copy over one buffer (the weights live once in WASM memory) and about 370 lines plus tests. Checked in Phase 2 (December 2026): `ggus` 0.5 (MIT, last release June 2025) needs `std` and brings `regex`, `indexmap`, `num_enum` and `ggml-quants`, 4.7k lines; `gguf-rs` 0.1 (MIT) is a CLI as much as a library, with `clap`, `comfy-table`, `serde_json` and a logger as hard dependencies; `gguf-rs-lib` 0.3 (MIT, active) builds `no_std`, but reads through `std::io::Read` into owned buffers and is 13.8k lines with a writer we don't need. None reads in place |
 | `exp` (f32) | `libm::expf` | The SIMD kernel must do the same operations lane by lane, so the formula has to be ours (*Kernels and operation order*) |
 | `dexp`, `ln`, `sin_cos` (f64) | `libm` | Their bits are part of an edition (RoPE angles, the coder), so the algorithm is written down here and can be reimplemented from this file; `libm`'s results are only reproducible by using `libm` |
 | `sqrt` | `libm::sqrtf` | Same bits either way (correctly rounded is unique); ours saves a dependency for one function. Switch if `libm` comes in for something else |
@@ -74,8 +74,8 @@ The F32 file has the same tensors, all F32.
 - Q8_0 blocks are 34 bytes (fp16 scale `d`, then 32 × i8), so unaligned; read bytewise, and WASM
   loads need no alignment anyway.
 - Metadata is 1.8 MB of the file, nearly all the tokenizer (Phase 2).
-- *(Phase 2)* keep our parser or switch to a light crate (`ggus`, `gguf-rs`); ours is enough so
-  far (*Our own code, and why*).
+- **Kept over a crate** (checked in Phase 2: *Our own code, and why*). Streaming load fits it as
+  is: the bytes stream into the pre-allocated buffer, then it parses once the buffer is full.
 
 ## Forward pass (one token)
 

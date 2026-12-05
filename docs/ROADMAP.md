@@ -185,8 +185,8 @@ Builds on Phase 1's crates (ENGINE.md), following DESIGN.md (*Coder*, *Determini
   Prettier is pinned (a root `package.json`, or one that waits for `app/`).
 - [ ] **Numerics:** the coder's f64 `exp` (port of `coder.js`'s `dexp`) next to Phase 1's kernels;
   fixed reduction order, no FMA or relaxed SIMD, no per-CPU code paths.
-- [ ] **GGUF loader:** keep Phase 1's own parser or switch to a light crate (check maturity and
-  license).
+- [x] **GGUF loader:** Phase 1's own parser is kept; the crates checked need `std`, copy, or
+  bring heavy dependencies (ENGINE.md, *Our own code, and why*).
 - [ ] **Batched prefill** on Phase 1's activation quantization: verify it equals one-token steps.
   If it does, **find gets batched and much faster**; if not, find stays one token per call.
 - [ ] **Streaming load:** the GGUF streamed into pre-allocated memory, hashed with a streaming
