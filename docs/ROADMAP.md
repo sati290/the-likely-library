@@ -72,37 +72,40 @@ engine, from the real hosting, end to end, before the CRT look is touched.
 
 Decide the model and GGUF *before* the engine, so the engine implements only the ggml types that
 GGUF uses (plus an f32 reference path, native only). Each edition is pinned to its own engine
-build, which implements only its own edition's ggml types (a Q4_0 edition still needs Q8_0 for
-the embedding and the activations).
+build, which implements only its own edition's ggml types (a Q5_0 or Q4_0 edition still needs
+Q8_0 for the embedding and the activations).
 
 - **How: llama.cpp's own tools on the candidate GGUFs**, no simulation of our own. Our engine
   adopts ggml's whole quantization scheme (weights, activations, KV), so llama.cpp measures what
   the engine will do, up to float summation order.
-- **Measure:**
-  - **Bits per token on a varied text corpus:** `llama-perplexity`, bits/token = log₂(perplexity).
-    Not just a quality proxy: it *is* the library's measure, the average address length per token.
-  - **KV cache:** the same with `-ctk q8_0 -ctv q8_0` vs f16, to confirm int8 KV holds up. A
-    quantized V cache needs flash attention (`-fa on`) in llama.cpp; check against the pinned
-    version.
-  - **Random samples at temperature 1,** read by eye (llama.cpp sampling): what readers see on
-    random pages.
+- **Measurements** (done; `tools/measure.py`, results and reading in
+  [MODEL-CHOICE.md](MODEL-CHOICE.md)):
+  - **Bits per token on a varied text corpus** (wiki, fiction, code): `llama-perplexity` at
+    context 4,096, bits/token = log₂(perplexity). Not just a quality proxy: it *is* the library's
+    measure, the average address length per token. Again at context 512, for first pages.
+  - **KV cache:** Q8_0 vs f16, both with flash attention: Q8_0 costs at most +0.002 bits/token.
+  - **Random samples at temperature 1** from token 0, read by eye, and whole random documents to
+    the cap (sampled through llama.cpp's C API: `llama-completion` can't start at token 0).
   - Peak memory: GGUF size + one KV slot at 4,096.
-- **Candidates** (Q8_0 KV at 34 bytes per 32 values, context 4,096). Weights are our own
-  files (`editions/dev.toml`); in the Q4_0 files the tied embedding stays Q8_0. Peak is before scratch
-  buffers (DESIGN.md, *Memory*):
+  - **K-quants** checked and dropped: Q4_K_M ends up mostly Q5_0 (DESIGN.md, *Model and
+    weights*).
+- **Candidates:** 135M and 360M, each Q8_0, Q5_0 and Q4_0 (Q5_0 added once Q4_0 measured that
+  costly), our own files (`editions/dev.toml`), the tied embedding Q8_0 in all of them. Peak is
+  before scratch buffers (DESIGN.md, *Memory*):
 
-  | Model / weights | Weights | KV | Peak |
-  |---|---|---|---|
-  | 135M Q8_0 | 145 MB | 50 MB | ~195 MB |
-  | 135M Q4_0 | 92 MB | 50 MB | ~142 MB |
-  | 360M Q8_0 | 386 MB | 89 MB | ~475 MB |
-  | 360M Q4_0 | 229 MB | 89 MB | ~318 MB |
+  | Model / weights | Bits/token | Weights | KV | Peak |
+  |---|---:|---:|---:|---:|
+  | 135M Q8_0 | 3.216 | 145 MB | 50 MB | ~195 MB |
+  | 135M Q5_0 | 3.290 | 105 MB | 50 MB | ~155 MB |
+  | 135M Q4_0 | 3.543 | 92 MB | 50 MB | ~142 MB |
+  | 360M Q8_0 | 2.887 | 386 MB | 89 MB | ~476 MB |
+  | 360M Q5_0 | 2.934 | 268 MB | 89 MB | ~358 MB |
+  | 360M Q4_0 | 3.079 | 229 MB | 89 MB | ~318 MB |
 
-  K-quants (Q4_K_M etc.) likely give little on these models (DESIGN.md, *Model and weights*):
-  confirm with `gguf-dump` on the ggml-org Q4_K_M file, and consider them only if Q4_0 loses too
-  much and they turn out to apply.
-- **Pick** the lowest bits per token that fits the memory budget (to confirm on the oldest phone
-  we support). 360M Q4_0 is the interesting one: a better model at ~318 MB.
+- **Pick** (to do): the lowest bits per token that fits the memory budget (to confirm on the
+  oldest phone we support), with download size and engine cost in mind. The decision and its
+  reasons go in DESIGN.md, *Model and weights*; then `editions/dev.toml` keeps only the chosen
+  GGUF (and its F32 reference).
 - **Speed** isn't part of this choice: it needs the real engine, and the spike measures it (its
   go/no-go is about the engine, at the model chosen here).
 
@@ -260,7 +263,7 @@ The "not designed yet" list in design/UI.md, each a short design round then buil
 
 ## Open questions
 
-- 135M or 360M, Q8_0 or Q4_0, for edition 1? (Phase 0.5.)
+- 135M or 360M, Q8_0, Q5_0 or Q4_0, for edition 1? (Phase 0.5: measured, to decide.)
 - Rolling context (1b): do it? (If done: W = 4,096, no cap, no deep links.)
 - Memory budget: what peak is fine on the oldest phone we want to support? (Feeds 0.5.)
 

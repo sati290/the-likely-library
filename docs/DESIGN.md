@@ -30,9 +30,15 @@ What follows from that:
   *typical* one: a loop pays a few bits to start and is then nearly free, while fluent text pays a
   steady few bits per token. Fluent text dominates because there is so much of it, not because
   any one page is likely.
-- **Random documents rarely end on their own.** Temperature-1 samples from a small model drift
-  into high-entropy text and seldom produce end-of-text; most run to the token cap. (With rolling
-  context they effectively never end, so a random document's end page is rare.)
+- **Random documents often end on their own, but not always.** In Phase 0.5, 32 of 48
+  temperature-1 documents from the candidate models ended before the 4,096-token cap, from 8 to
+  4,082 tokens (median ~600); the rest ran to the cap (MODEL-CHOICE.md). So the end-of-text page is
+  a common sight, and so is the cap. With rolling context the ones that don't end run on.
+  - **Rejected expectation:** that they rarely end and most run to the cap. It came from the POC,
+    whose one long sample ran 2,560 tokens without end-of-text.
+- **Random pages cost far more than ordinary text:** 6–8 bits per token over a whole random
+  document, against about 3 for the corpus text in MODEL-CHOICE.md. Temperature-1 samples drift
+  into high-entropy text (names, lists, code, other scripts), and that costs what it is.
 
 ## Mapping
 
@@ -130,8 +136,8 @@ the tokenizer), engine commit (every kernel's operation order, `exp`), coder con
 ## Model and weights
 
 - **SmolLM2 base** (not instruct: the library should hold general text, not assistant replies).
-  135M or 360M, Q8_0 or Q4_0, is chosen in Phase 0.5 by bits per token within a memory budget
-  (the measurements: [MODEL-CHOICE.md](MODEL-CHOICE.md)). English-only is accepted.
+  135M or 360M, Q8_0, Q5_0 or Q4_0, is chosen in Phase 0.5 by bits per token within a memory
+  budget (the measurements: [MODEL-CHOICE.md](MODEL-CHOICE.md)). English-only is accepted.
 
   | | 135M | 360M |
   |---|---|---|
@@ -145,15 +151,19 @@ the tokenizer), engine commit (every kernel's operation order, `exp`), coder con
 - **Tokenizer:** byte-level BPE (`gpt2` model, `smollm` pre-tokenizer), so any input tokenizes.
   Vocab and merges are read from the GGUF metadata: one file, one hash for weights and tokenizer.
   Token 0 is both BOS and EOS.
-- **Weights: a standard GGUF with standard ggml types** (Q8_0 or Q4_0: int8 or int4 in blocks of
-  32 with an fp16 scale). Either a published file pinned to its repo commit, or one made once with
+- **Weights: a standard GGUF with standard ggml types** (Q8_0, Q5_0 or Q4_0: int8, int5 or int4 in
+  blocks of 32 with an fp16 scale). Either a published file pinned to its repo commit, or one made once with
   llama.cpp's converter and quantizer at a pinned version. No format or quantizer of our own: so
   llama.cpp can run our exact weights as a cross-check, the fallback engine loads the same file,
   and standard tools can inspect it.
   - The engine follows llama.cpp's conventions: tensor names (`blk.0.attn_q.weight`, …), metadata
     keys, and **Q/K weights already permuted by its converter for RoPE** (apply RoPE the way
     llama.cpp does for these files).
-  - Q4_0 files keep the tied embedding at Q8_0, so the engine needs Q8_0 kernels in any case.
+  - Q5_0 and Q4_0 files keep the tied embedding at Q8_0, so the engine needs Q8_0 kernels in any
+    case.
+  - **Measured in Phase 0.5** (MODEL-CHOICE.md): Q8_0 weights cost +0.005 bits/token against f32,
+    Q5_0 +0.05–0.07, Q4_0 +0.19 (360M) to +0.33 (135M); a Q8_0 KV cache costs at most +0.002
+    against f16. Q5_0 wasn't in the plan: it joined once Q4_0 turned out that costly.
   - **K-quants don't help here** (checked in Phase 0.5): they need rows that are a multiple of
     256 values, and SmolLM2's hidden sizes (576, 960) aren't, so llama.cpp falls back to older
     types for most tensors. Our own Q4_K_M build from the F32 GGUF (same recipe) has 166 of 272
