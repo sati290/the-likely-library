@@ -5,7 +5,8 @@ paging) and how it *looks* (`design/`). What's left is a new engine, the app on 
 first edition that never changes once published.
 
 This file is the plan: phases, tasks, gates and open questions. How things work and why is in
-[DESIGN.md](DESIGN.md); the screen and every state in [design/UI.md](design/UI.md).
+[DESIGN.md](DESIGN.md); the engine's internals in [ENGINE.md](ENGINE.md); the screen and every
+state in [design/UI.md](design/UI.md).
 
 ## The rules that shape the plan
 
@@ -30,7 +31,7 @@ engine, from the real hosting, end to end, before the CRT look is touched.
 |---|---|---|---|---|
 | 0 | Decisions and setup | Licenses, engine workspace, weights source | — | ✅ |
 | 0.5 | Model and quantization | Model + GGUF chosen with llama.cpp's tools: 135M Q8_0, context 4,096 | **Choice made** | ✅ |
-| 1 | Engine spike | Go / no-go on our own Rust engine | **Go/no-go** | |
+| 1 | Engine spike | Go / no-go on our own Rust engine: **go** | **Go/no-go** | ✅ |
 | 2 | Engine core | Native CLI that decodes and encodes, test vectors | Tests green natively | |
 | 2.5 | Cloudflare skeleton | Worker + R2 serving the 145 MB GGUF with the right headers | — | |
 | 3 | WASM and worker | Engine in a Web Worker, bit-identical to native | **Cross-browser identical** | |
@@ -111,23 +112,38 @@ Q8_0 for the embedding and the activations).
 **Speed** isn't part of this choice: it needs the real engine, and the spike measures it (its
 go/no-go is about the engine, at the model chosen here).
 
-## 1. Engine spike (go/no-go)
+## 1. Engine spike (go/no-go) ✅
 
-Small and throwaway-friendly:
+A `runq.c`-style forward pass for SmolLM2-135M Q8_0 in Rust, checked against llama.cpp and timed in
+browsers. The engine details (crates, kernels, operation order, KV layout) and the tools are in
+[ENGINE.md](ENGINE.md); the go/no-go criteria, results and decision in [ENGINE-SPIKE.md](ENGINE-SPIKE.md). Parser,
+kernels and forward pass, the native CLI and the WASM crate are the start of the real engine, which
+later phases extend. Tokenizer and coder wait for Phase 2: the spike feeds token ids tokenized by
+llama.cpp.
 
-1. [ ] `runq.c`-style forward pass for SmolLM2 in Rust: RMSNorm, RoPE, GQA, SwiGLU; weights in the
-   GGUF chosen in 0.5; KV cache that lives in WASM memory and is appended in place.
-   Confirms the choice (bits per token close to `llama-perplexity`'s) rather than making it.
-2. [ ] Logits close to the f32 reference (top-k agreement, KL on a few hundred tokens), and close to
-   **llama.cpp running the same GGUF** (an independent implementation on identical weights);
-   native vs WASM in Chrome and Firefox **bit-identical**.
-3. [ ] ms/token at context 16 / 1,024 / 4,096, 1 and 4 threads, against the POC baseline (DESIGN.md,
-   *Baseline measurements*). Estimate: reading every weight once per token bounds one thread at
-   roughly 10–15 ms/token for 135M Q8_0 (145 MB) and 15–23 ms/token for 360M Q4_0 (229 MB).
+1. [x] **Scaffold:** `likely-cli` (native binary `likely`) and `likely-wasm` (raw
+   `extern "C"` exports for now; `wasm-bindgen` joins in Phase 3) in the workspace;
+   `likely-engine` gets `alloc`.
+2. [x] **GGUF parser,** zero-copy, F32 and Q8_0; `likely info` lists metadata and tensors, checked
+   against gguf-py's dump of both 135M files (same tensors, types, shapes, offsets and keys).
+3. [x] **Validation tools:** the llama.cpp reference dumps (`tools/reference.py`), `likely logits`
+   and `likely ppl`; also `likely compare`, `likely trace` and `reference.py trace`.
+4. [x] **f32 reference path** (native only, F32 GGUF, scalar, f32 KV), meeting criterion 1: proves
+   the architecture (RoPE mode, GQA mapping, norms) before quantization enters.
+5. [x] **Q8_0 path:** activation quantization, Q8_0 matvec, Q8_0 KV cache appended in place, in
+   ENGINE.md's operation order, meeting criterion 2.
+6. [x] **Bits per token** on the corpus, meeting criterion 3.
+7. [x] **WASM:** SIMD128 kernels (a scalar path in the same order) and the bench page
+   `engine/web/`, meeting criterion 4 except for Firefox, which wasn't available: still to check.
+8. [x] **Speed and memory** (criteria 5 and 6): native 1 and 4 threads, WASM 1 thread (it stays one: 4 if
+   `-Zbuild-std` threads work, ENGINE.md, *WASM build*), against the POC baseline (DESIGN.md,
+   *Baseline measurements*).
+9. [x] **Decide** go/no-go: results and the decision in [ENGINE-SPIKE.md](ENGINE-SPIKE.md), and the
+   spike's open choices (`exp` precision, RoPE angles, block order, WASM threads) settled.
 
-**Go** if WASM 1-thread stays roughly flat with depth (target: ≤ 30 ms/token at 4,096, vs ≈ 88 for
-the POC by its fit)
-and bits match. **No-go** falls back to llama.cpp/ggml in WASM (DESIGN.md, *Engine*).
+**Go** when ENGINE-SPIKE.md's six criteria hold. **No-go** falls back to llama.cpp/ggml in
+WASM (DESIGN.md, *Engine*). **Decided: go** (2026-12-05; ENGINE-SPIKE.md). Left over: the
+Firefox fingerprint (criterion 4), at the latest with Phase 3's cross-browser CI.
 
 ### 1b. Optional: rolling context (may be skipped)
 
@@ -143,30 +159,40 @@ The design is in DESIGN.md, *Rolling context*. If skipped, the 4,096-token cap s
 
 ## 2. Engine core
 
-One crate, `no_std`-friendly numerics, following DESIGN.md (*Coder*, *Determinism and editions*,
+Builds on Phase 1's crates (ENGINE.md), following DESIGN.md (*Coder*, *Determinism and editions*,
 *Model and weights*, *Engine*).
 
-- [ ] **Numerics module:** `exp` (port of `coder.js`'s `dexp`), softmax, RMSNorm, fixed reduction
-  order, no FMA or relaxed SIMD, no per-CPU code paths.
-- [ ] **GGUF loader:** pick a light crate (check maturity and license) or write our own. Unaligned
-  Q8_0 blocks (34 bytes) are fine: WASM `v128.load` needs no alignment.
-- [ ] **ggml's activation quantization;** verify that a batched prefill equals one-token steps. If it
-  does, **find gets batched and much faster**; if not, find stays one token per call.
+- [ ] **Clean up the spike's code first,** before building on it: the debugging hooks (the
+  engine's `trace` callback, the CLI's `LIKELY_VERBOSE`), the unused `Engine::allocated`, the
+  FFN reusing the attention-score buffer, the f32 reference path allocating per step, the CLI's
+  `Model` enum and ad hoc file formats (reference dumps, tokens); tests for what the spike only
+  checked by hand (SIMD vs scalar kernels under a WASM runtime, `likely` commands); and
+  `dexp`, already in `math.rs` for RoPE, tested against `coder.js` as the coder's `exp`.
+- [ ] **Drift check in CI** (GitHub Actions, on changes to `engine/`): the logit fingerprint over
+  256 steps natively (1 and 4 threads) and in Deno (scalar and SIMD128 builds), against a golden
+  value in the repo; an intended change updates it in the same commit. The weights are
+  ggml-org's pinned Q8_0 GGUF (`editions/dev.toml`), downloaded once and cached: its tensors are
+  byte-identical to ours and its fingerprint the same. A few minutes per run, mostly building.
+  Optional: a 4,096-step run weekly or by hand, and a macOS ARM runner. The tiny test model
+  (below) adds a no-download check later; the llama.cpp comparisons (ENGINE.md, *Validation*)
+  stay local.
+- [ ] **Numerics:** the coder's f64 `exp` (port of `coder.js`'s `dexp`) next to Phase 1's kernels;
+  fixed reduction order, no FMA or relaxed SIMD, no per-CPU code paths.
+- [ ] **GGUF loader:** keep Phase 1's own parser or switch to a light crate (check maturity and
+  license).
+- [ ] **Batched prefill** on Phase 1's activation quantization: verify it equals one-token steps.
+  If it does, **find gets batched and much faster**; if not, find stays one token per call.
 - [ ] **Streaming load:** the GGUF streamed into pre-allocated memory, hashed with a streaming
   SHA-256 on the way.
-- [ ] **Tokenizer** from the GGUF metadata, with test vectors against HF `tokenizers` (Unicode, CJK,
-  emoji, code, whitespace runs). These need the real GGUF's metadata: the tiny test model can't
-  carry the 49k vocabulary.
-- [ ] **Coder:** an exact port, tested **without the model** by feeding synthetic frequency tables and
-  comparing against `coder.js`.
-- [ ] **API and native CLI** (`decode <addr>`, `encode <text>`, `fingerprint`, `bench`); the CLI
-  generates the test vectors.
-- [ ] **Tests:** round-trip (empty, Unicode, gibberish, cap-length or past-W), coder vectors, tokenizer vectors,
-  golden decode fingerprints at 256 / 1,024 / 4,096 tokens.
-- [ ] **Tiny test model in the repo:** same architecture, random weights from a fixed seed (2 layers,
-  small vocab, a few KB), written as a GGUF with `gguf-py` by a script. Kernel, KV-cache,
-  rolling-window (if 1b is kept) and coder tests run on it in milliseconds with no download; golden
-  fingerprints and tokenizer vectors need the real GGUF (cached in CI).
+- [ ] **Tokenizer** from the GGUF metadata. Its vectors need the real GGUF's metadata: the tiny
+  test model can't carry the 49k vocabulary.
+- [ ] **Coder:** an exact port of `coder.js`, tested without the model.
+- [ ] **API and native CLI** (its commands: ENGINE.md, *Crates*); the CLI generates the test
+  vectors.
+- [ ] **Tiny test model in the repo,** written as a GGUF with `gguf-py` by a script (rolling-window
+  tests run on it too, if 1b is kept).
+- [ ] **Tests:** everything in ENGINE.md, *Validation*, *Correctness from Phase 2 on*, up to the
+  browsers (Phase 3).
 
 ## 2.5. Cloudflare skeleton
 

@@ -1,0 +1,15 @@
+[package]
+name = "likely-cli"
+description = "The Likely Library's native command line: model info, logit checks, bits per token, benchmarks."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "likely"
+path = "src/main.rs"
+
+[dependencies]
+likely-engine = { path = "../likely-engine" }
+rayon = "1"

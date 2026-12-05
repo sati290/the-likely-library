@@ -2,7 +2,8 @@
 
 How the library works and why: the reference for the implementation. The plan (phases, open
 questions, measurements still to make) is in [ROADMAP.md](ROADMAP.md); the screen and every state
-are in [design/UI.md](design/UI.md). The proof of concept that settled most of this is in `poc/`;
+are in [design/UI.md](design/UI.md); the engine's internals (kernels, operation order, layouts) in
+[ENGINE.md](ENGINE.md). The proof of concept that settled most of this is in `poc/`;
 what it measured and what it ruled out is at the end ([The POC](#the-poc)).
 
 ## The idea
@@ -66,30 +67,21 @@ What follows from that:
 
 ## Coder
 
-Implemented in the Rust engine, **bit for bit as `dexp`, `quantize` and `fnv` in the POC**
-(`poc/coder.js`, `poc/library.js`). The POC's code is the reference the Rust port is tested
-against, on synthetic frequency tables. The details a port has to match:
+An arithmetic coder over exact integers, driven by the model's logits, in the Rust engine and
+**bit for bit the POC's** (`poc/coder.js`, `poc/library.js`), which is the reference the port is
+tested against. The procedure and its constants are in [ENGINE.md](ENGINE.md), *Coder*. What it
+guarantees, and why:
 
-- **`exp(x)`, f64, for x ≤ 0:** `0` if x < −50. Otherwise `k = round(x × INV_LN2)` with JS
-  `Math.round` semantics (nearest, **ties toward +∞**; Rust's `f64::round` rounds ties away from
-  zero, so it differs on negative ties), `INV_LN2 = 1 / 0.6931471805599453`. Then
-  `r = (x − k × LN2_HI) − k × LN2_LO` with `LN2_HI = 0.6931471803691238`,
-  `LN2_LO = 1.9082149292705877e-10`; Horner over `1/n!` from n = 13 down to 0 (each `1/n!` is
-  `1 / (n! as f64)`); times `2^k` from a table built by exact halving. Only `+ − × ÷` and rounding.
-- **Logits → frequencies:** logits as f64; `m` = the max; `p_i = exp(l_i − m)`; `S = Σ p_i`
-  summed in token-id order; `scale = (2²⁴ − V) / S` computed first; then
-  `freq_i = 1 + floor(p_i × scale)`. Every token gets at least 1, so every sequence is reachable;
-  the total `T = Σ freq_i ≤ 2²⁴`. The +1 reserves V / 2²⁴ ≈ 0.3% of the space (16-bit totals would
-  give ~75% of it to the floor with a 49k vocabulary).
-- **Exact interval:** `[low, low + range) / 2^K`, starting at `range = 2⁶⁴`, `K = 64`, in
-  arbitrary-precision integers. Before each symbol, while `range < 2⁴⁰`, shift both up by 32 bits
-  (`K += 32`). Nothing is ever truncated except `r = floor(range / T)`, done identically on both
-  sides. The last symbol takes the remainder, so the sub-intervals tile the interval and **every
-  point decodes**.
-- **Shortest address:** the shortest dyadic `v / 2ⁿ` inside the final interval.
-- **Fingerprint:** 32-bit FNV-1a (offset basis `0x811c9dc5`, prime `0x01000193`), XORing in each
-  whole 32-bit frequency (not bytes), over every frequency table used, in order. Same fingerprint
-  = same library; it is the cross-platform check and the self-test.
+- **Our own `exp`, in f64,** from `+ − × ÷` and rounding only, since `Math.exp` may differ
+  between browsers (The POC) and libm between platforms.
+- **Every token gets a frequency of at least 1,** so every sequence is reachable, with totals of
+  up to 2²⁴: the floor reserves V / 2²⁴ ≈ 0.3% of the space (16-bit totals would give ~75% of it
+  to the floor with a 49k vocabulary).
+- **Exact intervals** in arbitrary-precision integers: nothing is truncated except one division,
+  done identically on both sides. The last symbol takes the remainder, so the sub-intervals tile
+  the interval and **every point decodes**.
+- **Fingerprint:** a 32-bit hash over every frequency table used, in order. Same fingerprint =
+  same library; it is the cross-platform check and the self-test.
 
 ## Determinism and editions
 
@@ -101,9 +93,8 @@ end, in one Rust engine.
   SIMD128 semantics; only NaN bit patterns may vary, and none reach the coder). The engine avoids what breaks it: FMA contraction, relaxed SIMD
   (`relaxed_madd`, `relaxed_dot`), reductions split across threads, and libraries that pick code
   paths per CPU.
-- **Fixed operation order everywhere,** including softmax, RMSNorm and every dot product. Our own
-  `exp`, and our own `sin`/`cos` if RoPE angles are computed rather than tabled. No libm on the
-  coding path.
+- **Fixed operation order everywhere,** including softmax, RMSNorm and every dot product (the
+  order itself: ENGINE.md). Our own `exp`, `sin` and `cos`: no libm on the coding path.
 - **Threads are safe** only one way: split matrix multiplies by output row, so each dot product is
   still done by one thread in a fixed order. Results are then identical for any thread count.
 - **Batching should be safe** because activations are quantized per row (see Model and weights):
@@ -112,8 +103,8 @@ end, in one Rust engine.
   it).
 - **No numerics in TypeScript.** Coder, `exp`, quantization and tokenizer all live in the engine,
   so the TS toolchain can't affect any address.
-- **Checked by fingerprints:** native, WASM in Node, and Chrome, Firefox and Safari must produce
-  the same fingerprints (Playwright's WebKit helps but isn't Safari).
+- **Checked by fingerprints:** native, WASM outside a browser, and Chrome, Firefox and Safari must
+  produce the same fingerprints (Playwright's WebKit helps but isn't Safari).
 
 **An edition** is everything that defines the library: model and weights (GGUF hash, which covers
 the tokenizer), engine commit (every kernel's operation order, `exp`), coder constants, token cap
@@ -150,15 +141,10 @@ the tokenizer), engine commit (every kernel's operation order, `exp`), coder con
   - **Rejected: Q5_0 and Q4_0 for 135M:** a small saving in size for a measurable loss, and a
     second kernel. Q5_0 wasn't in the plan: it joined once Q4_0 turned out that costly.
 
-  | | 135M | 360M |
-  |---|---|---|
-  | Layers | 30 | 32 |
-  | Hidden | 576 | 960 |
-  | Heads / KV heads | 9 / 3 | 15 / 5 |
-  | Head dim | 64 | 64 |
-
-  Both: plain Llama architecture (RMSNorm, RoPE base 100,000, grouped-query attention, SwiGLU),
-  vocab 49,152, trained context 8,192, input embedding tied to the output layer.
+  Both are plain Llama (RMSNorm, RoPE, grouped-query attention, SwiGLU), vocab 49,152, trained
+  context 8,192, input embedding tied to the output layer, head dim 64. 135M: 30 layers of width
+  576, 9 heads / 3 KV heads; 360M: 32 layers of width 960, 15 / 5. 135M's full shape is in
+  ENGINE.md, *Model shape*.
 - **Tokenizer:** byte-level BPE (`gpt2` model, `smollm` pre-tokenizer), so any input tokenizes.
   Vocab and merges are read from the GGUF metadata: one file, one hash for weights and tokenizer.
   Token 0 is both BOS and EOS.
@@ -167,9 +153,6 @@ the tokenizer), engine commit (every kernel's operation order, `exp`), coder con
   llama.cpp's converter and quantizer at a pinned version. No format or quantizer of our own: so
   llama.cpp can run our exact weights as a cross-check, the fallback engine loads the same file,
   and standard tools can inspect it.
-  - The engine follows llama.cpp's conventions: tensor names (`blk.0.attn_q.weight`, …), metadata
-    keys, and **Q/K weights already permuted by its converter for RoPE** (apply RoPE the way
-    llama.cpp does for these files).
   - Q5_0 and Q4_0 files keep the tied embedding at Q8_0, so the engine needs Q8_0 kernels in any
     case.
   - Edition 1 is Q8_0 throughout, weights and KV cache: neither costs measurably against f32
@@ -182,10 +165,16 @@ the tokenizer), engine commit (every kernel's operation order, `exp`), coder con
     would need five kernels (Q4_K, Q5_0, Q6_K, Q8_0 and f32), and it isn't a candidate.
   - A later edition can use another ggml type without restructuring: GGUF tensor types name the
     format. One engine build only implements its own edition's types.
-- **Quantization scheme: ggml's, throughout.** Activations are quantized to Q8_0 blocks of 32 per
-  row before each matrix multiply (as ggml does on CPU): dot products are integer within each
-  32-value block, combined through the fp16 scales in a fixed float order, and batch shape
-  doesn't matter. KV cache in Q8_0. An f32 reference path exists natively, for checks only.
+- **Quantization scheme: ggml's, throughout:** activations are quantized to Q8_0 per row before each
+  matrix multiply, as ggml does on CPU, so llama.cpp measures what the engine does and batch shape
+  shouldn't change the logits (to verify in Phase 2: Determinism and editions). KV cache in Q8_0. An
+  f32 reference path exists natively, for checks only. The kernels: ENGINE.md.
+  - **Rejected: llama.cpp's KV rotation.** From the `v1.1.1` we pin, llama.cpp multiplies Q, K
+    and V by a 64 × 64 Hadamard matrix before a quantized KV cache (and the attention output
+    back), to spread outliers before rounding; it was on in Phase 0.5's Q8_0-KV measurements.
+    For SmolLM2-135M it changes nothing that matters: over 4 chunks per slice, with vs without,
+    +0.0003 (wiki), +0.0015 (fiction), −0.0017 (code) bits/token. Not worth four 64 × 64
+    multiplies per head per layer and a step outside ggml's plain scheme.
 - **Every GGUF is made by us,** from HuggingFaceTB's base safetensors at a pinned commit, with
   llama.cpp at a pinned release: `convert_hf_to_gguf.py --outtype f32` (lossless from bf16, and
   the native f32 reference), then `llama-quantize` with the token embedding and output pinned to
@@ -230,14 +219,31 @@ the tokenizer), engine commit (every kernel's operation order, `exp`), coder con
 ## Engine
 
 Our own forward pass in Rust, compiled natively and to WASM: about `llama2.c`'s `runq.c` in size
-(1–2k lines). Quantization, coder and tokenizer are in the same crate.
+(1–2k lines). Quantization, coder and tokenizer are in the same crate. How it computes, down to
+the operation order, is in [ENGINE.md](ENGINE.md).
+
+- **Our own engine it is:** the Phase 1 spike said go ([ENGINE-SPIKE.md](ENGINE-SPIKE.md)), so
+  the fallback below isn't needed.
+- **WASM stays one thread:** it is fast enough (ENGINE-SPIKE.md), and threads would need an
+  unstable `-Zbuild-std` build for every edition.
+- **Rejected spike criterion: "mean KL to llama.cpp's Q8_0 run at most a tenth of its KL to F32".**
+  No engine meets it without copying ggml's exact float order (FMA, 8-lane AVX2 sums), which
+  we refuse for determinism. A last-bit difference eventually lands an activation on a Q8_0
+  rounding near-tie (on token 0, first in layer 3: [ENGINE-SPIKE.md](ENGINE-SPIKE.md)); one value then
+  moves by a whole quantization step, and from there the two runs carry independent rounding
+  noise, as far apart as each is from f32. The criterion now checks agreement up to the first
+  differing rounding, and that our quantization is no worse than llama.cpp's against f32
+  (ENGINE-SPIKE.md, *Criteria*).
 
 - **KV cache in WASM memory, appended in place:** attention only reads it. (The POC's slowdown with
   depth was the off-the-shelf design copying the whole cache every token.)
-- **Native build, same bits:** a CLI (`decode`, `encode`, `fingerprint`, `bench`) for test vectors,
-  bulk encoding and offline checks of any address.
-- **GGUF loader:** a light crate (`ggus`, `gguf-rs`) or our own parser (~250 lines). Parsing
-  doesn't touch the numerics. Not candle (it would pull in all of `candle-core`).
+  - **Rejected expectation: ms/token flat with depth** (the spike's first go criterion). Without
+    the copy the POC's slowdown goes, but attention still reads every cached position, about as
+    much work as the weights at 4,096, so time per token still grows with depth. The criterion is
+    now ≤ 30 ms/token at 4,096, growing through attention only (ENGINE-SPIKE.md, *Criteria*).
+- **Native build, same bits:** a CLI for test vectors, bulk encoding and offline checks of any
+  address.
+- **GGUF loader:** ours or a light crate; parsing doesn't touch the numerics.
 - **API, deliberately thin:** `Document { open(address), step() -> (bytes, bits) }`,
   `encode(text) -> address`, `fingerprint`. Pages are the app's business, not the engine's.
 - **Runs in a Web Worker** with a pull-based protocol: `load` (progress), `open(addr)`, `next`
@@ -252,8 +258,8 @@ Our own forward pass in Rust, compiled natively and to WASM: about `llama2.c`'s 
   through a small C binding. Same in-memory KV cache, but we'd be pinning someone else's code
   paths. Used only if the spike says no.
 - **Ruled out:** ONNX Runtime Web (keeps the KV copy, determinism left to its kernels); candle
-  (its matrix-multiply library picks kernels by itself); WebGPU engines (results vary by GPU and
-  driver).
+  (its matrix-multiply library picks kernels by itself; even as a GGUF loader alone it would pull
+  in all of `candle-core`); WebGPU engines (results vary by GPU and driver).
 
 ## Memory
 
@@ -270,17 +276,16 @@ the reader decides whether to keep pressing NEXT.
   pool makes peak memory independent of what the reader does, and a device that can't afford it
   fails on the boot screen, not mid-document.
 - **Peak ≈ weights + one KV slot + scratch** (activations, logits, find's batch buffers). The KV
-  slot in Q8_0 is 34 bytes per 32 values: 12.2 KB per token, 50 MB at 4,096 for 135M (the POC's
-  fp32 KV was ~190 MB). 135M Q8_0: 145 + 50 ≈ 195 MB plus scratch. The other candidates are in
-  MODEL-CHOICE.md.
+  slot in Q8_0 is 50.1 MB at 4,096 for 135M (layout: ENGINE.md, *KV cache*; the POC's fp32 KV
+  was ~190 MB). The other candidates are in MODEL-CHOICE.md.
 - **Budget: 200 MB peak** (decided after the Phase 0.5 choice): weights, KV and scratch together.
   135M Q8_0 takes 144.8 + 50.1 = 194.9 MB before scratch, so scratch gets ~5 MB. A one-token step
   needs well under 1 MB (logits are 49,152 × 4 bytes = 0.2 MB), so it fits. Two things have to
   hold:
   - **Batched find** (if Phase 2 confirms it's safe) is sized to fit: full logits alone are
     0.2 MB per token in the batch.
-  - **No second copy of the weights:** the GGUF is streamed into WASM memory as it downloads,
-    not held whole in a JS buffer first, which would add 145 MB at load.
+  - **No second copy of the weights** (Engine, *Loading*): holding the GGUF whole in a JS buffer
+    first would add 145 MB at load.
 
 ## Pages and navigation
 
@@ -343,13 +348,12 @@ fixed-size context. Deterministic as long as the window rule is part of the edit
   its dev server is configured to send COOP/COEP (`server.headers`); `wrangler dev` for a
   production-like check.
 - **Rust → WASM via `wasm-bindgen`;** one script builds the WASM, then the app.
-- **Tests:** Rust tests and test vectors for the engine, with a tiny random-weight GGUF in the repo
-  so kernel and coder tests need no download; Vitest for TS logic (paging, URL state, state
-  machine); Playwright for the cross-browser fingerprint check.
-- **Repository:** `engine/` (Cargo workspace; the engine crate is `likely-engine`, Rust pinned in
-  `rust-toolchain.toml` since the engine build is part of an edition), `app/` (with a root `package.json`), `docs/`
-  (these notes and the UI reference), `poc/` (kept runnable as a reference). Public, dual-licensed
-  MIT OR Apache-2.0.
+- **Tests:** Rust tests and test vectors for the engine (ENGINE.md, *Validation*); Vitest for TS
+  logic (paging, URL state, state machine); Playwright for the cross-browser fingerprint check.
+- **Repository:** `engine/` (Cargo workspace, crates in ENGINE.md; Rust pinned in
+  `rust-toolchain.toml` since the engine build is part of an edition), `app/` (with a root
+  `package.json`), `docs/` (these notes and the UI reference), `poc/` (kept runnable as a
+  reference). Public, dual-licensed MIT OR Apache-2.0.
 
 ## The screen
 
