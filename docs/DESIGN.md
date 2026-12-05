@@ -289,7 +289,8 @@ the operation order, is in [ENGINE.md](ENGINE.md).
   reason is in ENGINE.md, *Our own code, and why*.
 - **GGUF loader:** ours or a light crate; parsing doesn't touch the numerics.
 - **API, deliberately thin:** `Document { open(address), step() -> (bytes, bits) }`,
-  `encode(text) -> address`, `fingerprint`. Pages are the app's business, not the engine's.
+  `encode(text) -> address` (or where the text can't be written: *Model and weights*),
+  `fingerprint`. Pages are the app's business, not the engine's.
 - **Runs in a Web Worker** with a pull-based protocol: `load` (progress), `open(addr)`, `next`
   (streams `{bytes, bits}` per token), `stop`, `find(text)`, `selftest`. The UI thread never
   blocks.

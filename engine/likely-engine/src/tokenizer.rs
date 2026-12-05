@@ -42,10 +42,17 @@ impl Tokenizer {
         if g.str("tokenizer.ggml.pre")? != "smollm" {
             return Err(Error::Wrong("tokenizer.ggml.pre"));
         }
-        Self::new(
+        let t = Self::new(
             g.strings("tokenizer.ggml.tokens")?,
             g.strings("tokenizer.ggml.merges")?,
-        )
+        )?;
+        // Every id the model can produce must have bytes.
+        if let Some(embd) = g.tensor("token_embd.weight")
+            && embd.dims[1] != t.n_tokens() as u64
+        {
+            return Err(Error::Wrong("tokenizer.ggml.tokens"));
+        }
+        Ok(t)
     }
 
     /// From the vocabulary (GPT-2's byte-level text, in id order) and the merges (`"left right"`,
