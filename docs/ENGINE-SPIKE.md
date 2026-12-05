@@ -1,7 +1,14 @@
 # The Likely Library: engine spike results
 
 Phase 1's data: each go/no-go criterion of [ENGINE.md](ENGINE.md) (*Validation*, *The spike's
-go/no-go*) with what was measured. The decision is in [DESIGN.md](DESIGN.md), *Engine*.
+go/no-go*) with what was measured, and the decision.
+
+## Decision: go (2026-12-05)
+
+All six criteria are met, Firefox's fingerprint still to check (Phase 3's cross-browser CI at the
+latest). The engine is ours; the llama.cpp fallback (DESIGN.md, *Engine*) isn't needed.
+
+## Results
 
 Measured 2026-12-05 on SmolLM2-135M Q8_0 (and F32 for criterion 1), a 24-thread Windows desktop,
 against llama.cpp `v1.1.1`.

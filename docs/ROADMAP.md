@@ -138,11 +138,11 @@ llama.cpp.
 8. [x] **Speed and memory** (criteria 5 and 6): native 1 and 4 threads, WASM 1 thread (it stays one: 4 if
    `-Zbuild-std` threads work, ENGINE.md, *WASM build*), against the POC baseline (DESIGN.md,
    *Baseline measurements*).
-9. [x] **Decide** go/no-go: results in [ENGINE-SPIKE.md](ENGINE-SPIKE.md), the decision in DESIGN.md (*Engine*), and the
+9. [x] **Decide** go/no-go: results and the decision in [ENGINE-SPIKE.md](ENGINE-SPIKE.md), and the
    spike's open choices (`exp` precision, RoPE angles, block order, WASM threads) settled.
 
 **Go** when ENGINE.md's six criteria (*Validation*) hold. **No-go** falls back to llama.cpp/ggml in
-WASM (DESIGN.md, *Engine*). **Decided: go** (2026-12-05; DESIGN.md, *Engine*). Left over: the
+WASM (DESIGN.md, *Engine*). **Decided: go** (2026-12-05; ENGINE-SPIKE.md). Left over: the
 Firefox fingerprint (criterion 4), at the latest with Phase 3's cross-browser CI.
 
 ### 1b. Optional: rolling context (may be skipped)
