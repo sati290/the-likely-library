@@ -124,6 +124,18 @@ changing it, rerun `reference.py tiny` and update the golden fingerprint in
 python tools/tiny.py
 ```
 
+## `coder-vectors.js`: test vectors for the coder (Phase 2)
+
+Runs `poc/coder.js`, the coder's independent oracle, on a synthetic model and writes
+`engine/likely-engine/tests/coder-vectors.json`, which `cargo test` checks the engine's coder
+against (docs/ENGINE.md, *Validation*). Needs [Deno](https://deno.com):
+
+```sh
+deno run --allow-read --allow-write tools/coder-vectors.js
+```
+
+The vectors are committed; rerun it only to add cases.
+
 ## The Python environment
 
 `tools/` is a uv project (`pyproject.toml`, `uv.lock`, `.python-version`): llama.cpp's converter

@@ -169,7 +169,7 @@ Builds on Phase 1's crates (ENGINE.md), following DESIGN.md (*Coder*, *Determini
   Optional: a 4,096-step run weekly or by hand, and a macOS ARM runner. The tiny test model's
   fingerprint is already checked by `cargo test` natively and under wasmtime (below); the
   llama.cpp comparisons on the real model (ENGINE.md, *Validation*) stay local.
-- [ ] **Numerics:** the coder's f64 `exp` (port of `coder.js`'s `dexp`) next to Phase 1's kernels;
+- [x] **Numerics:** the coder's f64 `exp` (port of `coder.js`'s `dexp`) next to Phase 1's kernels;
   fixed reduction order, no FMA or relaxed SIMD, no per-CPU code paths.
 - [x] **GGUF loader:** Phase 1's own parser is kept; the crates checked need `std`, copy, or
   bring heavy dependencies (ENGINE.md, *Our own code, and why*).
@@ -182,7 +182,7 @@ Builds on Phase 1's crates (ENGINE.md), following DESIGN.md (*Coder*, *Determini
   SHA-256 on the way.
 - [ ] **Tokenizer** from the GGUF metadata. Its vectors need the real GGUF's metadata: the tiny
   test model can't carry the 49k vocabulary.
-- [ ] **Coder:** a port of `coder.js`'s algorithm with `num-bigint`, tested without the model,
+- [x] **Coder:** a port of `coder.js`'s algorithm with `num-bigint`, tested without the model,
   against `coder.js` on synthetic frequency tables (ENGINE.md, *Coder*).
   - [x] **Reviewed:** the coder must be consistent with itself, not with the POC; it keeps the
     POC's algorithm since nothing in it needs changing (DESIGN.md, *Coder*).

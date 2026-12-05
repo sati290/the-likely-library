@@ -89,6 +89,13 @@ it guarantees, and why:
   library; it only gives a test oracle. If the coder ever needs to differ before `v1`, it may,
   and the change is recorded here. Nothing pushes it yet: per token the coder costs about 1M
   flops (49k `exp`s) against about 270M for the forward pass.
+- **Changed from the POC: the shortest address in one step.** It is the arithmetic coder's usual
+  final output, the point with the fewest bits in the final interval: the bits both bounds
+  share, then a 1 (ENGINE.md, *Coder*). The coder keeps the interval exact rather than emitting
+  bits as they settle, so it picks this once, after the last token. `coder.js` finds the same
+  point by trying every length in turn, quadratic in the interval's bits (tens of kilobits at the
+  cap). Rejected on the way: a binary search on the length, the same result in about 17 steps
+  of that cost, where the direct formula needs one.
 - **Not needed: a fixed-width coder** (a 64-bit window with carry propagation instead of
   arbitrary-precision `low`). It gives the same intervals without a bigint crate, but is more
   intricate, and the bigint's cost is negligible: `low` grows to tens of kilobits at the
