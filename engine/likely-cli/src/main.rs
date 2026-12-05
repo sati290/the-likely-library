@@ -366,17 +366,20 @@ fn cmd_bench(a: &Args) -> Result<(), String> {
         m.name(),
         par.threads()
     );
+    // Any tokens in the vocabulary: speed doesn't depend on them.
+    let vocab = m.cfg().vocab as u32;
+    let next = |t: u32| (t + 1) % vocab;
     for &depth in &a.depths {
         m.reset();
         let mut t = 0u32;
         for _ in 0..depth {
             m.step(t, &*par);
-            t = (t + 1) % 1000 + 1; // any tokens: speed doesn't depend on them
+            t = next(t);
         }
         let t0 = Instant::now();
         for _ in 0..steps {
             m.step(t, &*par);
-            t = t % 1000 + 1;
+            t = next(t);
         }
         let ms = t0.elapsed().as_secs_f64() * 1e3 / steps as f64;
         println!("  depth {depth}: {ms:.2} ms/token");

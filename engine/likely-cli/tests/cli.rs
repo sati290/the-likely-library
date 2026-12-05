@@ -1,5 +1,6 @@
-//! The `likely` commands that need no model. `logits`, `ppl`, `bench`, `fingerprint` and `trace`
-//! wait for the tiny test model (ROADMAP, Phase 2).
+//! The `likely` commands: those that run a model on the tiny test model (`testdata/tiny.gguf`,
+//! written by `tools/tiny.py`, with llama.cpp's logits from `tools/reference.py tiny`), the others
+//! on files written here.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -283,4 +284,186 @@ fn bad_dumps() {
         &likely(&["compare", path(&cut), path(&a)]),
         "cut.logits.npy",
     );
+}
+
+/// A file in `engine/testdata/`.
+fn testdata(name: &str) -> String {
+    format!("{}/../testdata/{name}", env!("CARGO_MANIFEST_DIR"))
+}
+
+const TINY: &str = "tiny.gguf";
+/// llama.cpp's logits on the tiny model, 32 positions; `.inputs.npy` next to it.
+const TINY_DUMP: &str = "tiny.n32.logits.npy";
+const TINY_INPUTS: &str = "tiny.n32.inputs.npy";
+
+/// The 4-byte values of an `.npy` as `numpy.save` writes it (the header's length at bytes 8..10).
+fn read_npy(name: &str) -> Vec<[u8; 4]> {
+    let b = fs::read(testdata(name)).unwrap();
+    let start = 10 + u16::from_le_bytes([b[8], b[9]]) as usize;
+    b[start..].as_chunks::<4>().0.to_vec()
+}
+
+#[test]
+fn logits() {
+    for threads in ["1", "3"] {
+        let out = stdout(&likely(&[
+            "logits",
+            &testdata(TINY),
+            &testdata(TINY_DUMP),
+            "--threads",
+            threads,
+        ]));
+        for want in [
+            format!("Q8_0 engine, {threads} thread(s)"),
+            // The engine's own logits: the same bits on any thread count.
+            "fingerprint cda2a601): 32 positions".into(),
+            "top-1 32/32, top-5 32/32".into(),
+        ] {
+            assert!(out.contains(&want), "{out}\nlacks {want:?}");
+        }
+        // Measured: 1e-6 or less. Reported to 5 places.
+        assert!(out.contains("max |Δlogit| 0.0000"), "{out}");
+    }
+    // A dump for another vocabulary.
+    let d = Dir::new("logits");
+    let other = dump(&d, "other", &[0, 1], &[0.0; 8]);
+    fails_with(
+        &likely(&["logits", &testdata(TINY), path(&other)]),
+        "4 logits per row, the model has 300",
+    );
+}
+
+/// `ppl` against the same procedure on llama.cpp's logits: chunks of 32 (one, the dump's inputs),
+/// no BOS (the tiny model, as SmolLM2, doesn't add one), the second half scored.
+#[test]
+fn ppl() {
+    let inputs: Vec<usize> = read_npy(TINY_INPUTS)
+        .into_iter()
+        .map(|b| i32::from_le_bytes(b) as usize)
+        .collect();
+    let logits: Vec<f32> = read_npy(TINY_DUMP)
+        .into_iter()
+        .map(f32::from_le_bytes)
+        .collect();
+    let (n, vocab) = (inputs.len(), logits.len() / inputs.len());
+    let mut nll = 0.0f64;
+    for j in n / 2..n - 1 {
+        let row = &logits[j * vocab..(j + 1) * vocab];
+        let m = row.iter().fold(f32::NEG_INFINITY, |m, &v| m.max(v)) as f64;
+        let lse = m + row.iter().map(|&v| (v as f64 - m).exp()).sum::<f64>().ln();
+        nll += lse - row[inputs[j + 1]] as f64;
+    }
+    let want = nll / (n / 2 - 1) as f64 / std::f64::consts::LN_2;
+    let out = stdout(&likely(&[
+        "ppl",
+        &testdata(TINY),
+        &testdata(TINY_INPUTS),
+        "--ctx",
+        "32",
+    ]));
+    assert!(out.contains("1 chunks of 32"), "{out}");
+    let bits: f64 = out
+        .split(" bits/token")
+        .next()
+        .and_then(|s| s.rsplit(", ").next())
+        .and_then(|s| s.parse().ok())
+        .unwrap_or_else(|| panic!("no bits/token in {out}"));
+    assert!((bits - want).abs() < 1e-3, "{bits} vs llama.cpp's {want}");
+    // Shorter chunks: as many as the tokens fill.
+    let out = stdout(&likely(&[
+        "ppl",
+        &testdata(TINY),
+        &testdata(TINY_INPUTS),
+        "--ctx",
+        "8",
+        "--chunks",
+        "9",
+    ]));
+    assert!(
+        out.contains("4 chunks of 8") && out.contains("[4] ppl"),
+        "{out}"
+    );
+    fails_with(
+        &likely(&["ppl", &testdata(TINY), &testdata(TINY_INPUTS), "--ctx", "1"]),
+        "--ctx must be at least 2",
+    );
+}
+
+#[test]
+fn bench() {
+    // Past the vocabulary's size in tokens: the bench's tokens stay in it.
+    let out = stdout(&likely(&[
+        "bench",
+        &testdata(TINY),
+        "--depth",
+        "2,400",
+        "--steps",
+        "3",
+    ]));
+    for want in ["3 steps after each depth", "depth 2: ", "depth 400: "] {
+        assert!(out.contains(want), "{out}\nlacks {want:?}");
+    }
+}
+
+#[test]
+fn fingerprint() {
+    // The same as the engine's test (likely-engine/tests/tiny.rs), on any thread count.
+    for threads in ["1", "4"] {
+        let out = stdout(&likely(&[
+            "fingerprint",
+            &testdata(TINY),
+            "--steps",
+            "256",
+            "--threads",
+            threads,
+        ]));
+        assert!(
+            out.contains("256 steps: fingerprint 45f89c1e (last token 102)"),
+            "{out}"
+        );
+    }
+}
+
+#[test]
+fn trace() {
+    let d = Dir::new("trace");
+    let out = d.join("token0.trace");
+    stdout(&likely(&["trace", &testdata(TINY), path(&out)]));
+    let data = fs::read(&out).unwrap();
+    let u32_at = |i: usize| u32::from_le_bytes(data[i..i + 4].try_into().unwrap()) as usize;
+    let mut tensors = vec![];
+    let mut i = 0;
+    while i < data.len() {
+        let n = u32_at(i);
+        let name = std::str::from_utf8(&data[i + 4..i + 4 + n])
+            .unwrap()
+            .to_owned();
+        let count = u32_at(i + 4 + n);
+        i += 8 + n + 4 * count;
+        tensors.push((name, count));
+    }
+    assert_eq!(i, data.len());
+    // Each layer's tensors under llama.cpp's names, all 64 wide but V (one KV head of 32).
+    let names = [
+        "attn_norm",
+        "Qcur",
+        "Vcur",
+        "kqv_out",
+        "attn_out",
+        "ffn_inp",
+        "ffn_norm",
+        "ffn_gate",
+        "ffn_up",
+        "ffn_swiglu",
+        "ffn_out",
+        "l_out",
+    ];
+    let want: Vec<(String, usize)> = (0..2)
+        .flat_map(|l| {
+            names
+                .iter()
+                .map(move |n| (format!("{n}-{l}"), if *n == "Vcur" { 32 } else { 64 }))
+        })
+        .collect();
+    assert_eq!(tensors, want);
 }

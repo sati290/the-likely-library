@@ -166,9 +166,9 @@ Builds on Phase 1's crates (ENGINE.md), following DESIGN.md (*Coder*, *Determini
   value in the repo; an intended change updates it in the same commit. The weights are
   ggml-org's pinned Q8_0 GGUF (`editions/dev.toml`), downloaded once and cached: its tensors are
   byte-identical to ours and its fingerprint the same. A few minutes per run, mostly building.
-  Optional: a 4,096-step run weekly or by hand, and a macOS ARM runner. The tiny test model
-  (below) adds a no-download check later; the llama.cpp comparisons (ENGINE.md, *Validation*)
-  stay local.
+  Optional: a 4,096-step run weekly or by hand, and a macOS ARM runner. The tiny test model's
+  fingerprint is already checked by `cargo test` natively and under wasmtime (below); the
+  llama.cpp comparisons on the real model (ENGINE.md, *Validation*) stay local.
 - [ ] **Numerics:** the coder's f64 `exp` (port of `coder.js`'s `dexp`) next to Phase 1's kernels;
   fixed reduction order, no FMA or relaxed SIMD, no per-CPU code paths.
 - [x] **GGUF loader:** Phase 1's own parser is kept; the crates checked need `std`, copy, or
@@ -188,8 +188,11 @@ Builds on Phase 1's crates (ENGINE.md), following DESIGN.md (*Coder*, *Determini
     POC's algorithm since nothing in it needs changing (DESIGN.md, *Coder*).
 - [ ] **API and native CLI** (its commands: ENGINE.md, *Crates*); the CLI generates the test
   vectors.
-- [ ] **Tiny test model in the repo,** written as a GGUF with `gguf-py` by a script. With it, tests for the `likely` commands that run a
-  model: `logits`, `ppl`, `bench`, `fingerprint`, `trace`.
+- [x] **Tiny test model in the repo,** written as a GGUF with `gguf-py` by a script
+  (`tools/tiny.py`, 81 KB), with llama.cpp's logits on it. With it, tests for the `likely`
+  commands that run a model: `logits`, `ppl`, `bench`, `fingerprint`, `trace`; and the engine's
+  forward pass against llama.cpp and a golden fingerprint, natively and in WASM (ENGINE.md,
+  *Validation*). `bench` fed token ids up to 1,000 whatever the vocabulary; it now stays in it.
 - [ ] **Tests:** everything in ENGINE.md, *Validation*, *Correctness from Phase 2 on*, up to the
   browsers (Phase 3).
 

@@ -8,6 +8,8 @@
     python tools/reference.py trace                  token 0 through llama.cpp and `likely trace`
                                                      (Q8_0): every intermediate tensor compared, up
                                                      to the first Q8_0 rounding that differs
+    python tools/reference.py tiny                   the tiny test model's golden logits, into
+                                                     engine/testdata/ (tools/tiny.py writes the model)
 
 NAME is a GGUF from the edition record (default: SmolLM2-135M-Q8_0 and SmolLM2-135M-F32). The Q8_0
 GGUF runs with a Q8_0 KV cache and flash attention; an F32 GGUF with an f32 KV cache and no flash
@@ -18,7 +20,7 @@ llama.cpp (since v1.1.1's base) rotates Q, K and V by a 64 × 64 Hadamard matrix
 KV cache, and the attention output back. Our engine doesn't, so the dumps turn it off
 (LLAMA_ATTN_ROT_DISABLE=1); --rot leaves it on, as measure.py ran, into files tagged `.rot`.
 
-Files, in .cache/reference/: <slice>.tokens.npy and, per GGUF and slice, <dump>.inputs.npy and
+Files (tiny: engine/testdata/tiny.n32.*), in .cache/reference/: <slice>.tokens.npy and, per GGUF and slice, <dump>.inputs.npy and
 <dump>.logits.npy (docs/ENGINE.md, *Validation*, *Tools*).
 """
 
@@ -38,11 +40,11 @@ DEFAULT = ["SmolLM2-135M-Q8_0", "SmolLM2-135M-F32"]
 GGML = {"f32": 0, "q8_0": 8}
 
 
-def model(lib, g: dict):
-    m = lib.llama_model_load_from_file(str(weights.gguf_path(g["name"])).encode(),
-                                       lib.llama_model_default_params())
+def model(lib, g: dict | Path):
+    path = g if isinstance(g, Path) else weights.gguf_path(g["name"])
+    m = lib.llama_model_load_from_file(str(path).encode(), lib.llama_model_default_params())
     if not m:
-        raise Failed(f"llama.cpp couldn't load {g['name']}")
+        raise Failed(f"llama.cpp couldn't load {path.name}")
     return m
 
 
@@ -105,9 +107,29 @@ def cmd_tokens(rec, cfg, args) -> dict[str, list[int]]:
     return out
 
 
-def cmd_logits(rec, cfg, args) -> None:
+def run_logits(lib, m, inputs: list[int], n_vocab: int, kv: str):
+    """llama.cpp's logits after each input, one token at a time from position 0: f32 KV without
+    flash attention, or Q8_0 KV with it."""
     import ctypes as C
 
+    import numpy as np
+
+    cp = lib.llama_context_default_params()
+    cp.n_ctx = len(inputs)
+    cp.flash_attn_type = 0 if kv == "f32" else 1
+    cp.type_k = cp.type_v = GGML[kv]
+    ctx = lib.llama_init_from_model(m, cp)
+    rows = np.empty((len(inputs), n_vocab), dtype="<f4")
+    for i, t in enumerate(inputs):
+        one = (C.c_int32 * 1)(t)
+        if lib.llama_decode(ctx, lib.llama_batch_get_one(one, 1)) != 0:
+            raise Failed("llama_decode failed")
+        rows[i] = np.ctypeslib.as_array(lib.llama_get_logits_ith(ctx, -1), (n_vocab,))
+    lib.llama_free(ctx)
+    return rows
+
+
+def cmd_logits(rec, cfg, args) -> None:
     import numpy as np
 
     tokens = cmd_tokens(rec, cfg, args)
@@ -126,21 +148,9 @@ def cmd_logits(rec, cfg, args) -> None:
                 lib = measure.llama_lib()
                 m = model(lib, g)
                 n_vocab = lib.llama_vocab_n_tokens(lib.llama_model_get_vocab(m))
-            cp = lib.llama_context_default_params()
-            cp.n_ctx = args.n
-            cp.flash_attn_type = 0 if f32 else 1
-            cp.type_k = cp.type_v = GGML[kv]
-            ctx = lib.llama_init_from_model(m, cp)
             inputs = [0] + toks[:args.n - 1]
-            rows = np.empty((args.n, n_vocab), dtype="<f4")
-            for i, t in enumerate(inputs):
-                one = (C.c_int32 * 1)(t)
-                if lib.llama_decode(ctx, lib.llama_batch_get_one(one, 1)) != 0:
-                    raise Failed("llama_decode failed")
-                rows[i] = np.ctypeslib.as_array(lib.llama_get_logits_ith(ctx, -1), (n_vocab,))
-            lib.llama_free(ctx)
             save(OUT / f"{stem}.inputs.npy", np.array(inputs, dtype="<i4"))
-            save(out, rows)
+            save(out, run_logits(lib, m, inputs, n_vocab, kv))
             print(f"  {out.name}: {args.n} tokens, KV {kv}, flash attention {'off' if f32 else 'on'}")
         if lib is not None:
             lib.llama_model_free(m)
@@ -222,6 +232,32 @@ def cmd_trace(rec, cfg, args) -> None:
     lib.llama_model_free(m)
 
 
+TINY = weights.ROOT / "engine" / "testdata"
+TINY_TEXT = "The library holds every text there is, and each one has an address of its own."
+
+
+def cmd_tiny(rec, cfg, args) -> None:
+    """The tiny test model (tools/tiny.py) through llama.cpp, as `logits` runs the Q8_0 GGUF:
+    TINY_TEXT's tokens, then logits for token 0 and the first n − 1 of them (default n: 32)."""
+    import numpy as np
+
+    n = args.n if args.n != 512 else 32
+    lib = measure.llama_lib()
+    bind(lib)
+    gguf = TINY / "tiny.gguf"
+    m = model(lib, gguf)
+    vocab = lib.llama_model_get_vocab(m)
+    toks = tokenize(lib, vocab, TINY_TEXT)
+    if len(toks) < n - 1:
+        raise Failed(f"TINY_TEXT is {len(toks)} tokens, fewer than {n - 1}")
+    inputs = [0] + toks[:n - 1]
+    stem = f"tiny.n{n}"
+    save(TINY / f"{stem}.inputs.npy", np.array(inputs, dtype="<i4"))
+    save(TINY / f"{stem}.logits.npy", run_logits(lib, m, inputs, lib.llama_vocab_n_tokens(vocab), "q8_0"))
+    lib.llama_model_free(m)
+    print(f"  {stem}: {len(toks)} tokens in the text, {n} inputs, KV q8_0, flash attention on")
+
+
 def main() -> int:
     if Path(sys.prefix).resolve() != weights.VENV.resolve():
         try:
@@ -233,9 +269,9 @@ def main() -> int:
     sys.stdout.reconfigure(line_buffering=True, encoding="utf-8")
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--edition", default="dev")
-    p.add_argument("cmd", choices=["tokens", "logits", "trace"])
+    p.add_argument("cmd", choices=["tokens", "logits", "trace", "tiny"])
     p.add_argument("names", nargs="*", help="GGUFs from the record")
-    p.add_argument("--n", type=int, default=512, help="tokens per slice (logits)")
+    p.add_argument("--n", type=int, default=512, help="tokens per slice (logits; tiny: 32)")
     p.add_argument("--rot", action="store_true", help="leave llama.cpp's KV rotation on")
     args = p.parse_args()
     want = "0" if args.rot else "1"
@@ -245,7 +281,7 @@ def main() -> int:
         env = dict(os.environ, LLAMA_ATTN_ROT_DISABLE=want)
         return subprocess.run([sys.executable, __file__, *sys.argv[1:]], env=env).returncode
     try:
-        {"tokens": cmd_tokens, "logits": cmd_logits, "trace": cmd_trace}[args.cmd](
+        {"tokens": cmd_tokens, "logits": cmd_logits, "trace": cmd_trace, "tiny": cmd_tiny}[args.cmd](
             weights.load(args.edition), measure.config(), args)
     except Failed as e:
         print(f"error: {e}", file=sys.stderr)

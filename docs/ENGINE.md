@@ -231,13 +231,25 @@ Fast tests run on every change with no download; the rest need the real GGUF (ca
   version on random inputs and edge cases, bit for bit (*Building and testing*); `exp`, `sin`,
   `cos` against the f64 values to a stated error; `dexp` against golden values from `coder.js`.
 - **CLI, without a model** (done): `info`, `compare`, usage, and bad or truncated files (an
-  error, never a panic). The commands that run a model wait for the tiny test model.
+  error, never a panic). The commands that run a model run on the tiny test model (next).
 - **Coder, without a model:** vectors from `coder.js` on synthetic frequency tables (intervals,
   decoded symbols, shortest addresses, fingerprints), the coder's `exp` bit for bit against
   `dexp`.
-- **Tiny test model** (2 layers, small vocab, random weights from a fixed seed, a few KB in the
-  repo): forward pass and KV cache in milliseconds, against golden logits from llama.cpp run on
-  the same file once, and its logit fingerprint.
+- **Tiny test model** (done): `engine/testdata/tiny.gguf`, 81 KB, written by `tools/tiny.py`
+  with gguf-py, byte for byte the same on every run. SmolLM2-135M's structure, smaller: 2 layers,
+  width 64, 2 query heads on 1 KV head of 32 (one Q8_0 block), FFN 64, tied embedding, Q8_0
+  matrices and F32 norms; a byte-level `gpt2` vocabulary of 300 (`<|endoftext|>` as id 0, BOS,
+  EOS and unknown; the 256 bytes; SmolLM2's first 43 merges), so llama.cpp loads it. Random
+  weights from a fixed seed. Next to it, llama.cpp's logits on it (`reference.py tiny`: a fixed
+  sentence's first 31 tokens after token 0, `tiny.n32.{inputs,logits}.npy`, the same settings as
+  the other dumps). Tested in milliseconds, with no download:
+  - the engine (`likely-engine/tests/tiny.rs`, natively and under wasmtime, scalar and SIMD128):
+    within 1e-3 of llama.cpp's logits at every position, the same top-1 (measured: 1e-6 or
+    less, the Q8_0 roundings all agree), and the logit fingerprint over 256 greedy steps against
+    a golden value, also with the work split and run out of order;
+  - every `likely` command that runs a model (`likely-cli/tests/cli.rs`): `logits` (1 and 3
+    threads), `ppl` (against the same sum on llama.cpp's logits), `bench`, `fingerprint` (1 and 4
+    threads), `trace` (llama.cpp's tensor names and sizes).
 - **Tokenizer:** vectors against HF `tokenizers` (Unicode, CJK, emoji, code, whitespace runs);
   detokenizing gives back the input bytes.
 - **Real model:** the spike's criteria 1–3 (ENGINE-SPIKE.md) stay as regression tests (on fewer tokens); golden
