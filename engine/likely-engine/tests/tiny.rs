@@ -1,14 +1,17 @@
 //! The forward pass on the tiny test model (`testdata/tiny.gguf`, written by `tools/tiny.py`):
 //! against llama.cpp's logits on the same file, and its logit fingerprint, natively and in WASM
-//! (ENGINE.md, *Validation*).
+//! (ENGINE.md, *Validation*). Also its tokenizer, against llama.cpp's tokens for the same text.
 
 use likely_engine::gguf::Gguf;
+use likely_engine::tokenizer::Tokenizer;
 use likely_engine::{Engine, Fnv, Forward, Parallel, Serial, argmax, fingerprint};
 
 const GGUF: &[u8] = include_bytes!("../../testdata/tiny.gguf");
 /// llama.cpp's logits (`tools/reference.py tiny`), with their input tokens.
 const INPUTS: &[u8] = include_bytes!("../../testdata/tiny.n32.inputs.npy");
 const LOGITS: &[u8] = include_bytes!("../../testdata/tiny.n32.logits.npy");
+/// The text whose tokens follow token 0 in `INPUTS`: `TINY_TEXT` in `tools/reference.py`.
+const TEXT: &str = "The library holds every text there is, and each one has an address of its own.";
 
 /// The logit fingerprint over 256 greedy steps from token 0: changes only with the engine's
 /// numerics (then it's a new edition, ENGINE.md, *Validation*) or the tiny model.
@@ -126,4 +129,21 @@ fn golden_fingerprint() {
     // Again after a reset, and with the work split and run out of order.
     let (fp, last) = fingerprint(&mut e, 256, &Reversed);
     assert_eq!((fp.0, last), FINGERPRINT);
+}
+
+/// The tokenizer from the tiny model's GGUF, checked in CI with no download (the real vocabulary's
+/// vectors need the 135M GGUF: `tests/tokenizer.rs`).
+#[test]
+fn tokenizer_matches_llama_cpp() {
+    let t = Tokenizer::from_gguf(&Gguf::parse(GGUF).unwrap()).unwrap();
+    assert_eq!(t.n_tokens(), 300);
+    assert_eq!(t.token_bytes(0), b"<|endoftext|>");
+    let mut ids = Vec::new();
+    t.encode(TEXT, &mut ids);
+    // llama.cpp's tokens for TEXT, of which INPUTS keeps the first 31.
+    let golden: Vec<u32> = npy::i32s(INPUTS)[1..].iter().map(|&i| i as u32).collect();
+    assert_eq!(&ids[..golden.len()], golden);
+    // The merges were used, and the bytes come back.
+    assert!(ids.len() < TEXT.len(), "{} tokens", ids.len());
+    assert_eq!(t.decode(&ids), TEXT.as_bytes());
 }
