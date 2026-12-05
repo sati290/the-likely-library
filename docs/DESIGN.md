@@ -173,7 +173,7 @@ the tokenizer), engine commit (every kernel's operation order, `exp`), coder con
     and V by a 64 × 64 Hadamard matrix before a quantized KV cache (and the attention output
     back), to spread outliers before rounding; it was on in Phase 0.5's Q8_0-KV measurements.
     For SmolLM2-135M it changes nothing that matters: over 4 chunks per slice, with vs without,
-    −0.0003 (wiki), +0.0015 (fiction), −0.0017 (code) bits/token. Not worth four 64 × 64
+    +0.0003 (wiki), +0.0015 (fiction), −0.0017 (code) bits/token. Not worth four 64 × 64
     multiplies per head per layer and a step outside ggml's plain scheme.
 - **Every GGUF is made by us,** from HuggingFaceTB's base safetensors at a pinned commit, with
   llama.cpp at a pinned release: `convert_hf_to_gguf.py --outtype f32` (lossless from bf16, and
@@ -222,17 +222,14 @@ Our own forward pass in Rust, compiled natively and to WASM: about `llama2.c`'s 
 (1–2k lines). Quantization, coder and tokenizer are in the same crate. How it computes, down to
 the operation order, is in [ENGINE.md](ENGINE.md).
 
-- **Go (Phase 1, 2026-12-05):** the spike met all six criteria (numbers in ENGINE.md, *Spike
-  results*), Firefox's fingerprint still to check. The f32 path matches llama.cpp to 4e-4 in the
-  logits; bits per token are within 0.0022 of llama-perplexity's; the fingerprint is the same
-  natively (1 and 4 threads), in Deno (scalar and SIMD) and in Chromium; one WASM thread runs
-  24 ms/token at depth 4,096 in Chromium, in 197 MB. The fallback below isn't needed.
+- **Go (Phase 1, 2026-12-05):** the spike met all six criteria (ENGINE.md, *Spike results*),
+  Firefox's fingerprint still to check. The fallback below isn't needed.
   - **WASM stays one thread:** it is fast enough, and threads would need an unstable
     `-Zbuild-std` build for every edition.
   - **Rejected criterion: "mean KL to llama.cpp's Q8_0 run at most a tenth of its KL to F32".**
     No engine meets it without copying ggml's exact float order (FMA, 8-lane AVX2 sums), which
     we refuse for determinism. A last-bit difference eventually lands an activation on a Q8_0
-    rounding near-tie (on token 0, first in layer 3: 16.500292 vs 16.499857); one value then
+    rounding near-tie (on token 0, first in layer 3: ENGINE.md, *Spike results*); one value then
     moves by a whole quantization step, and from there the two runs carry independent rounding
     noise, as far apart as each is from f32. The criterion now checks agreement up to the first
     differing rounding, and that our quantization is no worse than llama.cpp's against f32

@@ -13,7 +13,7 @@ choices are settled below. Rejected ideas go in DESIGN.md, not here.
 | Crate | Kind | What |
 |---|---|---|
 | `likely-engine` | `no_std` + `alloc` | GGUF parsing, kernels, forward pass, KV cache; later coder and tokenizer |
-| `likely-cli` | native binary (`likely`) | `info`, `logits`, `ppl`, `bench`; later `decode`, `encode`, `fingerprint` |
+| `likely-cli` | native binary (`likely`) | `info`, `logits`, `compare`, `ppl`, `bench`, `fingerprint`, `trace`; later `decode`, `encode` |
 | `likely-wasm` | `cdylib` | The WASM build: raw `extern "C"` exports for now, for the bench page; Phase 3 moves it to `wasm-bindgen` and adds the worker |
 
 The spike builds the foundation the later phases extend, not a prototype: if it says go, Phase 2
@@ -196,7 +196,7 @@ what an edition needs.
 
 1. **The architecture is right:** our f32 path against llama.cpp on the F32 GGUF, a few hundred
    tokens from token 0: top-1 agreement everywhere except where llama.cpp's two best logits are
-   closer than the max |Δlogit| seen, and max |Δlogit| at the level of float summation order.
+   closer than the max |Δlogit| at that position, and max |Δlogit| at the level of float summation order.
 2. **The quantization matches ggml's:** our Q8_0 path against llama.cpp's Q8_0 run (KV rotation
    off). On token 0, every intermediate tensor agrees at the level of float summation order up
    to the first Q8_0 activation rounding that differs, and that one is a near-tie. Over the
@@ -289,11 +289,15 @@ against llama.cpp `v1.1.1`. The decision is in DESIGN.md, *Engine*.
    | Native, 4 threads | 4.4 | 11.4 | 21.1 |
    | WASM scalar, Deno (4,096-step average) | | 85 | |
 
-   Nothing is copied per token (the KV cache is appended in place), so the rise with depth is
-   attention's: the only work that grows with depth. Natively the matvecs are scalar code
+   No profile was taken: the rise is attention's by construction (nothing is copied per token,
+   the KV cache is appended in place, and attention is the only work that grows with depth), and
+   the timings are near-linear in depth (Chromium: 3.0 µs per position from 16 to 1,024, 2.6 from
+   1,024 to 4,076). Natively the matvecs are scalar code
    (auto-vectorized), hence native attention is slower than WASM's SIMD at 4,096. Two steps got
    WASM there: attention scores as a SIMD matvec over the head's keys (it was a scalar dot per
    position), and the i16 matvec (*Kernels and operation order*; it took depth 16 from 16.6 to
    15.1 and 4,076 from 30.1 to 26.2 in Deno).
 6. **Met.** WASM memory 196.9 MB with the KV cache for 4,096 positions (weights 144.8, KV 50.1,
-   the rest scratch, the f16 table and the allocator).
+   the rest scratch, the f16 table and the allocator). Not counted: the bench page and the Deno
+   runner also hold the whole GGUF in a JS buffer while loading (≈ 340 MB at peak); streaming it
+   into WASM memory (ROADMAP, phases 2 and 3) removes that copy.

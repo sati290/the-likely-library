@@ -262,7 +262,8 @@ impl Stats {
             self.n
         );
         for &(pos, gap, md) in &self.disagreements {
-            let verdict = if gap < self.max_delta {
+            // A near-tie: the two runs' logits differ there by more than the reference's margin.
+            let verdict = if gap < md {
                 "near-tie"
             } else {
                 "NOT A NEAR-TIE"
