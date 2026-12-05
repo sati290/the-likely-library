@@ -33,7 +33,7 @@ What follows from that:
   any one page is likely.
 - **Random documents often end on their own, but not always:** in Phase 0.5 most ended before
   the 4,096-token cap and the rest ran to it ([MODEL-CHOICE.md](MODEL-CHOICE.md)). So the
-  end-of-text page is a common sight, and so is the cap. With rolling context the ones that don't end run on.
+  end-of-text page is a common sight, and so is the cap. After launch, rolling context lets the ones that don't end run on.
   - **Rejected expectation:** that they rarely end and most run to the cap. It came from the POC,
     whose one long sample ran 2,560 tokens without end-of-text.
 - **Random pages cost far more than ordinary text,** about twice as much per token
@@ -47,9 +47,9 @@ What follows from that:
   address, and appending `0`s never changes the document. The screen shows it after a fixed `0.`
   (a point in [0, 1)). No Borges-style hall/shelf/volume formatting.
 - **Document:** decoding starts from token 0 (`<|endoftext|>`, also the BOS) and runs until the
-  model emits end-of-text or the **token cap of 4,096** is reached (no cap with rolling context,
-  see below).
-- **Find** appends end-of-text (unless the text reaches the cap, when there is one), and encodes
+  model emits end-of-text or the **token cap of 4,096** is reached (after launch, rolling context lifts
+  the cap: see below).
+- **Find** appends end-of-text (unless the text reaches the cap), and encodes
   the **standard
   tokenization**. The same text can also be reached through other token splits, so it has
   several addresses; the standard split's may not be the shortest. Accepted for v1.
@@ -67,10 +67,12 @@ What follows from that:
 
 ## Coder
 
-An arithmetic coder over exact integers, driven by the model's logits, in the Rust engine and
-**bit for bit the POC's** (`poc/coder.js`, `poc/library.js`), which is the reference the port is
-tested against. The procedure and its constants are in [ENGINE.md](ENGINE.md), *Coder*. What it
-guarantees, and why:
+An arithmetic coder over exact integers, driven by the model's logits, in the Rust engine. It
+must be **consistent with itself on every platform**: the edition's test vectors define it, not
+the POC. It keeps **the POC's algorithm and constants** (`poc/coder.js`, `poc/library.js`) anyway,
+since nothing in them is slow or worth changing, so `coder.js` serves as an independent test
+oracle for the port. The procedure and its constants are in [ENGINE.md](ENGINE.md), *Coder*. What
+it guarantees, and why:
 
 - **Our own `exp`, in f64,** from `+ − × ÷` and rounding only, since `Math.exp` may differ
   between browsers (The POC) and libm between platforms.
@@ -82,6 +84,16 @@ guarantees, and why:
   the interval and **every point decodes**.
 - **Fingerprint:** a 32-bit hash over every frequency table used, in order. Same fingerprint =
   same library; it is the cross-platform check and the self-test.
+- **Rejected: matching `coder.js` as a requirement.** POC addresses don't open the same documents
+  anyway (another model, per-batch activation quantization), so compatibility preserves no
+  library; it only gives a test oracle. If the coder ever needs to differ before `v1`, it may,
+  and the change is recorded here. Nothing pushes it yet: per token the coder costs about 1M
+  flops (49k `exp`s) against about 270M for the forward pass.
+- **Not needed: a fixed-width coder** (a 64-bit window with carry propagation instead of
+  arbitrary-precision `low`). It gives the same intervals without a bigint crate, but is more
+  intricate, and the bigint's cost is negligible: `low` grows to tens of kilobits at the
+  4,096-token cap (random pages cost up to about 9 bits per token, so about 38k bits; at most
+  24 bits per token, so about 98k bits).
 
 ## Determinism and editions
 
@@ -97,10 +109,14 @@ end, in one Rust engine.
   order itself: ENGINE.md). Our own `exp`, `sin` and `cos`: no libm on the coding path.
 - **Threads are safe** only one way: split matrix multiplies by output row, so each dot product is
   still done by one thread in a fixed order. Results are then identical for any thread count.
-- **Batching should be safe** because activations are quantized per row (see Model and weights):
-  a batched prefill would give the same logits as one-token steps, so find could run batched.
-  To verify in Phase 2; until then, one token per call (the POC's per-batch quantization forced
-  it).
+- **Batching is safe by construction,** so find runs batched. Nothing in the forward pass mixes
+  tokens except attention: activations are quantized per row (see Model and weights), and RMSNorm,
+  RoPE, SwiGLU and every dot product work on one token. A batched matrix multiply only reuses
+  each weight row across the batch's tokens, with each dot product still `dot_row`'s
+  (ENGINE.md), in its order. Attention stores the batch's K and V in the cache first, then token
+  i reads positions 0..=i, the same quantized bytes a one-token step reads. A test checks batched
+  logits against one-token steps, bit for bit (the POC's per-batch quantization had made this
+  impossible).
 - **No numerics in TypeScript.** Coder, `exp`, quantization and tokenizer all live in the engine,
   so the TS toolchain can't affect any address.
 - **Checked by fingerprints:** native, WASM outside a browser, and Chrome, Firefox and Safari must
@@ -108,11 +124,11 @@ end, in one Rust engine.
 
 **An edition** is everything that defines the library: model and weights (GGUF hash, which covers
 the tokenizer), engine commit (every kernel's operation order, `exp`), coder constants, token cap
-(or, with rolling context, the window rule: W and the sink). Page size is not part of it.
+(with rolling context, also the window rule: W and the sink). Page size is not part of it.
 
 - **Frozen when its first address is shared.** UI can change forever; engine changes after the
   freeze mean a new edition. No address is stable before `v1`.
-- **Links carry the edition:** `#e=v1&a=<address>&p=<page>` (no `&p=` with rolling context). A
+- **Links carry the edition:** `#e=v1&a=<address>`. A
   supported edition is served with
   its own engine and weights. An unsupported one opens the address in the current edition with a
   warning that the page differs from what was shared, and the URL switches to the current
@@ -167,7 +183,7 @@ the tokenizer), engine commit (every kernel's operation order, `exp`), coder con
     format. One engine build only implements its own edition's types.
 - **Quantization scheme: ggml's, throughout:** activations are quantized to Q8_0 per row before each
   matrix multiply, as ggml does on CPU, so llama.cpp measures what the engine does and batch shape
-  shouldn't change the logits (to verify in Phase 2: Determinism and editions). KV cache in Q8_0. An
+  doesn't change the logits (Determinism and editions). KV cache in Q8_0. An
   f32 reference path exists natively, for checks only. The kernels: ENGINE.md.
   - **Rejected: llama.cpp's KV rotation.** From the `v1.1.1` we pin, llama.cpp multiplies Q, K
     and V by a 64 × 64 Hadamard matrix before a quantized KV cache (and the attention output
@@ -274,7 +290,7 @@ the operation order, is in [ENGINE.md](ENGINE.md).
 **Context and memory are decided by peak memory, not deep-page speed.** Deep pages may be slow;
 the reader decides whether to keep pressing NEXT.
 
-- **Context 4,096 tokens** (the cap, or the rolling window); why, in Model and weights.
+- **Context 4,096 tokens** (the cap; after launch, also the rolling window); why, in Model and weights.
 - **One KV slot:** only the current document keeps decoder state; opening another document
   reuses it, and so do find and self-test (the open document keeps its text). Caching other
   documents' state would cost a full KV each for little gain.
@@ -290,8 +306,7 @@ the reader decides whether to keep pressing NEXT.
   135M Q8_0 takes 144.8 + 50.1 = 194.9 MB before scratch, so scratch gets ~5 MB. A one-token step
   needs well under 1 MB (logits are 49,152 × 4 bytes = 0.2 MB), so it fits. Two things have to
   hold:
-  - **Batched find** (if Phase 2 confirms it's safe) is sized to fit: full logits alone are
-    0.2 MB per token in the batch.
+  - **Batched find** is sized to fit: full logits alone are 0.2 MB per token in the batch.
   - **No second copy of the weights** (Engine, *Loading*): holding the GGUF whole in a JS buffer
     first would add 145 MB at load.
 
@@ -306,14 +321,26 @@ the reader decides whether to keep pressing NEXT.
 - **Prefetch, one page ahead only:** the next page is retrieved in the background while the
   reader reads the current one (a page takes longer to read than to retrieve, until deep pages).
   It never runs further, so going deep stays the reader's choice.
-- **URL:** `#e=<edition>&a=<address>&p=<page>`. A deep link decodes up to page `p`; if the
-  document ends earlier, it shows the last page. Back/forward and ← → turn pages. (Without
-  rolling context; with it, no `&p=`: see below.)
+- **URL:** `#e=<edition>&a=<address>`, no page: shared links and reloads open page 1.
+  Back/forward, PREV and ← move only within pages already retrieved; NEXT and → retrieve one page
+  further. No "go to page" control anywhere.
+  - **Rejected for `v1`: deep links** (`&p=<page>`). Page p means decoding every page before it,
+    so a link to page 8 (about 2,000 tokens) would spin the CPU for most of a minute before
+    showing anything. Maybe later, with a loading bar, at very low priority (ROADMAP, Phase 9).
 
-### Rolling context (optional: decided in Phase 1b)
+### Rolling context (after launch: ROADMAP, Phase 10)
 
 Lifts the link between context and document length: keep decoding past 4,096 tokens with a
 fixed-size context. Deterministic as long as the window rule is part of the edition.
+**Compatible with `v1`:** a document's first 4,096 tokens don't change, so every `v1` address
+shows the same pages, and so it can come after launch (deferred from Phase 1b: before
+launch it would only have added engine and UI work). Two differences, both at the cap: a
+document that ran to the cap continues past it; and a found text that reaches the cap, which
+`v1` encodes without end-of-text, decodes to that text plus a continuation, while finding it
+again appends end-of-text and gives a new address. Texts below the cap find the same address.
+**Open until then:** whether rolling context ships inside `v1` or as a new edition that declares
+`v1` compatible (no "page differs" warning, the URL kept); the edition rules (Determinism and
+editions) have no such case yet.
 
 - **Rolling KV cache with one attention sink** (StreamingLLM style): keep the first token (token 0
   at position 0, a natural sink) plus the last W tokens, W + 1 entries in all, and evict the
@@ -326,15 +353,13 @@ fixed-size context. Deterministic as long as the window rule is part of the edit
   reduction) rather than a table.
 - **W = 4,096,** set by memory.
 - **No token cap:** documents run until end-of-text or until the reader stops pressing NEXT. Pages
-  show `PAGE 12` instead of `12/16`, and the `limit` state goes away. Find uses the same window
+  show no total (`PAGE 12`, not `12/16`), and the `limit` state goes away. Find uses the same window
   rule, so texts of any length can be found.
-- **Nothing may jump straight to a deep page,** since page p means decoding every page before it
-  (page 1,000 ≈ 1¾ hours): the URL holds no page (`#e=…&a=…`, shared links and reloads open
-  page 1); back/forward and PREV move only within pages already retrieved, and NEXT retrieves one
-  page further; a document visited earlier shows its kept pages, and NEXT past them decodes it
-  again from the start; no "go to page" control anywhere.
+- **Deep links, if Phase 9 adds them, stop at the old cap:** page 1,000 would mean about 1¾ hours
+  of decoding.
 - **Rejected:** re-reading the last W tokens every step (W model steps per token); sliding in jumps
-  (re-reading W tokens every so often: needs batched prefill, and quality dips after each jump).
+  (re-reading W tokens every so often, as one batched prefill each time: quality dips after each
+  jump).
 
 ## Stack and hosting
 
@@ -359,9 +384,13 @@ fixed-size context. Deterministic as long as the window rule is part of the edit
 - **Tests:** Rust tests and test vectors for the engine (ENGINE.md, *Validation*); Vitest for TS
   logic (paging, URL state, state machine); Playwright for the cross-browser fingerprint check.
 - **Repository:** `engine/` (Cargo workspace, crates in ENGINE.md; Rust pinned in
-  `rust-toolchain.toml` since the engine build is part of an edition), `app/` (with a root
-  `package.json`), `docs/` (these notes and the UI reference), `poc/` (kept runnable as a
+  `rust-toolchain.toml` since the engine build is part of an edition), `app/` (an npm workspace
+  of the root `package.json`, which also pins Prettier for the whole repo; Node pinned in
+  `.node-version`), `docs/` (these notes and the UI reference), `poc/` (kept runnable as a
   reference). Public, dual-licensed MIT OR Apache-2.0.
+  - **Rejected: `deno fmt` instead of Prettier,** though Deno already runs the WASM outside the
+    browser. It would do the job, but `app/` brings Node and npm anyway, and Prettier is the
+    usual formatter there, with editor integrations that use the repo's pinned version.
 
 ## The screen
 

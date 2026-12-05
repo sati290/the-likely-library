@@ -13,7 +13,7 @@ choices are settled below. Rejected ideas go in DESIGN.md, except crates checked
 
 | Crate | Kind | What |
 |---|---|---|
-| `likely-engine` | `no_std` + `alloc` | GGUF parsing, kernels, forward pass, KV cache; later coder and tokenizer. No dependencies |
+| `likely-engine` | `no_std` + `alloc` | GGUF parsing, kernels, forward pass, KV cache; later coder and tokenizer. No dependencies yet; the coder brings `num-bigint` |
 | `likely-cli` | native binary (`likely`) | `info`, `logits`, `compare`, `ppl`, `bench`, `fingerprint`, `trace`; later `decode`, `encode`. Uses `rayon` and `lexopt` |
 | `likely-wasm` | `cdylib` | The WASM build: raw `extern "C"` exports for now, for the bench page; Phase 3 moves it to `wasm-bindgen` and adds the worker |
 
@@ -28,7 +28,7 @@ Where a crate could do the job, why we wrote our own, or now don't:
 
 | Ours | A crate instead | Why |
 |---|---|---|
-| GGUF parser (`gguf.rs`) | `gguf-rs`, `ggus`, candle's reader | `no_std` and zero-copy over one buffer, so the weights live once in WASM memory; open for Phase 2 (*GGUF*) |
+| GGUF parser (`gguf.rs`) | `ggus`, `gguf-rs`, `gguf-rs-lib`, candle's reader | Ours is `no_std`, zero-copy over one buffer (the weights live once in WASM memory) and about 370 lines plus tests. Checked in Phase 2 (December 2026): `ggus` 0.5 (MIT, last release June 2025) is zero-copy too, but needs `std` and brings `regex`, `indexmap`, `num_enum` and `ggml-quants`, 4.7k lines; `gguf-rs` 0.1 (MIT) is a CLI as much as a library, with `clap`, `comfy-table`, `serde_json` and a logger as hard dependencies; `gguf-rs-lib` 0.3 (MIT, active) builds `no_std`, but reads through `std::io::Read` into owned buffers and is 13.8k lines with a writer we don't need |
 | `exp` (f32) | `libm::expf` | The SIMD kernel must do the same operations lane by lane, so the formula has to be ours (*Kernels and operation order*) |
 | `dexp`, `ln`, `sin_cos` (f64) | `libm` | Their bits are part of an edition (RoPE angles, the coder), so the algorithm is written down here and can be reimplemented from this file; `libm`'s results are only reproducible by using `libm` |
 | `sqrt` | `libm::sqrtf` | Same bits either way (correctly rounded is unique); ours saves a dependency for one function. Switch if `libm` comes in for something else |
@@ -74,8 +74,8 @@ The F32 file has the same tensors, all F32.
 - Q8_0 blocks are 34 bytes (fp16 scale `d`, then 32 × i8), so unaligned; read bytewise, and WASM
   loads need no alignment anyway.
 - Metadata is 1.8 MB of the file, nearly all the tokenizer (Phase 2).
-- *(Phase 2)* keep our parser or switch to a light crate (`ggus`, `gguf-rs`); ours is enough so
-  far (*Our own code, and why*).
+- **Kept over a crate** (checked in Phase 2: *Our own code, and why*). Streaming load fits it as
+  is: the bytes stream into the pre-allocated buffer, then it parses once the buffer is full.
 
 ## Forward pass (one token)
 
@@ -162,10 +162,10 @@ reference path has its own f32 cache.
 
 ## Coder
 
-*Under review (ROADMAP, Phase 2, Coder): the coder must be consistent with itself everywhere, not
-necessarily with the POC.* Bit for bit as `dexp`, `quantize` and `fnv` in the POC (`poc/coder.js`, `poc/library.js`), the
-reference the port is tested against on synthetic frequency tables (why each choice, DESIGN.md,
-*Coder*):
+The POC's algorithm: `dexp`, `quantize` and `fnv` in `poc/coder.js` and `poc/library.js`, which
+the port is tested against on synthetic frequency tables. This file and the edition's test
+vectors define the coder, not the POC (why each choice, and why the POC isn't binding:
+DESIGN.md, *Coder*). The exact interval uses `num-bigint` (`no_std` + `alloc`, MIT/Apache):
 
 - **`exp(x)`, f64, for x ≤ 0:** `0` if x < −50. Otherwise `k = round(x × INV_LN2)` with JS
   `Math.round` semantics (nearest, **ties toward +∞**; Rust's `f64::round` rounds ties away from
@@ -242,7 +242,7 @@ Fast tests run on every change with no download; the rest need the real GGUF (ca
   detokenizing gives back the input bytes.
 - **Real model:** the spike's criteria 1–3 (ENGINE-SPIKE.md) stay as regression tests (on fewer tokens); golden
   logit and coder fingerprints at 256 / 1,024 / 4,096 tokens for fixed addresses; round trips
-  (empty, Unicode, gibberish, cap-length or past W): encode, decode, same text, and the shortest
+  (empty, Unicode, gibberish, cap-length): encode, decode, same text, and the shortest
   address decodes to it.
 - **Everywhere the same:** the golden fingerprints natively, in Node and, from Phase 3, in
   headless Chrome and Firefox in CI (Safari by hand); 1 and N threads.

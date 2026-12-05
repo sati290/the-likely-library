@@ -40,6 +40,8 @@ engine, from the real hosting, end to end, before the CRT look is touched.
 | 6 | Edition freeze | `v1` constants fixed, weights and engine in R2, vectors published | **Freeze** | |
 | 7 | App: the rest | Bands, settings, self-test entry, a11y, swipe | — | |
 | 8 | Launch | Public site | — | |
+| 9 | Deep links (maybe) | `&p=` links with a loading bar; very low priority | — | |
+| 10 | Rolling context | Documents past 4,096 tokens, every `v1` address unchanged | — | |
 
 ## 0. Decisions and setup ✅
 
@@ -145,18 +147,6 @@ llama.cpp.
 WASM (DESIGN.md, *Engine*). **Decided: go** (2026-12-05; ENGINE-SPIKE.md). Left over: the
 Firefox fingerprint (criterion 4), at the latest with Phase 3's cross-browser CI.
 
-### 1b. Optional: rolling context (may be skipped)
-
-The design is in DESIGN.md, *Rolling context*. If skipped, the 4,096-token cap stays.
-
-- [ ] Build the rolling KV cache with an attention sink, and the sink re-rotation with our own
-  `sin`/`cos`.
-- [ ] **Measure:** perplexity on long texts at W = 4,096 vs full context (texts up to 8,192 tokens,
-  the trained context), and ms/token at steady state (for information, not a gate).
-- [ ] **If kept:** W and the sink rule join the edition; phases 4–5 drop the `&p=` deep links and
-  the `limit` state; the cap-length tests become past-W tests; `reference.html`/UI.md get
-  updated.
-
 ## 2. Engine core
 
 Builds on Phase 1's crates (ENGINE.md), following DESIGN.md (*Coder*, *Determinism and editions*,
@@ -181,26 +171,31 @@ Builds on Phase 1's crates (ENGINE.md), following DESIGN.md (*Coder*, *Determini
   stay local.
 - [ ] **Prettier over the whole repo** (deferred): JS, HTML, CSS, JSON, YAML and Markdown, run on
   Node (installed through fnm), Markdown with `proseWrap: preserve`; the first run as one
-  formatting-only commit, listed in `.git-blame-ignore-revs`; a check in CI. Open: where
-  Prettier is pinned (a root `package.json`, or one that waits for `app/`).
+  formatting-only commit, listed in `.git-blame-ignore-revs`; a check in CI. Pinned in a
+  root `package.json` (private, Prettier as an exact-version dev dependency, with
+  `package-lock.json`) and the Node version in `.node-version`, which fnm reads: Prettier formats
+  the whole repo, so it belongs at the root, and needn't wait for Phase 4. `app/` joins later as
+  an npm workspace of that root, sharing the one lockfile.
 - [ ] **Numerics:** the coder's f64 `exp` (port of `coder.js`'s `dexp`) next to Phase 1's kernels;
   fixed reduction order, no FMA or relaxed SIMD, no per-CPU code paths.
-- [ ] **GGUF loader:** keep Phase 1's own parser or switch to a light crate (check maturity and
-  license).
-- [ ] **Batched prefill** on Phase 1's activation quantization: verify it equals one-token steps.
-  If it does, **find gets batched and much faster**; if not, find stays one token per call.
+- [x] **GGUF loader:** Phase 1's own parser is kept; the crates checked need `std`, copy, or
+  bring heavy dependencies (ENGINE.md, *Our own code, and why*).
+- [ ] **Batched prefill** for find, safe by construction (DESIGN.md, *Determinism and editions*):
+  matrix multiplies reuse each weight row across the batch, each dot product still `dot_row`'s
+  (SIMD included). **Test:** batched logits equal one-token steps bit for bit, at batch sizes 1,
+  2, odd and full, and across a batch boundary. **Measure:** ms/token against batch size, to pick
+  the batch size within the scratch budget (DESIGN.md, *Memory*).
 - [ ] **Streaming load:** the GGUF streamed into pre-allocated memory, hashed with a streaming
   SHA-256 on the way.
 - [ ] **Tokenizer** from the GGUF metadata. Its vectors need the real GGUF's metadata: the tiny
   test model can't carry the 49k vocabulary.
-- [ ] **Coder:** a port of `coder.js`, tested without the model.
-  - **To review first:** whether the coder must match `coder.js` bit for bit (ENGINE.md, *Coder*,
-    says so today). What an edition needs is a coder consistent with itself on every platform;
-    compatibility with the POC can be dropped if that makes the coder simpler or faster.
+- [ ] **Coder:** a port of `coder.js`'s algorithm with `num-bigint`, tested without the model,
+  against `coder.js` on synthetic frequency tables (ENGINE.md, *Coder*).
+  - [x] **Reviewed:** the coder must be consistent with itself, not with the POC; it keeps the
+    POC's algorithm since nothing in it needs changing (DESIGN.md, *Coder*).
 - [ ] **API and native CLI** (its commands: ENGINE.md, *Crates*); the CLI generates the test
   vectors.
-- [ ] **Tiny test model in the repo,** written as a GGUF with `gguf-py` by a script (rolling-window
-  tests run on it too, if 1b is kept). With it, tests for the `likely` commands that run a
+- [ ] **Tiny test model in the repo,** written as a GGUF with `gguf-py` by a script. With it, tests for the `likely` commands that run a
   model: `logits`, `ppl`, `bench`, `fingerprint`, `trace`.
 - [ ] **Tests:** everything in ENGINE.md, *Validation*, *Correctness from Phase 2 on*, up to the
   browsers (Phase 3).
@@ -242,16 +237,15 @@ prove the engine, the worker, the hosting and the app logic together before any 
   engine `.wasm` from R2 through the Worker, with COOP/COEP.
 - [ ] Load: download with progress, Cache API, hash check; a load error shown as text.
 - [ ] Open an address, a random document, find a text and open its address; Prev / Next / Stop;
-  end-of-text, and the token limit (unless 1b is kept); self-test with fingerprints.
-- [ ] Pages and URL as in DESIGN.md, *Pages and navigation*: deep links (unless 1b is kept),
+  end-of-text, and the token limit; self-test with fingerprints.
+- [ ] Pages and URL as in DESIGN.md, *Pages and navigation*: no page in the URL,
   back/forward, keyboard keys, cuts on characters. Prefetch waits for Phase 5. The URL carries a
   development edition tag (`e=dev`); Phase 6 makes it `v1`.
 - [ ] Per-token bits available to the page (a plain number or `title` is enough here).
 - [ ] **App logic separate from the DOM:** a state machine (states as in design/UI.md) plus a thin
   view. Phase 5 swaps the view; the logic, tested with Vitest, stays.
 
-**Done when:** on the deployed site, in Chrome, Firefox and Safari, a shared link (a deep link,
-unless 1b is kept) opens the same page with the same self-test fingerprint, and find → open
+**Done when:** on the deployed site, in Chrome, Firefox and Safari, a shared link opens the same document with the same self-test fingerprint, and find → open
 round-trips.
 
 ## 5. App: design
@@ -272,8 +266,8 @@ Build on `design/crt.css` and `design/crt-layout.js` (ported to TS); match
 
 ## 6. Edition freeze (`v1`)
 
-- [ ] Lock the `v1` edition record (DESIGN.md, *Determinism and editions*): the 4,096 cap, or the
-  rolling-window rule if 1b was kept. The app shows the edition.
+- [ ] Lock the `v1` edition record (DESIGN.md, *Determinism and editions*), with the 4,096 cap.
+  The app shows the edition.
 - [ ] Upload the edition's weights and engine `.wasm` to R2 under immutable, hash-named keys
   (`editions/v1/…`).
 - [ ] The URL's edition goes from `dev` to `v1`, and the unsupported-edition fallback and warning go
@@ -300,9 +294,34 @@ The "not designed yet" list in design/UI.md, each a short design round then buil
   the about band credits the model.
 - [ ] Then: share addresses.
 
-## Open questions
+## 9. Deep links (maybe; very low priority)
 
-- Rolling context (1b): do it? (If done: W = 4,096, no cap, no deep links.)
+Rejected for `v1` (DESIGN.md, *Pages and navigation*): a deep page means decoding every page
+before it first. Possibly added after launch if that wait can be made bearable.
+
+- [ ] `&p=<page>` in the URL, within the 4,096-token cap; opening one decodes up to page p behind
+  a loading bar (pages done, time left), cancellable, and if the document ends earlier it shows
+  the last page. Needs a design pass for the loading screen.
+
+## 10. Rolling context (after launch)
+
+Documents that reach the 4,096 cap continue instead of stopping, and find takes texts of any
+length. Moved here from Phase 1b, since it keeps `v1`'s pages: the design, and what changes at the
+cap, in DESIGN.md, *Rolling context*.
+
+- [ ] Build the rolling KV cache with an attention sink, and the sink re-rotation with our own
+  `sin`/`cos`. The engine's numerics up to the cap stay exactly `v1`'s.
+- [ ] **Measure:** perplexity on long texts at W = 4,096 vs full context (texts up to 8,192 tokens,
+  the trained context), and ms/token at steady state (for information, not a gate).
+- [ ] **Check compatibility:** `v1`'s test vectors and fingerprints still pass, and a document's
+  first 4,096 tokens match `v1`'s.
+- [ ] **Edition:** W and the sink rule join it. **Decide first:** rolling context inside `v1`, or
+  a new edition that declares `v1` compatible (no warning, URL kept), and add that case to
+  DESIGN.md, *Determinism and editions*.
+- [ ] **App:** the `limit` state goes; page labels without a total; tests past W on the tiny test model; `reference.html` and
+  UI.md updated.
+
+## Open questions
 
 **Later, once everything else is done:**
 
