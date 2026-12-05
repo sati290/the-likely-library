@@ -43,4 +43,7 @@ ggml, by the ggml authors (https://github.com/ggml-org/ggml)
 Rust crates
 -----------
 
-Generated with `cargo about` once the engine has dependencies.
+The engine (`likely-engine`) and its WASM build have none. The native CLI (`likely`) uses rayon
+and its dependencies, all MIT OR Apache-2.0: rayon, rayon-core, crossbeam-deque, crossbeam-epoch,
+crossbeam-utils, either. To be generated with `cargo about` once something that ships has
+dependencies.

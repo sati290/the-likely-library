@@ -1,0 +1,13 @@
+[package]
+name = "likely-wasm"
+description = "The Likely Library's engine built for WASM (raw exports for the bench page; wasm-bindgen comes in Phase 3)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+likely-engine = { path = "../likely-engine" }

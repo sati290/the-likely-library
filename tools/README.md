@@ -89,6 +89,26 @@ sampler's version (`SAMPLER` in `measure.py`, to bump when sampling changes). A 
 run again; a changed one is. A full report takes a few hours on a desktop CPU, nearly all of it the Q8_0-KV runs
 (llama.cpp's CPU flash attention is ~4× slower with a quantized cache).
 
+## `reference.py`: llama.cpp reference dumps for the engine (Phase 1)
+
+What the engine is checked against (docs/ENGINE.md, *Validation*), from the same pinned
+`llama.dll` that `measure.py` drives, into `.cache/reference/`:
+
+```sh
+python tools/reference.py tokens                    # each slice's tokens, as llama-perplexity sees them
+python tools/reference.py logits                    # llama.cpp's logits, 512 tokens per slice, Q8_0 and F32
+python tools/reference.py trace                     # token 0 through llama.cpp and `likely trace`
+```
+
+Then, from `engine/` after `cargo build --release`: `likely logits GGUF DUMP...`,
+`likely compare DUMP DUMP` and `likely ppl GGUF SLICE.tokens` (`likely --help`).
+
+llama.cpp rotates Q, K and V by a Hadamard matrix before a quantized KV cache; the engine doesn't,
+so the dumps run with it off (`LLAMA_ATTN_ROT_DISABLE=1`, set in the environment of a second
+process, since llama.dll's C runtime doesn't see later `os.environ` changes). `--rot` leaves it on,
+into files tagged `.rot`. `trace` needs the release `likely` binary and prints, tensor by tensor,
+how far the two runs are apart, up to the first Q8_0 rounding that differs.
+
 ## The Python environment
 
 `tools/` is a uv project (`pyproject.toml`, `uv.lock`, `.python-version`): llama.cpp's converter

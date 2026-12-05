@@ -5,8 +5,8 @@ How the Rust engine (`engine/`) works, down to the operation order: the detail t
 *Engine*, *Determinism and editions*, *Model and weights*, *Memory*); this file says *how*. The plan
 and its status are in [ROADMAP.md](ROADMAP.md).
 
-**Status:** Phase 1 (engine spike). Items marked *(spike)* are still to be settled by it; the
-rest is decided. Rejected ideas go in DESIGN.md, not here.
+**Status:** Phase 1 (engine spike) done, except the Firefox check (*Spike results*). Its open
+choices are settled below. Rejected ideas go in DESIGN.md, not here.
 
 ## Crates
 
@@ -86,30 +86,48 @@ Every float operation happens in one fixed order, the same natively and in WASM,
   `f16` isn't stable.
 - **`quantize_q8_0`** (ggml's `quantize_row_q8_0`), per block of 32: `amax = max |x_j|`;
   `d = amax / 127`; `id = d ≠ 0 ? 1/d : 0`; `q_j = round(x_j × id)`; the block stores
-  `f16(d)`. Rounding is **ties to even** (WASM `f32x4.nearest`, Rust `round_ties_even`), as in
+  `f16(d)`. Rounding is **ties to even** (adding and subtracting 1.5 × 2²³, exact for |x| < 2²²), as in
   ggml's x86 SIMD path; ggml's scalar reference uses `roundf` (ties away), so ties can differ from
   llama.cpp's scalar build. `id` comes from the unrounded `d`, as in ggml.
 - **Q8_0 dot** (ggml's `vec_dot_q8_0_q8_0`): per block, the integer sum `Σ qx_j × qy_j` (exact in
   i32, so any order); then `sum += sumi as f32 × (dx × dy)`, **blocks in order**, in f32.
 - **Matvec:** one Q8_0 dot per output row. SIMD vectorizes **across rows** (each lane a different
   row, each still summing its blocks in order) and within a block's integer sum; threads split
-  rows. Results are identical for any lane or thread count. *(spike: is that fast enough, or does
-  a fixed lane-striped block order pay off?)*
-- **RMSNorm** (ggml's): `Σ x²` accumulated in f64 in index order, `mean = Σ / n`,
-  `scale = 1 / sqrt(mean + eps)` in f32 (`sqrt` is exact IEEE in WASM and natively); `x × scale`,
-  then `× weight`.
+  rows. Results are identical for any lane or thread count. In WASM, four rows at a time, one
+  lane per row: `x` widened to i16 once per matvec, each block's integer sum through
+  `i32x4.dot_i16x8` (one `pmaddwd` on x86, against ~2× the instructions for `extmul`), the four
+  rows' sums transposed into one vector, then the scale step lane-wise. Fast enough (*Spike
+  results*), so no lane-striped block order.
+- **RMSNorm** (ggml's): each `x²` in f32, accumulated in f64 in index order,
+  `mean = (Σ / n) as f32`, `scale = 1 / sqrt(mean + eps)` in f32; `x × scale`, then `× weight`.
+- **`sqrt`:** ours, correctly rounded through an integer square root (`u64::isqrt`), since `core`
+  has none; tested against the hardware's on a sweep of all f32s. Only RMSNorm and the attention
+  scale use it.
 - **RoPE:** llama.cpp's normal mode (adjacent pairs `(2i, 2i+1)`, the converter having permuted
-  Q/K): `θ_i = pos × base^(−2i/64)` for i in 0..32, rotate each pair by `θ_i`. The 32 angles and
-  their `sin`/`cos` are computed per token with our own f64 functions *(spike: exactly which, and
-  how `base^(−2i/64)` is formed)*, then the rotation is in f32.
+  Q/K): `θ_i = pos × base^(−2i/64)` for i in 0..32, rotate each pair by `θ_i`:
+  `(x₀ cos − x₁ sin, x₀ sin + x₁ cos)` in f32. Per token, in f64: `base^(−2i/64)` is
+  `dexp(−(2i/64) × ln base)` (the coder's `dexp`; our `ln`: m × 2^e with m in [√½, √2),
+  `2·atanh((m−1)/(m+1))` as a series to the 23rd power), then `θ_i = pos × that`, then `sin` and
+  `cos` (reduced by π/2 in three parts, fdlibm's constants, then Taylor series to the 17th/18th
+  power on |r| ≤ π/4), each rounded to f32. All within 1e-12 of libm's for the angles that occur.
 - **Attention,** per query head (head `h` reads KV head `h / 3`): `q` quantized to Q8_0; score
   per cached position `s_t = dot_q8_0(q, k_t) × 0.125` (1/√64, exact); softmax over `t = 0..=pos`:
   `m = max s`, `e_t = exp(s_t − m)`, `S = Σ e_t` in position order, `w_t = e_t / S`; output
   `o = Σ w_t × dequantize(v_t)` in position order, f32. At context 4,096 this is about as much
-  work as all the weight matvecs, so it matters for speed.
-- **`exp`:** ours, the f32 kernels' own *(spike: an f32 port of the coder's `dexp` scheme, or
-  `dexp` itself in f64; one call per cached position per head per layer, ~1.1 M per token at
-  4,096)*. The coder keeps its f64 `exp` (*Coder*).
+  work as all the weight matvecs, so it matters for speed. A head's keys are laid out as a Q8_0
+  matrix with one row per position, so the scores are one matvec (the same kernel, SIMD across
+  positions); the output keeps the head's 64 sums in registers across positions. Heads are
+  independent jobs for threads.
+- **No KV rotation.** llama.cpp (from the `v1.1.1` we pin) rotates Q, K and V by a 64 × 64
+  Hadamard matrix before a quantized KV cache, and the attention output back
+  (`LLAMA_ATTN_ROT_DISABLE` turns it off). It buys nothing measurable here (DESIGN.md, *Explored
+  and rejected*), so we don't; our reference dumps run llama.cpp with it off.
+- **`exp`:** ours, in f32, the coder's `dexp` scheme cut down: 0 below −87 and +∞ above 88
+  (so `2^k` is always a normal f32); `k = round_even(x / ln 2)`, `r = (x − k·LN2_HI) − k·LN2_LO`
+  (`LN2_HI` with 16 significant bits, so `k·LN2_HI` is exact), Taylor to r⁷ by Horner, times
+  `2^k` built from bits; within 2 ulp. SIMD does the same operations lane by lane. One call per
+  cached position per head per layer, ~1.1 M per token at 4,096. The coder keeps its f64 `exp`
+  (*Coder*).
 - **SiLU:** `x / (1 + exp(−x))`.
 
 ## KV cache
@@ -152,21 +170,25 @@ what an edition needs.
 
 ### Tools
 
-- **llama.cpp reference dumps:** a `tools/` command (the pinned build's `llama.dll` through
-  ctypes, as `measure.py` does) tokenizes corpus text and writes the token ids and llama.cpp's
-  logits for them, from token 0, into `.cache/`: the Q8_0 GGUF with a Q8_0 KV cache and flash
-  attention (what `measure.py` measured), and the F32 GGUF with f32 everywhere. Until the
-  tokenizer exists (Phase 2), these ids are also the engine's input.
+- **llama.cpp reference dumps:** `tools/reference.py` (the pinned build's `llama.dll` through
+  ctypes, as `measure.py` does) tokenizes each corpus slice as llama-perplexity does, and writes
+  llama.cpp's logits for the first 512 tokens, one token at a time from token 0, into
+  `.cache/reference/`: the Q8_0 GGUF with a Q8_0 KV cache and flash attention, its KV rotation
+  off (*No KV rotation*), and the F32 GGUF with f32 everywhere. Until the tokenizer exists
+  (Phase 2), these ids are also the engine's input. `reference.py trace` runs token 0 through
+  both engines and compares every intermediate tensor (`likely trace`, llama.cpp's eval
+  callback).
 - **`likely logits`** runs the same ids and compares per position: max |Δlogit|, KL divergence,
   top-1 and top-5 agreement.
-- **`likely ppl`** does what `llama-perplexity` does (chunks of 4,096 tokens, BOS first, the
-  second half of each chunk scored) on the same tokens, so it compares with `measure.py`'s
+- **`likely ppl`** does what `llama-perplexity` does (chunks of 4,096 tokens, the first token
+  replaced by BOS only if the vocabulary asks for it, which SmolLM2's doesn't; the second half of
+  each chunk scored) on the same tokens, so it compares with `measure.py`'s
   numbers chunk for chunk.
 - **Logit fingerprint:** 32-bit FNV-1a over the bit patterns of every logit at every step: the
   forward pass alone. The coder's fingerprint (*Coder*) adds the frequency tables on top from
   Phase 2.
 - **`likely bench`** and the bench page: fill the KV cache to depth `n`, then time 20
-  single-token steps; `n` = 16, 1,024, 4,096.
+  single-token steps; `n` = 16, 1,024, 4,076 (so the timed steps end at 4,096).
 
 ### The spike's go/no-go
 
@@ -175,9 +197,13 @@ what an edition needs.
 1. **The architecture is right:** our f32 path against llama.cpp on the F32 GGUF, a few hundred
    tokens from token 0: top-1 agreement everywhere except where llama.cpp's two best logits are
    closer than the max |Δlogit| seen, and max |Δlogit| at the level of float summation order.
-2. **The quantization matches ggml's:** our Q8_0 path against llama.cpp's Q8_0 run, mean KL at
-   most a tenth of the KL between llama.cpp's own Q8_0 and F32 runs (we must be much closer to
-   llama.cpp than quantization is to f32); top-1 disagreements only at near-ties, as above.
+2. **The quantization matches ggml's:** our Q8_0 path against llama.cpp's Q8_0 run (KV rotation
+   off). On token 0, every intermediate tensor agrees at the level of float summation order up
+   to the first Q8_0 activation rounding that differs, and that one is a near-tie. Over the
+   dumps, our KL to llama.cpp's F32 run is no larger than llama.cpp's own Q8_0 run's (within
+   10%), and top-1 disagreements with llama.cpp's Q8_0 run happen only at near-ties, as above.
+   (Rewritten during the spike: the first version can't be met by any engine that doesn't copy
+   ggml's float order, DESIGN.md, *Engine*.)
 3. **Bits per token match:** `likely ppl` within 0.005 bits/token of `llama-perplexity` with a
    Q8_0 KV cache, per corpus slice, on the same chunks: a few chunks per slice are enough,
    against llama-perplexity's running estimate after those chunks (for scale, a Q8_0 instead of
@@ -227,13 +253,47 @@ Fast tests run on every change with no download; the rest need the real GGUF (ca
   SIMD128 intrinsics behind `cfg(target_feature = "simd128")`, with a scalar path in the same
   order (tests check both agree).
 - **Threads** need `+atomics,+bulk-memory` and a `core`/`alloc` rebuilt with them, which on our
-  pinned stable toolchain means `-Zbuild-std` (nightly or `RUSTC_BOOTSTRAP`) *(spike: whether
-  that's acceptable for an edition build, or WASM stays one thread)*.
+  pinned stable toolchain means `-Zbuild-std` (nightly or `RUSTC_BOOTSTRAP`). **WASM stays one
+  thread:** one thread meets the speed criterion, so no unstable build for an edition; threads
+  remain a native-only option (the CLI's `--threads`), checked to give the same bits.
 - **Runs in:** a WASM runtime outside the browser (Deno or Node in the spike, Node in CI from
   Phase 3), and Chrome and Firefox through the bench page `engine/web/`, served with COOP/COEP
   (as `poc/serve.py` does) with the GGUF from `.cache/weights/`.
 
 ## Spike results
 
-*(Filled in by Phase 1: each go/no-go criterion with its numbers. The decision itself is
-recorded in DESIGN.md, Engine.)*
+Measured 2026-12-05 on SmolLM2-135M Q8_0 (and F32 for criterion 1), a 24-thread Windows desktop,
+against llama.cpp `v1.1.1`. The decision is in DESIGN.md, *Engine*.
+
+1. **Met.** f32 path vs llama.cpp F32, 512 tokens per slice (1,536 positions): max |Δlogit|
+   0.0004, mean 1.6e-5, KL 4.5e-11, top-1 1,536/1,536, top-5 1,536/1,536.
+2. **Met** (as rewritten). Token 0: every tensor within ~2e-7 (relative) of llama.cpp through
+   layer 2; the first rounding that differs is in layer 3's FFN input, 16.500292 vs 16.499857
+   (`reference.py trace`). Over the dumps: our KL to llama.cpp F32 is 5.61e-3, llama.cpp Q8_0's
+   own is 5.73e-3 (5.72e-3 with its rotation on); against llama.cpp Q8_0 our KL is 4.9e-3 and
+   every top-1 disagreement (59 of 1,536) is at a near-tie.
+3. **Met.** Running estimate after 4 chunks of 4,096, ours vs llama-perplexity (Q8_0 KV,
+   rotation off; with rotation on as Phase 0.5 measured it): wiki 12.8421 vs 12.8429 (12.8459),
+   fiction 14.9294 vs 14.9070 (14.9230), code 3.9850 vs 3.9888 (3.9840): at most 0.0022
+   bits/token apart (0.0006 from the rotation-on runs).
+4. **Met in everything available; Firefox not checked** (not installed here). The fingerprint
+   over 4,096 greedy steps from token 0 is `26a6fec8` natively with 1 and 4 threads, in Deno
+   2.7.8 with the scalar and the SIMD128 builds, and in Chromium 156 (the bench page).
+5. **Met.** ms/token at depth 16 / 1,024 / 4,076 (20 steps each):
+
+   | Where | 16 | 1,024 | 4,076 |
+   |---|---:|---:|---:|
+   | WASM SIMD, Chromium 156, 1 thread | 13.4 | 16.4 | **24.3** |
+   | WASM SIMD, Deno 2.7.8, 1 thread | 15.1 | 17.6 | 26.2 |
+   | Native, 1 thread | 9.8 | 14.5 | 30.9 |
+   | Native, 4 threads | 4.4 | 11.4 | 21.1 |
+   | WASM scalar, Deno (4,096-step average) | | 85 | |
+
+   Nothing is copied per token (the KV cache is appended in place), so the rise with depth is
+   attention's: the only work that grows with depth. Natively the matvecs are scalar code
+   (auto-vectorized), hence native attention is slower than WASM's SIMD at 4,096. Two steps got
+   WASM there: attention scores as a SIMD matvec over the head's keys (it was a scalar dot per
+   position), and the i16 matvec (*Kernels and operation order*; it took depth 16 from 16.6 to
+   15.1 and 4,076 from 30.1 to 26.2 in Deno).
+6. **Met.** WASM memory 196.9 MB with the KV cache for 4,096 positions (weights 144.8, KV 50.1,
+   the rest scratch, the f16 table and the allocator).

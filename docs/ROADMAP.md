@@ -31,7 +31,7 @@ engine, from the real hosting, end to end, before the CRT look is touched.
 |---|---|---|---|---|
 | 0 | Decisions and setup | Licenses, engine workspace, weights source | — | ✅ |
 | 0.5 | Model and quantization | Model + GGUF chosen with llama.cpp's tools: 135M Q8_0, context 4,096 | **Choice made** | ✅ |
-| 1 | Engine spike | Go / no-go on our own Rust engine | **Go/no-go** | |
+| 1 | Engine spike | Go / no-go on our own Rust engine: **go** | **Go/no-go** | ✅ |
 | 2 | Engine core | Native CLI that decodes and encodes, test vectors | Tests green natively | |
 | 2.5 | Cloudflare skeleton | Worker + R2 serving the 145 MB GGUF with the right headers | — | |
 | 3 | WASM and worker | Engine in a Web Worker, bit-identical to native | **Cross-browser identical** | |
@@ -112,7 +112,7 @@ Q8_0 for the embedding and the activations).
 **Speed** isn't part of this choice: it needs the real engine, and the spike measures it (its
 go/no-go is about the engine, at the model chosen here).
 
-## 1. Engine spike (go/no-go)
+## 1. Engine spike (go/no-go) ✅
 
 A `runq.c`-style forward pass for SmolLM2-135M Q8_0 in Rust, checked against llama.cpp and timed in
 browsers. The engine details (crates, kernels, operation order, KV layout) and the go/no-go criteria
@@ -121,28 +121,29 @@ kernels and forward pass, the native CLI and the WASM crate are the start of the
 later phases extend. Tokenizer and coder wait for Phase 2: the spike feeds token ids tokenized by
 llama.cpp.
 
-1. [ ] **Scaffold:** `likely-cli` (native binary `likely`) and `likely-wasm` (raw
+1. [x] **Scaffold:** `likely-cli` (native binary `likely`) and `likely-wasm` (raw
    `extern "C"` exports for now; `wasm-bindgen` joins in Phase 3) in the workspace;
    `likely-engine` gets `alloc`.
-2. [ ] **GGUF parser,** zero-copy, F32 and Q8_0; `likely info` lists metadata and tensors, checked
-   against gguf-py's dump of both 135M files.
-3. [ ] **Validation tools:** the llama.cpp reference dumps (a `tools/` command), `likely logits`
-   and `likely ppl`.
-4. [ ] **f32 reference path** (native only, F32 GGUF, scalar, f32 KV), meeting criterion 1: proves
+2. [x] **GGUF parser,** zero-copy, F32 and Q8_0; `likely info` lists metadata and tensors, checked
+   against gguf-py's dump of both 135M files (same tensors, types, shapes, offsets and keys).
+3. [x] **Validation tools:** the llama.cpp reference dumps (`tools/reference.py`), `likely logits`
+   and `likely ppl`; also `likely compare`, `likely trace` and `reference.py trace`.
+4. [x] **f32 reference path** (native only, F32 GGUF, scalar, f32 KV), meeting criterion 1: proves
    the architecture (RoPE mode, GQA mapping, norms) before quantization enters.
-5. [ ] **Q8_0 path:** activation quantization, Q8_0 matvec, Q8_0 KV cache appended in place, in
+5. [x] **Q8_0 path:** activation quantization, Q8_0 matvec, Q8_0 KV cache appended in place, in
    ENGINE.md's operation order, meeting criterion 2.
-6. [ ] **Bits per token** on the corpus, meeting criterion 3.
-7. [ ] **WASM:** SIMD128 kernels (a scalar path in the same order) and the bench page
-   `engine/web/`, meeting criterion 4.
-8. [ ] **Speed and memory** (criteria 5 and 6): native 1 and 4 threads, WASM 1 thread (4 if
+6. [x] **Bits per token** on the corpus, meeting criterion 3.
+7. [x] **WASM:** SIMD128 kernels (a scalar path in the same order) and the bench page
+   `engine/web/`, meeting criterion 4 except for Firefox, which wasn't available: still to check.
+8. [x] **Speed and memory** (criteria 5 and 6): native 1 and 4 threads, WASM 1 thread (it stays one: 4 if
    `-Zbuild-std` threads work, ENGINE.md, *WASM build*), against the POC baseline (DESIGN.md,
    *Baseline measurements*).
-9. [ ] **Decide** go/no-go: results in ENGINE.md, the decision in DESIGN.md (*Engine*), and the
+9. [x] **Decide** go/no-go: results in ENGINE.md, the decision in DESIGN.md (*Engine*), and the
    spike's open choices (`exp` precision, RoPE angles, block order, WASM threads) settled.
 
 **Go** when ENGINE.md's six criteria (*Validation*) hold. **No-go** falls back to llama.cpp/ggml in
-WASM (DESIGN.md, *Engine*).
+WASM (DESIGN.md, *Engine*). **Decided: go** (2026-12-05; DESIGN.md, *Engine*). Left over: the
+Firefox fingerprint (criterion 4), at the latest with Phase 3's cross-browser CI.
 
 ### 1b. Optional: rolling context (may be skipped)
 

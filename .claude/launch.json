@@ -4,8 +4,22 @@
     {
       "name": "library",
       "runtimeExecutable": "python",
-      "runtimeArgs": ["-m", "http.server", "8765", "--bind", "127.0.0.1"],
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8765",
+        "--bind",
+        "127.0.0.1"
+      ],
       "port": 8765
+    },
+    {
+      "name": "bench",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "engine/web/serve.py"
+      ],
+      "port": 8766
     }
   ]
 }

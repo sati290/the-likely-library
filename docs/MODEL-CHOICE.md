@@ -124,7 +124,9 @@ Eight per GGUF (seeds 11–18), up to 4,096 tokens, Q8_0 KV. Bits per token over
 ## What the numbers say
 
 - **Q8_0 KV is free:** at most +0.002 bits/token against f16, on every GGUF and slice. The int8
-  KV cache (DESIGN.md, *Memory*) holds.
+  KV cache (DESIGN.md, *Memory*) holds. These runs had llama.cpp's KV rotation on (found in
+  Phase 1); without it, as our engine runs, 135M Q8_0 differs by at most 0.002 bits/token over 4
+  chunks per slice (DESIGN.md, *Model and weights*).
 - **Q8_0 weights are as good as f32:** +0.005 bits/token on both models.
 - **Q4_0 is expensive, Q5_0 is not:** against Q8_0, Q4_0 costs +0.33 bits/token on 135M (+10%)
   and +0.19 on 360M (+7%); Q5_0 costs +0.07 and +0.05 (2%). The smaller model suffers more.

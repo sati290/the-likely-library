@@ -1,0 +1,55 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Likely engine bench</title>
+<h1>Likely engine bench (Phase 1)</h1>
+<p>WASM, one thread. Weights: <code>/weights/SmolLM2-135M-Q8_0.gguf</code>.</p>
+<p>
+  <label><input type="radio" name="k" value="simd" checked> SIMD128</label>
+  <label><input type="radio" name="k" value="scalar"> scalar</label>
+  <button id="fp">Fingerprint (4,096 steps)</button>
+  <button id="bench">Bench (depth 16, 1,024, 4,076; 20 steps each)</button>
+</p>
+<pre id="log"></pre>
+<script type="module">
+import { bench, loadEngine } from "./likely.js";
+
+const log = (s) => { document.getElementById("log").textContent += s + "\n"; };
+const tick = () => new Promise((r) => setTimeout(r, 0));
+let gguf;
+
+async function engine(maxCtx) {
+  const kind = document.querySelector("input[name=k]:checked").value;
+  if (!gguf) {
+    log("downloading weights…");
+    gguf = await (await fetch("/weights/SmolLM2-135M-Q8_0.gguf")).arrayBuffer();
+  }
+  const wasm = await (await fetch(`/wasm/likely-${kind}.wasm`)).arrayBuffer();
+  return loadEngine(wasm, gguf, maxCtx);
+}
+
+async function run(fn) {
+  for (const b of document.querySelectorAll("button")) b.disabled = true;
+  try { await fn(); } catch (e) { log("error: " + e); }
+  for (const b of document.querySelectorAll("button")) b.disabled = false;
+}
+
+document.getElementById("fp").onclick = () => run(async () => {
+  const e = await engine(4096);
+  log(`${e.simd ? "SIMD" : "scalar"}: running 4,096 steps…`);
+  await tick();
+  const t0 = performance.now();
+  const fp = e.fingerprint(4096);
+  const ms = (performance.now() - t0) / 4096;
+  log(`  fingerprint ${fp} (${ms.toFixed(2)} ms/token, WASM memory ${(e.memoryBytes() / 1e6).toFixed(1)} MB)`);
+  window.result = { fingerprint: fp, ms, memory: e.memoryBytes(), simd: e.simd };
+});
+
+document.getElementById("bench").onclick = () => run(async () => {
+  const depths = [16, 1024, 4076], steps = 20;
+  const e = await engine(4096);
+  log(`${e.simd ? "SIMD" : "scalar"}, 1 thread, WASM memory ${(e.memoryBytes() / 1e6).toFixed(1)} MB`);
+  await tick();
+  window.bench = await bench(e, depths, steps, () => performance.now(),
+    async (d, ms) => { log(`  depth ${d}: ${ms.toFixed(2)} ms/token`); await tick(); });
+});
+</script>
