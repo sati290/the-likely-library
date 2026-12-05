@@ -162,13 +162,16 @@ The design is in DESIGN.md, *Rolling context*. If skipped, the 4,096-token cap s
 Builds on Phase 1's crates (ENGINE.md), following DESIGN.md (*Coder*, *Determinism and editions*,
 *Model and weights*, *Engine*).
 
-- [ ] **Clean up the spike's code first,** before building on it: the debugging hooks (the
-  engine's `trace` callback, the CLI's `LIKELY_VERBOSE`), the unused `Engine::allocated`, the
-  FFN reusing the attention-score buffer, the f32 reference path allocating per step, the CLI's
-  `Model` enum and ad hoc file formats (reference dumps, tokens); tests for what the spike only
-  checked by hand (SIMD vs scalar kernels under a WASM runtime, `likely` commands); and
-  `dexp`, already in `math.rs` for RoPE, tested against `coder.js` as the coder's `exp`.
-- [ ] **Drift check in CI** (GitHub Actions, on changes to `engine/`): the logit fingerprint over
+- [x] **Clean up the spike's code first,** before building on it: `trace` kept as a validation
+  tool behind `Engine::step_traced`, `LIKELY_VERBOSE` and `Engine::allocated` gone, the FFN's own
+  buffer, the f32 reference path's scratch allocated once, a `Forward` trait for both paths
+  instead of the CLI's `Model` enum, `.npy` reference files instead of ad hoc formats; tests for
+  what the spike only checked by hand (SIMD vs scalar kernels under wasmtime, the `likely`
+  commands that need no model); `dexp` pinned by golden values from `coder.js`; crates where
+  they're as good (`lexopt`; `half` and `npyz` checked and declined, with the rest: ENGINE.md,
+  *Our own code, and why*); CI
+  for build, lints and tests (`.github/workflows/engine.yml`).
+- [ ] **Drift check in CI** (a job added to `.github/workflows/engine.yml`): the logit fingerprint over
   256 steps natively (1 and 4 threads) and in Deno (scalar and SIMD128 builds), against a golden
   value in the repo; an intended change updates it in the same commit. The weights are
   ggml-org's pinned Q8_0 GGUF (`editions/dev.toml`), downloaded once and cached: its tensors are
@@ -176,6 +179,10 @@ Builds on Phase 1's crates (ENGINE.md), following DESIGN.md (*Coder*, *Determini
   Optional: a 4,096-step run weekly or by hand, and a macOS ARM runner. The tiny test model
   (below) adds a no-download check later; the llama.cpp comparisons (ENGINE.md, *Validation*)
   stay local.
+- [ ] **Prettier over the whole repo** (deferred): JS, HTML, CSS, JSON, YAML and Markdown, run on
+  Node (installed through fnm), Markdown with `proseWrap: preserve`; the first run as one
+  formatting-only commit, listed in `.git-blame-ignore-revs`; a check in CI. Open: where
+  Prettier is pinned (a root `package.json`, or one that waits for `app/`).
 - [ ] **Numerics:** the coder's f64 `exp` (port of `coder.js`'s `dexp`) next to Phase 1's kernels;
   fixed reduction order, no FMA or relaxed SIMD, no per-CPU code paths.
 - [ ] **GGUF loader:** keep Phase 1's own parser or switch to a light crate (check maturity and
@@ -186,11 +193,15 @@ Builds on Phase 1's crates (ENGINE.md), following DESIGN.md (*Coder*, *Determini
   SHA-256 on the way.
 - [ ] **Tokenizer** from the GGUF metadata. Its vectors need the real GGUF's metadata: the tiny
   test model can't carry the 49k vocabulary.
-- [ ] **Coder:** an exact port of `coder.js`, tested without the model.
+- [ ] **Coder:** a port of `coder.js`, tested without the model.
+  - **To review first:** whether the coder must match `coder.js` bit for bit (ENGINE.md, *Coder*,
+    says so today). What an edition needs is a coder consistent with itself on every platform;
+    compatibility with the POC can be dropped if that makes the coder simpler or faster.
 - [ ] **API and native CLI** (its commands: ENGINE.md, *Crates*); the CLI generates the test
   vectors.
 - [ ] **Tiny test model in the repo,** written as a GGUF with `gguf-py` by a script (rolling-window
-  tests run on it too, if 1b is kept).
+  tests run on it too, if 1b is kept). With it, tests for the `likely` commands that run a
+  model: `logits`, `ppl`, `bench`, `fingerprint`, `trace`.
 - [ ] **Tests:** everything in ENGINE.md, *Validation*, *Correctness from Phase 2 on*, up to the
   browsers (Phase 3).
 

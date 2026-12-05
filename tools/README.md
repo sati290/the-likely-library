@@ -100,8 +100,9 @@ python tools/reference.py logits                    # llama.cpp's logits, 512 to
 python tools/reference.py trace                     # token 0 through llama.cpp and `likely trace`
 ```
 
-Then, from `engine/` after `cargo build --release`: `likely logits GGUF DUMP...`,
-`likely compare DUMP DUMP` and `likely ppl GGUF SLICE.tokens` (`likely --help`).
+The files are `.npy` (layouts: docs/ENGINE.md, *Validation*). Then, from `engine/` after
+`cargo build --release`: `likely logits GGUF X.logits.npy...`, `likely compare A.logits.npy
+B.logits.npy` and `likely ppl GGUF SLICE.tokens.npy` (`likely --help`).
 
 llama.cpp rotates Q, K and V by a Hadamard matrix before a quantized KV cache; the engine doesn't,
 so the dumps run with it off (`LLAMA_ATTN_ROT_DISABLE=1`, set in the environment of a second

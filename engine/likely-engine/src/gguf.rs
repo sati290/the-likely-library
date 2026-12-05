@@ -1,6 +1,7 @@
 //! A zero-copy GGUF v3 parser over one byte buffer (ENGINE.md, *GGUF*). Metadata values and
 //! tensor data are slices into the buffer; nothing is copied.
 
+use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt;
 
@@ -23,6 +24,8 @@ pub enum Error {
     TensorOutOfBounds,
     Missing(&'static str),
     Wrong(&'static str),
+    /// A tensor the model needs, and what is wrong with it.
+    Tensor(String, &'static str),
 }
 
 impl fmt::Display for Error {
@@ -37,6 +40,7 @@ impl fmt::Display for Error {
             Error::TensorOutOfBounds => write!(f, "a tensor lies outside the file"),
             Error::Missing(what) => write!(f, "missing {what}"),
             Error::Wrong(what) => write!(f, "unsupported or inconsistent {what}"),
+            Error::Tensor(name, what) => write!(f, "tensor {name}: {what}"),
         }
     }
 }
@@ -90,20 +94,50 @@ impl Value<'_> {
     }
 
     pub fn type_name(&self) -> &'static str {
+        let id = match self {
+            Value::U8(_) => 0,
+            Value::I8(_) => 1,
+            Value::U16(_) => 2,
+            Value::I16(_) => 3,
+            Value::U32(_) => 4,
+            Value::I32(_) => 5,
+            Value::F32(_) => 6,
+            Value::Bool(_) => 7,
+            Value::Str(_) => 8,
+            Value::Array(_) => 9,
+            Value::U64(_) => 10,
+            Value::I64(_) => 11,
+            Value::F64(_) => 12,
+        };
+        VALUE_TYPES[id]
+    }
+}
+
+/// Metadata value type names, by GGUF type id.
+const VALUE_TYPES: [&str; 13] = [
+    "u8", "i8", "u16", "i16", "u32", "i32", "f32", "bool", "str", "array", "u64", "i64", "f64",
+];
+
+/// Numbers and strings as Rust prints them (strings quoted); arrays as `[len × type]`.
+impl fmt::Display for Value<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Value::U8(_) => "u8",
-            Value::I8(_) => "i8",
-            Value::U16(_) => "u16",
-            Value::I16(_) => "i16",
-            Value::U32(_) => "u32",
-            Value::I32(_) => "i32",
-            Value::F32(_) => "f32",
-            Value::Bool(_) => "bool",
-            Value::Str(_) => "str",
-            Value::Array(_) => "array",
-            Value::U64(_) => "u64",
-            Value::I64(_) => "i64",
-            Value::F64(_) => "f64",
+            Value::U8(x) => write!(f, "{x}"),
+            Value::I8(x) => write!(f, "{x}"),
+            Value::U16(x) => write!(f, "{x}"),
+            Value::I16(x) => write!(f, "{x}"),
+            Value::U32(x) => write!(f, "{x}"),
+            Value::I32(x) => write!(f, "{x}"),
+            Value::U64(x) => write!(f, "{x}"),
+            Value::I64(x) => write!(f, "{x}"),
+            Value::F32(x) => write!(f, "{x:e}"),
+            Value::F64(x) => write!(f, "{x:e}"),
+            Value::Bool(x) => write!(f, "{x}"),
+            Value::Str(s) => write!(f, "{s:?}"),
+            Value::Array(a) => {
+                let ty = VALUE_TYPES.get(a.ty as usize).unwrap_or(&"?");
+                write!(f, "[{} × {ty}]", a.len)
+            }
         }
     }
 }

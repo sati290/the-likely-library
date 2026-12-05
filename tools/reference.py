@@ -18,11 +18,8 @@ llama.cpp (since v1.1.1's base) rotates Q, K and V by a 64 × 64 Hadamard matrix
 KV cache, and the attention output back. Our engine doesn't, so the dumps turn it off
 (LLAMA_ATTN_ROT_DISABLE=1); --rot leaves it on, as measure.py ran, into files tagged `.rot`.
 
-Files, in .cache/reference/ (little-endian):
-- <slice>.tokens: b"LKTOK\\0\\0\\1", u32 count, u32 add_bos, i32 bos, then the tokens (i32).
-- <GGUF tag>.<slice>.n<N>[.rot].logits: b"LKLOG\\0\\0\\1", u32 n, u32 vocab, the n input tokens (i32):
-  token 0, then the slice's first n − 1 tokens; then n × vocab logits (f32), row i the logits after
-  input token i.
+Files, in .cache/reference/: <slice>.tokens.npy and, per GGUF and slice, <dump>.inputs.npy and
+<dump>.logits.npy (docs/ENGINE.md, *Validation*, *Tools*).
 """
 
 import argparse
@@ -73,30 +70,38 @@ def tokenize(lib, vocab, text: str) -> list[int]:
     return list(buf)
 
 
+def save(path: Path, array) -> None:
+    """numpy.save through a temporary file, so an interrupted run leaves nothing half-written."""
+    import numpy as np
+
+    tmp = path.with_name(path.name + ".tmp")
+    with open(tmp, "wb") as f:
+        np.save(f, array)
+    tmp.replace(path)
+
+
 def cmd_tokens(rec, cfg, args) -> dict[str, list[int]]:
     """The slices' tokens; any GGUF of the model gives the same (the tokenizer is in its metadata)."""
+    import numpy as np
+
     out = {}
     paths = measure.slices(cfg)
-    todo = {s: p for s, p in paths.items() if not (OUT / f"{s}.tokens").exists()}
+    todo = {s: p for s, p in paths.items() if not (OUT / f"{s}.tokens.npy").exists()}
     if todo:
         g = measure.candidates(rec, [DEFAULT[0]])[0]
         lib = measure.llama_lib()
         bind(lib)
         m = model(lib, g)
         vocab = lib.llama_model_get_vocab(m)
-        add_bos, bos = lib.llama_vocab_get_add_bos(vocab), lib.llama_vocab_bos(vocab)
+        OUT.mkdir(parents=True, exist_ok=True)
         for s, p in todo.items():
             toks = tokenize(lib, vocab, p.read_text(encoding="utf-8"))
-            OUT.mkdir(parents=True, exist_ok=True)
-            with open(OUT / f"{s}.tokens", "wb") as f:
-                f.write(b"LKTOK\0\0\1" + struct.pack("<IIi", len(toks), add_bos, bos))
-                f.write(struct.pack(f"<{len(toks)}i", *toks))
+            save(OUT / f"{s}.tokens.npy", np.array(toks, dtype="<i4"))
         lib.llama_model_free(m)
     for s in paths:
-        data = (OUT / f"{s}.tokens").read_bytes()
-        n, add_bos, bos = struct.unpack_from("<IIi", data, 8)
-        out[s] = list(struct.unpack_from(f"<{n}i", data, 20))
-        print(f"  {s}: {n:,} tokens (add_bos {bool(add_bos)}, bos {bos}), {OUT / (s + '.tokens')}")
+        path = OUT / f"{s}.tokens.npy"
+        out[s] = np.load(path).tolist()
+        print(f"  {s}: {len(out[s]):,} tokens, {path}")
     return out
 
 
@@ -112,7 +117,8 @@ def cmd_logits(rec, cfg, args) -> None:
         lib = None
         for s, toks in tokens.items():
             rot = ".rot" if args.rot and not f32 else ""
-            out = OUT / f"{measure.tag(g)}.{s}.n{args.n}{rot}.logits"
+            stem = f"{measure.tag(g)}.{s}.n{args.n}{rot}"
+            out = OUT / f"{stem}.logits.npy"
             if out.exists():
                 print(f"  {out.name}: done")
                 continue
@@ -133,12 +139,8 @@ def cmd_logits(rec, cfg, args) -> None:
                     raise Failed("llama_decode failed")
                 rows[i] = np.ctypeslib.as_array(lib.llama_get_logits_ith(ctx, -1), (n_vocab,))
             lib.llama_free(ctx)
-            tmp = out.with_suffix(".tmp")
-            with open(tmp, "wb") as f:
-                f.write(b"LKLOG\0\0\1" + struct.pack("<II", args.n, n_vocab))
-                f.write(struct.pack(f"<{args.n}i", *inputs))
-                f.write(rows.tobytes())
-            tmp.replace(out)
+            save(OUT / f"{stem}.inputs.npy", np.array(inputs, dtype="<i4"))
+            save(out, rows)
             print(f"  {out.name}: {args.n} tokens, KV {kv}, flash attention {'off' if f32 else 'on'}")
         if lib is not None:
             lib.llama_model_free(m)

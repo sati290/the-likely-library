@@ -3,23 +3,27 @@
 // `chunks_exact` reads more plainly than `as_chunks` here.
 #![allow(clippy::chunks_exact_to_as_chunks)]
 
+mod files;
+
 use std::fs;
 use std::process::ExitCode;
 use std::time::Instant;
 
-use likely_engine::gguf::{GGML_TYPE_F32, Gguf, Value, type_name};
-use likely_engine::reference::Reference;
-use likely_engine::{Engine, Fnv, Parallel, Serial};
+use files::{check_tokens, read, read_dump, read_tokens};
+use likely_engine::gguf::{Gguf, Value, type_name};
+use likely_engine::{Engine, Fnv, Forward, Parallel, Serial};
 
 const USAGE: &str = "\
 likely: the Likely Library's engine, natively
 
   likely info GGUF                      metadata and tensors
-  likely logits GGUF REF.logits...      run the reference dumps' tokens, compare with llama.cpp
-  likely compare A.logits B.logits      compare two dumps (e.g. llama.cpp's Q8_0 and F32 runs)
-  likely ppl GGUF SLICE.tokens          bits per token as llama-perplexity computes them
-  likely bench GGUF                     ms/token at depths 16, 1024 and 4096
+  likely logits GGUF X.logits.npy...    run the reference dumps' tokens, compare with llama.cpp
+  likely compare A.logits.npy B.logits.npy
+                                        compare two dumps (e.g. llama.cpp's Q8_0 and F32 runs)
+  likely ppl GGUF SLICE.tokens.npy      bits per token as llama-perplexity computes them
+  likely bench GGUF                     ms/token at depths 16, 1024 and 4076
   likely fingerprint GGUF               logit fingerprint over greedy steps from token 0
+  likely trace GGUF OUT                 token 0's intermediate tensors, for reference.py trace
 
 Options: --threads N (default 1), --chunks N (ppl, default 4), --ctx N (ppl, default 4096),
 --steps N (fingerprint: default 4096; bench: default 20), --depth A,B,... (bench).
@@ -34,36 +38,38 @@ struct Args {
     depths: Vec<usize>,
 }
 
-fn parse() -> Result<Args, String> {
+/// The arguments, or `None` for `--help`.
+fn parse() -> Result<Option<Args>, lexopt::Error> {
+    use lexopt::prelude::*;
     let mut a = Args {
         pos: vec![],
         threads: 1,
         chunks: 4,
         ctx: 4096,
         steps: None,
-        depths: vec![16, 1024, 4096],
+        depths: vec![16, 1024, 4076],
     };
-    let mut it = std::env::args().skip(1);
-    while let Some(s) = it.next() {
-        let mut val = |name: &str| it.next().ok_or(format!("{name} needs a value"));
-        let num = |v: String| v.parse::<usize>().map_err(|e| format!("{v}: {e}"));
-        match s.as_str() {
-            "--threads" => a.threads = num(val("--threads")?)?,
-            "--chunks" => a.chunks = num(val("--chunks")?)?,
-            "--ctx" => a.ctx = num(val("--ctx")?)?,
-            "--steps" => a.steps = Some(num(val("--steps")?)?),
-            "--depth" => {
-                a.depths = val("--depth")?
+    let mut p = lexopt::Parser::from_env();
+    while let Some(arg) = p.next()? {
+        match arg {
+            Long("threads") => a.threads = p.value()?.parse()?,
+            Long("chunks") => a.chunks = p.value()?.parse()?,
+            Long("ctx") => a.ctx = p.value()?.parse()?,
+            Long("steps") => a.steps = Some(p.value()?.parse()?),
+            Long("depth") => {
+                a.depths = p
+                    .value()?
+                    .string()?
                     .split(',')
-                    .map(|v| num(v.to_string()))
+                    .map(|v| v.parse().map_err(|e| format!("{v}: {e}")))
                     .collect::<Result<_, _>>()?
             }
-            "-h" | "--help" => return Err(String::new()),
-            _ if s.starts_with("--") => return Err(format!("unknown option {s}")),
-            _ => a.pos.push(s),
+            Short('h') | Long("help") => return Ok(None),
+            Value(v) => a.pos.push(v.string()?),
+            _ => return Err(arg.unexpected()),
         }
     }
-    Ok(a)
+    Ok(Some(a))
 }
 
 /// Threads through rayon. Any count gives the same bits (the engine splits only by rows/heads).
@@ -92,90 +98,9 @@ fn pool(threads: usize) -> Box<dyn Parallel> {
     }
 }
 
-/// Either path, behind one interface (one of each exists at a time: no need to box).
-#[allow(clippy::large_enum_variant)]
-enum Model<'a> {
-    Q8(Engine<'a>),
-    F32(Reference<'a>),
-}
-
-impl<'a> Model<'a> {
-    fn new(g: &Gguf<'a>, max_ctx: usize) -> Result<Self, String> {
-        let embd = g
-            .tensor("token_embd.weight")
-            .ok_or("no token_embd.weight")?;
-        Ok(if embd.ty == GGML_TYPE_F32 {
-            Model::F32(Reference::new(g, max_ctx).map_err(|e| e.to_string())?)
-        } else {
-            Model::Q8(Engine::new(g, max_ctx).map_err(|e| e.to_string())?)
-        })
-    }
-    fn step(&mut self, t: u32, par: &dyn Parallel) -> &[f32] {
-        match self {
-            Model::Q8(e) => e.step(t, par),
-            Model::F32(r) => r.step(t, par),
-        }
-    }
-    fn reset(&mut self) {
-        match self {
-            Model::Q8(e) => e.reset(),
-            Model::F32(r) => r.reset(),
-        }
-    }
-    fn name(&self) -> &'static str {
-        match self {
-            Model::Q8(_) => "Q8_0 engine",
-            Model::F32(_) => "f32 reference path",
-        }
-    }
-}
-
-fn read(path: &str) -> Result<Vec<u8>, String> {
-    fs::read(path).map_err(|e| format!("{path}: {e}"))
-}
-
-fn u32_at(b: &[u8], at: usize) -> u32 {
-    u32::from_le_bytes(b[at..at + 4].try_into().unwrap())
-}
-
-/// A reference dump (`tools/reference.py logits`).
-struct Dump {
-    vocab: usize,
-    tokens: Vec<u32>,
-    logits: Vec<f32>,
-}
-
-fn read_dump(path: &str) -> Result<Dump, String> {
-    let b = read(path)?;
-    if &b[..8] != b"LKLOG\0\0\x01" {
-        return Err(format!("{path}: not a logits dump"));
-    }
-    let (n, vocab) = (u32_at(&b, 8) as usize, u32_at(&b, 12) as usize);
-    let tokens = (0..n).map(|i| u32_at(&b, 16 + 4 * i)).collect();
-    let at = 16 + 4 * n;
-    let logits = b[at..at + 4 * n * vocab]
-        .chunks_exact(4)
-        .map(|c| f32::from_le_bytes(c.try_into().unwrap()))
-        .collect();
-    Ok(Dump {
-        vocab,
-        tokens,
-        logits,
-    })
-}
-
-/// (add_bos, bos, tokens) from a `.tokens` file.
-fn read_tokens(path: &str) -> Result<(bool, u32, Vec<u32>), String> {
-    let b = read(path)?;
-    if &b[..8] != b"LKTOK\0\0\x01" {
-        return Err(format!("{path}: not a tokens file"));
-    }
-    let n = u32_at(&b, 8) as usize;
-    Ok((
-        u32_at(&b, 12) != 0,
-        u32_at(&b, 16),
-        (0..n).map(|i| u32_at(&b, 20 + 4 * i)).collect(),
-    ))
+/// The forward pass for the GGUF (`likely_engine::open`).
+fn open<'a>(g: &Gguf<'a>, max_ctx: usize) -> Result<Box<dyn Forward + 'a>, String> {
+    likely_engine::open(g, max_ctx).map_err(|e| e.to_string())
 }
 
 /// log-softmax in f64.
@@ -186,7 +111,9 @@ fn log_softmax(x: &[f32]) -> Vec<f64> {
     x.iter().map(|&v| v as f64 - m - ls).collect()
 }
 
+/// The indices of the `k` largest values (all of them if fewer; at least one), largest first.
 fn top(x: &[f32], k: usize) -> Vec<usize> {
+    let k = k.min(x.len());
     let mut idx: Vec<usize> = (0..x.len()).collect();
     idx.select_nth_unstable_by(k - 1, |&a, &b| x[b].total_cmp(&x[a]));
     idx.truncate(k);
@@ -225,13 +152,6 @@ impl Stats {
             .map(|(&lp, &lq)| lp.exp() * (lp - lq))
             .sum();
         self.kl += kl;
-        if std::env::var("LIKELY_VERBOSE")
-            .ok()
-            .and_then(|v| v.parse::<usize>().ok())
-            .is_some_and(|v| pos < v)
-        {
-            println!("    pos {pos}: KL {kl:.3e}, max |Δ| {md:.4}");
-        }
         self.kl_max = self.kl_max.max(kl);
         let (tr, to) = (top(reference, 5), top(ours, 5));
         if tr[0] == to[0] {
@@ -275,9 +195,13 @@ impl Stats {
     }
 }
 
+fn gguf(buf: &[u8]) -> Result<Gguf<'_>, String> {
+    Gguf::parse(buf).map_err(|e| e.to_string())
+}
+
 fn cmd_info(a: &Args) -> Result<(), String> {
     let buf = read(&a.pos[1])?;
-    let g = Gguf::parse(&buf).map_err(|e| e.to_string())?;
+    let g = gguf(&buf)?;
     println!(
         "GGUF v{}, {} metadata keys, {} tensors, alignment {}, data at {}",
         g.version,
@@ -289,19 +213,7 @@ fn cmd_info(a: &Args) -> Result<(), String> {
     for (k, v) in &g.metadata {
         let s = match v {
             Value::Str(s) if s.len() > 60 => format!("{:?}…", &s[..s.floor_char_boundary(60)]),
-            Value::Str(s) => format!("{s:?}"),
-            Value::Array(arr) => format!("[{} × type {}]", arr.len, arr.ty),
-            Value::U8(x) => x.to_string(),
-            Value::I8(x) => x.to_string(),
-            Value::U16(x) => x.to_string(),
-            Value::I16(x) => x.to_string(),
-            Value::U32(x) => x.to_string(),
-            Value::I32(x) => x.to_string(),
-            Value::U64(x) => x.to_string(),
-            Value::I64(x) => x.to_string(),
-            Value::F32(x) => format!("{x:e}"),
-            Value::F64(x) => format!("{x:e}"),
-            Value::Bool(x) => x.to_string(),
+            v => v.to_string(),
         };
         println!("  {k} ({}) = {s}", v.type_name());
     }
@@ -332,17 +244,20 @@ fn cmd_info(a: &Args) -> Result<(), String> {
 
 fn cmd_logits(a: &Args) -> Result<(), String> {
     let buf = read(&a.pos[1])?;
-    let g = Gguf::parse(&buf).map_err(|e| e.to_string())?;
+    let g = gguf(&buf)?;
     let par = pool(a.threads);
-    let dumps: Vec<Dump> = a.pos[2..]
+    let dumps = a.pos[2..]
         .iter()
         .map(|p| read_dump(p))
-        .collect::<Result<_, _>>()?;
+        .collect::<Result<Vec<_>, _>>()?;
     let max_n = dumps.iter().map(|d| d.tokens.len()).max().unwrap_or(0);
-    let mut m = Model::new(&g, max_n)?;
+    let mut m = open(&g, max_n)?;
+    for d in &dumps {
+        d.check_vocab(m.cfg().vocab)?;
+    }
     println!("{}, {} thread(s)", m.name(), par.threads());
     let mut all = Stats::default();
-    for (path, d) in a.pos[2..].iter().zip(&dumps) {
+    for d in &dumps {
         m.reset();
         let mut s = Stats::default();
         let mut fp = Fnv::default();
@@ -350,14 +265,13 @@ fn cmd_logits(a: &Args) -> Result<(), String> {
         for (i, &t) in d.tokens.iter().enumerate() {
             let ours = m.step(t, &*par);
             fp.floats(ours);
-            let r = &d.logits[i * d.vocab..(i + 1) * d.vocab];
-            s.add(i, r, ours);
-            all.add(i, r, ours);
+            s.add(i, d.row(i), ours);
+            all.add(i, d.row(i), ours);
         }
         let ms = t0.elapsed().as_secs_f64() * 1e3 / d.tokens.len() as f64;
         s.print(&format!(
-            "{path} ({ms:.1} ms/token, fingerprint {:08x})",
-            fp.0
+            "{} ({ms:.1} ms/token, fingerprint {:08x})",
+            d.path, fp.0
         ));
     }
     all.disagreements.clear();
@@ -369,28 +283,46 @@ fn cmd_logits(a: &Args) -> Result<(), String> {
 
 fn cmd_compare(a: &Args) -> Result<(), String> {
     let (x, y) = (read_dump(&a.pos[1])?, read_dump(&a.pos[2])?);
-    if x.tokens != y.tokens {
-        return Err("the dumps ran different tokens".into());
-    }
+    x.check_same_run(&y)?;
     let mut s = Stats::default();
     for i in 0..x.tokens.len() {
-        s.add(
-            i,
-            &x.logits[i * x.vocab..(i + 1) * x.vocab],
-            &y.logits[i * y.vocab..(i + 1) * y.vocab],
-        );
+        s.add(i, x.row(i), y.row(i));
     }
     s.print("first is the reference");
     Ok(())
 }
 
+/// llama-perplexity's procedure: chunks of `--ctx` tokens, the first replaced by BOS if the
+/// tokenizer adds one (`tokenizer.ggml.add_bos_token`; required, since llama.cpp's default
+/// depends on the tokenizer), the second half of each chunk scored.
 fn cmd_ppl(a: &Args) -> Result<(), String> {
     let buf = read(&a.pos[1])?;
-    let g = Gguf::parse(&buf).map_err(|e| e.to_string())?;
-    let (add_bos, bos, tokens) = read_tokens(&a.pos[2])?;
+    let g = gguf(&buf)?;
+    let tokens = read_tokens(&a.pos[2])?;
+    let add_bos =
+        match g.get("tokenizer.ggml.add_bos_token") {
+            Some(Value::Bool(b)) => *b,
+            _ => return Err(
+                "no tokenizer.ggml.add_bos_token (llama.cpp's default depends on the tokenizer)"
+                    .into(),
+            ),
+        };
+    let bos = g
+        .get("tokenizer.ggml.bos_token_id")
+        .and_then(|v| v.as_u64());
     let par = pool(a.threads);
     let n_ctx = a.ctx;
-    let mut m = Model::new(&g, n_ctx)?;
+    if n_ctx < 2 {
+        return Err("--ctx must be at least 2".into());
+    }
+    let mut m = open(&g, n_ctx)?;
+    check_tokens(&a.pos[2], &tokens, m.cfg().vocab)?;
+    let bos = match bos {
+        Some(b) if b < m.cfg().vocab as u64 => b as u32,
+        Some(b) => return Err(format!("bos_token_id {b} is outside the vocabulary")),
+        None if add_bos => return Err("add_bos_token is set but bos_token_id is missing".into()),
+        None => 0,
+    };
     let chunks = a.chunks.min(tokens.len() / n_ctx);
     let first = n_ctx / 2;
     let (mut nll, mut count) = (0.0f64, 0usize);
@@ -424,11 +356,11 @@ fn cmd_ppl(a: &Args) -> Result<(), String> {
 
 fn cmd_bench(a: &Args) -> Result<(), String> {
     let buf = read(&a.pos[1])?;
-    let g = Gguf::parse(&buf).map_err(|e| e.to_string())?;
+    let g = gguf(&buf)?;
     let par = pool(a.threads);
     let steps = a.steps.unwrap_or(20);
     let max = a.depths.iter().max().copied().unwrap_or(0) + steps;
-    let mut m = Model::new(&g, max)?;
+    let mut m = open(&g, max)?;
     println!(
         "{}, {} thread(s), {steps} steps after each depth",
         m.name(),
@@ -452,34 +384,33 @@ fn cmd_bench(a: &Args) -> Result<(), String> {
     Ok(())
 }
 
-/// Debugging: `likely trace GGUF OUT.bin`: token 0's intermediate tensors (name, n, f32s).
+/// Token 0 through the Q8_0 engine, its intermediate tensors into OUT, in order, each as: u32
+/// name length, the name (`attn_norm-0`, llama.cpp's), u32 count, the f32s (`tools/reference.py
+/// trace` reads it).
 fn cmd_trace(a: &Args) -> Result<(), String> {
-    use std::sync::Mutex;
-    static OUT: Mutex<Vec<u8>> = Mutex::new(Vec::new());
-    fn record(name: &str, x: &[f32]) {
-        let mut o = OUT.lock().unwrap();
-        o.extend((name.len() as u32).to_le_bytes());
-        o.extend(name.as_bytes());
-        o.extend((x.len() as u32).to_le_bytes());
-        for v in x {
-            o.extend(v.to_le_bytes());
-        }
-    }
     let buf = read(&a.pos[1])?;
-    let g = Gguf::parse(&buf).map_err(|e| e.to_string())?;
-    let mut e = Engine::new(&g, 16).map_err(|e| e.to_string())?;
-    e.trace = Some(record);
-    e.step(0, &Serial);
-    fs::write(&a.pos[2], &*OUT.lock().unwrap()).map_err(|e| e.to_string())
+    let g = gguf(&buf)?;
+    let mut e = Engine::new(&g, 1).map_err(|e| e.to_string())?;
+    let mut out = Vec::new();
+    e.step_traced(0, &Serial, |name, layer, x| {
+        let name = format!("{name}-{layer}");
+        out.extend((name.len() as u32).to_le_bytes());
+        out.extend(name.as_bytes());
+        out.extend((x.len() as u32).to_le_bytes());
+        for v in x {
+            out.extend(v.to_le_bytes());
+        }
+    });
+    fs::write(&a.pos[2], &out).map_err(|e| format!("{}: {e}", a.pos[2]))
 }
 
 fn cmd_fingerprint(a: &Args) -> Result<(), String> {
     let buf = read(&a.pos[1])?;
-    let g = Gguf::parse(&buf).map_err(|e| e.to_string())?;
+    let g = gguf(&buf)?;
     let par = pool(a.threads);
     let steps = a.steps.unwrap_or(4096);
-    let mut m = Model::new(&g, steps)?;
-    let (fp, last) = fingerprint(&mut m, steps, &*par);
+    let mut m = open(&g, steps)?;
+    let (fp, last) = likely_engine::fingerprint(&mut *m, steps, &*par);
     println!(
         "{} steps: fingerprint {:08x} (last token {last})",
         steps, fp.0
@@ -487,27 +418,15 @@ fn cmd_fingerprint(a: &Args) -> Result<(), String> {
     Ok(())
 }
 
-/// Greedy from token 0 (argmax, lowest id on ties), FNV-1a over every logit's bits: the same
-/// procedure as the WASM build's `fingerprint` export.
-fn fingerprint(m: &mut Model, steps: usize, par: &dyn Parallel) -> (Fnv, u32) {
-    let mut fp = Fnv::default();
-    let mut t = 0u32;
-    for _ in 0..steps {
-        let l = m.step(t, par);
-        fp.floats(l);
-        t = likely_engine::model::argmax(l) as u32;
-    }
-    (fp, t)
-}
-
 fn main() -> ExitCode {
     let a = match parse() {
-        Ok(a) => a,
+        Ok(Some(a)) => a,
+        Ok(None) => {
+            println!("{USAGE}");
+            return ExitCode::SUCCESS;
+        }
         Err(e) => {
-            if !e.is_empty() {
-                eprintln!("error: {e}");
-            }
-            eprintln!("{USAGE}");
+            eprintln!("error: {e}\n\n{USAGE}");
             return ExitCode::FAILURE;
         }
     };
@@ -520,10 +439,14 @@ fn main() -> ExitCode {
         Some("bench") if need(2) => cmd_bench(&a),
         Some("fingerprint") if need(2) => cmd_fingerprint(&a),
         Some("trace") if need(3) => cmd_trace(&a),
-        _ => Err(USAGE.to_string()),
+        _ => Err(String::new()),
     };
     match r {
         Ok(()) => ExitCode::SUCCESS,
+        Err(e) if e.is_empty() => {
+            eprintln!("{USAGE}");
+            ExitCode::FAILURE
+        }
         Err(e) => {
             eprintln!("error: {e}");
             ExitCode::FAILURE

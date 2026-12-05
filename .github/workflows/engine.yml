@@ -1,0 +1,94 @@
+# The engine's build, lints and tests (docs/ENGINE.md, *Building and testing*). No weights: the
+# fingerprint drift check (ROADMAP, Phase 2) extends this workflow.
+name: engine
+
+# Pull requests only: a push to main would rerun what its PR ran, if the PR was up to date with main
+# before merging. Every pull request starts it, so that the `engine` job (the one to require in
+# branch protection) always reports; the build and tests run only when the PR touches the engine.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: engine
+
+env:
+  CARGO_TERM_COLOR: always
+  # The one pin; docs/ENGINE.md points here.
+  WASMTIME_VERSION: "51.0.0"
+
+jobs:
+  # Whether the PR touches engine/ or this workflow. The checkout is the PR merged into its base, so
+  # its first parent is the base.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      engine: ${{ steps.diff.outputs.engine }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - id: diff
+        working-directory: .
+        run: |
+          if git diff --name-only HEAD^1 HEAD | grep -qE '^(engine/|\.github/workflows/engine\.yml$)'; then
+            echo engine=true >> "$GITHUB_OUTPUT"
+          else
+            echo engine=false >> "$GITHUB_OUTPUT"
+          fi
+
+  check:
+    needs: changes
+    if: needs.changes.outputs.engine == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      # rustup installs the pinned toolchain, targets and components from rust-toolchain.toml.
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: engine
+      - uses: bytecodealliance/actions/wasmtime/setup@v1
+        with:
+          version: v${{ env.WASMTIME_VERSION }}
+      - name: Format
+        run: cargo fmt --check
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Build (native)
+        run: cargo build --release
+      - name: Build (WASM, scalar)
+        run: cargo build --release --target wasm32-unknown-unknown -p likely-wasm
+      - name: Build (WASM, SIMD128)
+        run: cargo build --release --target wasm32-unknown-unknown -p likely-wasm --target-dir target/simd
+        env:
+          RUSTFLAGS: -C target-feature=+simd128
+      # Tests in release, reusing the builds above.
+      - name: Test (native)
+        run: cargo test --release
+      - name: Test (WASM, scalar)
+        run: cargo test --release -p likely-engine --target wasm32-wasip1
+      - name: Test (WASM, SIMD128)
+        run: cargo test --release -p likely-engine --target wasm32-wasip1 --target-dir target/simd
+        env:
+          RUSTFLAGS: -C target-feature=+simd128
+
+  # The check to require: passes when `check` passed or was skipped (no engine changes), fails
+  # otherwise. Branch protection can't require `check` itself, since a skipped job never passes.
+  engine:
+    needs: [changes, check]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - working-directory: .
+        run: |
+          echo "changes: ${{ needs.changes.result }}, check: ${{ needs.check.result }}"
+          test "${{ needs.changes.result }}" = success
+          case "${{ needs.check.result }}" in success|skipped) ;; *) exit 1 ;; esac
