@@ -18,4 +18,6 @@ How it works and why is in `docs/DESIGN.md`; the implementation plan is in `docs
 
 - Keep `docs/DESIGN.md` and `docs/ROADMAP.md` up to date with every change; record failed or rejected ideas, and why, in `DESIGN.md`.
 - Avoid repeating the same information in multiple documents.
-- Work on a fresh feature branch from main by default, when on a feature branch you can commit and push without asking for permission. Feature branches are squash merged through PRs.
+- Work on a feature branch by default, new branches should always start from a fresh main unless asked otherwise.
+- When on a feature branch you can commit and push without asking for permission.
+- Branches are squash merged through PRs.
