@@ -30,15 +30,14 @@ What follows from that:
   *typical* one: a loop pays a few bits to start and is then nearly free, while fluent text pays a
   steady few bits per token. Fluent text dominates because there is so much of it, not because
   any one page is likely.
-- **Random documents often end on their own, but not always.** In Phase 0.5, 32 of 48
-  temperature-1 documents from the candidate models ended before the 4,096-token cap, from 8 to
-  4,082 tokens (median ~600); the rest ran to the cap (MODEL-CHOICE.md). So the end-of-text page is
-  a common sight, and so is the cap. With rolling context the ones that don't end run on.
+- **Random documents often end on their own, but not always:** in Phase 0.5 most ended before
+  the 4,096-token cap and the rest ran to it ([MODEL-CHOICE.md](MODEL-CHOICE.md)). So the
+  end-of-text page is a common sight, and so is the cap. With rolling context the ones that don't end run on.
   - **Rejected expectation:** that they rarely end and most run to the cap. It came from the POC,
     whose one long sample ran 2,560 tokens without end-of-text.
-- **Random pages cost far more than ordinary text:** 6–8 bits per token over a whole random
-  document, against about 3 for the corpus text in MODEL-CHOICE.md. Temperature-1 samples drift
-  into high-entropy text (names, lists, code, other scripts), and that costs what it is.
+- **Random pages cost far more than ordinary text,** about twice as much per token
+  (MODEL-CHOICE.md): temperature-1 samples drift into high-entropy text (names, lists, code,
+  other scripts), and that costs what it is.
 
 ## Mapping
 
@@ -137,23 +136,19 @@ the tokenizer), engine commit (every kernel's operation order, `exp`), coder con
 
 - **SmolLM2 base** (not instruct: the library should hold general text, not assistant replies).
   English-only is accepted.
-- **Chosen in Phase 0.5: SmolLM2-135M, Q8_0, context 4,096** (the measurements:
-  [MODEL-CHOICE.md](MODEL-CHOICE.md)). 3.216 bits/token on the corpus, a 145 MB download, ~195 MB
-  peak before scratch. Why:
-  - **Size first.** This is a toy: a 145 MB download and ~195 MB of memory are easy to ask of a
-    visitor and an old phone; 268–386 MB and 360–480 MB (360M) are not.
-  - **Q8_0 is free, the smaller types are not:** +0.005 bits/token against f32. Q5_0 saves 40 MB
-    for +0.07 (2%), Q4_0 53 MB for +0.33 (10%) and visible word salad.
-  - **One weight kernel** (the tied embedding is Q8_0 in every file), and the fastest of the
-    candidates: reading every weight once per token bounds it at roughly 10–15 ms/token.
-  - **Context 4,096:** each halving costs more than the last (2,048: +0.032 bits/token, 1,024:
-    +0.105), and 8,192 (the trained context) saves only 0.032 for 50 MB more KV, a quarter more
-    peak. The ±0.03 steps are rough: each context scores different text, across joined documents
-    (MODEL-CHOICE.md, *Bits per token by context*). Neither would buy enough to change the choice.
-  - **Rejected: 360M.** 10% fewer bits/token (2.887 at Q8_0, 2.934 at Q5_0): addresses about 14
-    base32 characters shorter per 256-token page. Not worth about twice the download and memory
-    for a toy; even 360M Q5_0 at context 2,048 (2.958, +0.024 against 4,096) peaks at ~313 MB. It
-    stays possible as a later edition.
+- **Chosen in Phase 0.5: SmolLM2-135M, Q8_0, context 4,096.** The measurements and their
+  reading are in [MODEL-CHOICE.md](MODEL-CHOICE.md). Why:
+  - **Size first:** this is a toy, and 135M Q8_0 fits a 145 MB download and the 200 MB memory
+    budget (see Memory).
+  - **Q8_0:** as good as f32, where Q5_0 and Q4_0 lose measurably for little memory saved.
+  - **One weight kernel** (the tied embedding is Q8_0 in every file), and the fastest candidate.
+  - **Context 4,096:** shorter costs noticeably more per token; 8,192 (the trained context) would
+    gain little for twice the KV cache.
+  - **Rejected: 360M** (at Q8_0, Q5_0 or Q4_0, and at a shorter context). About 10% fewer bits
+    per token, so shorter addresses, but about twice the download and memory: not worth it for a
+    toy. It stays possible as a later edition.
+  - **Rejected: Q5_0 and Q4_0 for 135M:** a small saving in size for a measurable loss, and a
+    second kernel. Q5_0 wasn't in the plan: it joined once Q4_0 turned out that costly.
 
   | | 135M | 360M |
   |---|---|---|
@@ -177,9 +172,8 @@ the tokenizer), engine commit (every kernel's operation order, `exp`), coder con
     llama.cpp does for these files).
   - Q5_0 and Q4_0 files keep the tied embedding at Q8_0, so the engine needs Q8_0 kernels in any
     case.
-  - Edition 1 is Q8_0 throughout. **Measured in Phase 0.5** (MODEL-CHOICE.md): Q8_0 weights cost +0.005 bits/token against f32,
-    Q5_0 +0.05–0.07, Q4_0 +0.19 (360M) to +0.33 (135M); a Q8_0 KV cache costs at most +0.002
-    against f16. Q5_0 wasn't in the plan: it joined once Q4_0 turned out that costly.
+  - Edition 1 is Q8_0 throughout, weights and KV cache: neither costs measurably against f32
+    and f16 (MODEL-CHOICE.md).
   - **K-quants don't help here** (checked in Phase 0.5): they need rows that are a multiple of
     256 values, and SmolLM2's hidden sizes (576, 960) aren't, so llama.cpp falls back to older
     types for most tensors. Our own Q4_K_M build from the F32 GGUF (same recipe) has 166 of 272
@@ -266,8 +260,7 @@ Our own forward pass in Rust, compiled natively and to WASM: about `llama2.c`'s 
 **Context and memory are decided by peak memory, not deep-page speed.** Deep pages may be slow;
 the reader decides whether to keep pressing NEXT.
 
-- **Context 4,096 tokens** (the cap, or the rolling window). Measured on 135M Q8_0 (MODEL-CHOICE.md):
-  2,048 costs about +0.032 bits/token, 8,192 saves about 0.032 for a KV cache twice the size.
+- **Context 4,096 tokens** (the cap, or the rolling window); why, in Model and weights.
 - **One KV slot:** only the current document keeps decoder state; opening another document
   reuses it, and so do find and self-test (the open document keeps its text). Caching other
   documents' state would cost a full KV each for little gain.
@@ -279,7 +272,7 @@ the reader decides whether to keep pressing NEXT.
 - **Peak ≈ weights + one KV slot + scratch** (activations, logits, find's batch buffers). The KV
   slot in Q8_0 is 34 bytes per 32 values: 12.2 KB per token, 50 MB at 4,096 for 135M (the POC's
   fp32 KV was ~190 MB). 135M Q8_0: 145 + 50 ≈ 195 MB plus scratch. The other candidates are in
-  ROADMAP.md, Phase 0.5.
+  MODEL-CHOICE.md.
 - **Budget: 200 MB peak** (decided after the Phase 0.5 choice): weights, KV and scratch together.
   135M Q8_0 takes 144.8 + 50.1 = 194.9 MB before scratch, so scratch gets ~5 MB. A one-token step
   needs well under 1 MB (logits are 49,152 × 4 bytes = 0.2 MB), so it fits. Two things have to
