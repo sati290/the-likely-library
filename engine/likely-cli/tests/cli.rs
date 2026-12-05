@@ -1,0 +1,238 @@
+//! The `likely` commands that need no model. `logits`, `ppl`, `bench`, `fingerprint` and `trace`
+//! wait for the tiny test model (ROADMAP, Phase 2).
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+use npyz::WriterBuilder;
+
+/// A fresh directory for one test's files.
+fn dir(name: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("likely-cli-{}-{name}", std::process::id()));
+    let _ = fs::remove_dir_all(&d);
+    fs::create_dir_all(&d).unwrap();
+    d
+}
+
+fn likely(args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_likely"))
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+fn path(p: &Path) -> &str {
+    p.to_str().unwrap()
+}
+
+/// Fails cleanly: exit code 1 (a panic would be 101) and `want` in stderr.
+fn fails_with(out: &Output, want: &str) {
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "stderr: {err}");
+    assert!(err.contains(want), "stderr {err:?} lacks {want:?}");
+}
+
+fn stdout(out: &Output) -> String {
+    let s = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    s
+}
+
+fn npy<T: npyz::AutoSerialize + Copy>(path: &Path, shape: &[u64], data: &[T]) {
+    let mut f = fs::File::create(path).unwrap();
+    let mut w = npyz::WriteOptions::<T>::new()
+        .default_dtype()
+        .shape(shape)
+        .writer(&mut f)
+        .begin_nd()
+        .unwrap();
+    w.extend(data.iter().copied()).unwrap();
+    w.finish().unwrap();
+}
+
+/// A dump `<stem>.logits.npy` with its `.inputs.npy`.
+fn dump(d: &Path, stem: &str, tokens: &[i32], logits: &[f32]) -> PathBuf {
+    let n = tokens.len() as u64;
+    let vocab = logits.len() as u64 / n;
+    npy(&d.join(format!("{stem}.inputs.npy")), &[n], tokens);
+    let p = d.join(format!("{stem}.logits.npy"));
+    npy(&p, &[n, vocab], logits);
+    p
+}
+
+/// A small GGUF: metadata of each kind the CLI prints, one F32 tensor, no model.
+fn small_gguf() -> Vec<u8> {
+    fn s(out: &mut Vec<u8>, x: &str) {
+        out.extend((x.len() as u64).to_le_bytes());
+        out.extend(x.as_bytes());
+    }
+    let mut f = vec![];
+    f.extend(b"GGUF");
+    f.extend(3u32.to_le_bytes());
+    f.extend(1u64.to_le_bytes()); // tensors
+    f.extend(3u64.to_le_bytes()); // metadata
+    s(&mut f, "general.architecture");
+    f.extend(8u32.to_le_bytes());
+    s(&mut f, "llama");
+    s(&mut f, "llama.block_count");
+    f.extend(4u32.to_le_bytes());
+    f.extend(2u32.to_le_bytes());
+    s(&mut f, "tokens");
+    f.extend(9u32.to_le_bytes());
+    f.extend(8u32.to_le_bytes());
+    f.extend(2u64.to_le_bytes());
+    s(&mut f, "a");
+    s(&mut f, "bc");
+    s(&mut f, "t");
+    f.extend(2u32.to_le_bytes()); // dims
+    f.extend(2u64.to_le_bytes());
+    f.extend(3u64.to_le_bytes());
+    f.extend(0u32.to_le_bytes()); // F32
+    f.extend(0u64.to_le_bytes()); // offset
+    while f.len() % 32 != 0 {
+        f.push(0);
+    }
+    for i in 0..6 {
+        f.extend((i as f32).to_le_bytes());
+    }
+    f
+}
+
+#[test]
+fn help_and_usage() {
+    let out = likely(&["--help"]);
+    assert!(stdout(&out).contains("likely info GGUF"));
+    fails_with(&likely(&[]), "likely info GGUF");
+    fails_with(&likely(&["info"]), "likely info GGUF");
+    fails_with(&likely(&["--bogus"]), "error: invalid option '--bogus'");
+    fails_with(&likely(&["bench", "x", "--threads", "two"]), "error:");
+}
+
+#[test]
+fn info() {
+    let d = dir("info");
+    let g = d.join("small.gguf");
+    fs::write(&g, small_gguf()).unwrap();
+    let out = stdout(&likely(&["info", path(&g)]));
+    for want in [
+        "GGUF v3, 3 metadata keys, 1 tensors",
+        "general.architecture (str) = \"llama\"",
+        "llama.block_count (u32) = 2",
+        "tokens (array) = [2 × str]",
+        "t F32 [2, 3] at 192",
+        "not runnable: missing llama.embedding_length",
+    ] {
+        assert!(out.contains(want), "{out}\nlacks {want:?}");
+    }
+}
+
+#[test]
+fn bad_gguf() {
+    let d = dir("bad-gguf");
+    let g = d.join("short.gguf");
+    let full = small_gguf();
+    fs::write(&g, &full[..40]).unwrap();
+    fails_with(&likely(&["info", path(&g)]), "file truncated");
+    fs::write(&g, b"nope").unwrap();
+    fails_with(&likely(&["info", path(&g)]), "not a GGUF file");
+    fails_with(
+        &likely(&["info", path(&d.join("missing.gguf"))]),
+        "missing.gguf",
+    );
+}
+
+#[test]
+fn compare() {
+    let d = dir("compare");
+    let tokens = [0, 5, 7];
+    let a = dump(
+        &d,
+        "a",
+        &tokens,
+        &[1.0, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 0.0, 3.0, 2.9],
+    );
+    let b = dump(
+        &d,
+        "b",
+        &tokens,
+        &[1.0, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 0.0, 2.9, 3.0],
+    );
+    let same = stdout(&likely(&["compare", path(&a), path(&a)]));
+    assert!(same.contains("max |Δlogit| 0.00000"), "{same}");
+    assert!(same.contains("top-1 3/3, top-5 3/3"), "{same}");
+    let diff = stdout(&likely(&["compare", path(&a), path(&b)]));
+    assert!(diff.contains("top-1 2/3"), "{diff}");
+    assert!(
+        diff.contains("top-1 differs at 2: reference gap 0.10000, |Δ| there 0.10000"),
+        "{diff}"
+    );
+}
+
+#[test]
+fn bad_dumps() {
+    let d = dir("bad-dumps");
+    let a = dump(&d, "a", &[1, 2], &[0.0; 8]);
+    // Different input tokens.
+    let b = dump(&d, "b", &[1, 3], &[0.0; 8]);
+    fails_with(
+        &likely(&["compare", path(&a), path(&b)]),
+        "the dumps ran different tokens",
+    );
+    // Not named as a dump.
+    let plain = d.join("plain.npy");
+    npy(&plain, &[2, 4], &[0.0f32; 8]);
+    fails_with(
+        &likely(&["compare", path(&plain), path(&a)]),
+        "a dump's name ends in .logits.npy",
+    );
+    // Logits stored as integers.
+    let ints = d.join("ints.logits.npy");
+    npy(&ints, &[2, 4], &[0i32; 8]);
+    npy(&d.join("ints.inputs.npy"), &[2], &[1i32, 2]);
+    fails_with(
+        &likely(&["compare", path(&ints), path(&a)]),
+        "ints.logits.npy",
+    );
+    // One-dimensional logits.
+    let flat = d.join("flat.logits.npy");
+    npy(&flat, &[8], &[0.0f32; 8]);
+    npy(&d.join("flat.inputs.npy"), &[2], &[1i32, 2]);
+    fails_with(
+        &likely(&["compare", path(&flat), path(&a)]),
+        "not [n, vocab]",
+    );
+    // Too few inputs for the rows of logits.
+    let short = dump(&d, "short", &[1, 2], &[0.0; 8]);
+    npy(&d.join("short.inputs.npy"), &[1], &[1i32]);
+    fails_with(
+        &likely(&["compare", path(&short), path(&a)]),
+        "1 tokens for 2 rows",
+    );
+    // A negative token id.
+    let neg = dump(&d, "neg", &[1, -2], &[0.0; 8]);
+    fails_with(
+        &likely(&["compare", path(&neg), path(&a)]),
+        "negative token id -2",
+    );
+    // Not an .npy file at all, and a truncated one.
+    let junk = d.join("junk.logits.npy");
+    fs::write(&junk, b"\x93NUMPY junk").unwrap();
+    npy(&d.join("junk.inputs.npy"), &[2], &[1i32, 2]);
+    fails_with(
+        &likely(&["compare", path(&junk), path(&a)]),
+        "junk.logits.npy",
+    );
+    let bytes = fs::read(&a).unwrap();
+    let cut = d.join("cut.logits.npy");
+    fs::write(&cut, &bytes[..bytes.len() - 4]).unwrap();
+    npy(&d.join("cut.inputs.npy"), &[2], &[1i32, 2]);
+    fails_with(
+        &likely(&["compare", path(&cut), path(&a)]),
+        "cut.logits.npy",
+    );
+}

@@ -124,8 +124,13 @@ fn log_softmax(x: &[f32]) -> Vec<f64> {
     x.iter().map(|&v| v as f64 - m - ls).collect()
 }
 
+/// The indices of the `k` largest values (all of them if fewer), largest first.
 fn top(x: &[f32], k: usize) -> Vec<usize> {
+    let k = k.min(x.len());
     let mut idx: Vec<usize> = (0..x.len()).collect();
+    if k == 0 {
+        return idx;
+    }
     idx.select_nth_unstable_by(k - 1, |&a, &b| x[b].total_cmp(&x[a]));
     idx.truncate(k);
     idx.sort_by(|&a, &b| x[b].total_cmp(&x[a]));
