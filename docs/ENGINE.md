@@ -181,8 +181,10 @@ interval uses `num-bigint` 0.5 (`no_std` + `alloc`, MIT/Apache):
   arbitrary-precision integers. Before each symbol, while `range < 2⁴⁰`, shift both up by 32 bits
   (`K += 32`). Nothing is ever truncated except `r = floor(range / T)`, done identically on both
   sides; sub-intervals in token-id order, each `freq_i × r` wide, the last taking the remainder.
-- **Shortest address:** the shortest dyadic `v / 2ⁿ` inside the final interval, by binary search
-  on `n` (a grid of step 2⁻ⁿ with a point inside means every finer one has one).
+- **Shortest address:** the point `v / 2ⁿ` with the fewest bits inside the final interval
+  `[low, high) / 2^k`: empty if `low` = 0; otherwise, with `sh` = bit length of
+  `(low − 1) XOR (high − 1)`, minus 1: `v = (high − 1) >> sh`, `n = k − sh` (the bits the two
+  share, then a 1). Tested against trying every `n` in turn, on every interval of a small `k`.
 - **Address text** (the format: DESIGN.md, *Mapping*): written with the last character padded
   with zero bits and trailing `0` characters dropped; read case-insensitively, skipping
   whitespace and `- . : /`, with `n` = 5 × the characters read.

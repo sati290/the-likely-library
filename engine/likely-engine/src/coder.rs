@@ -158,29 +158,29 @@ impl Interval {
         u64::try_from(&t).map_or(total - 1, |t| t.min(total - 1))
     }
 
-    /// The shortest address inside the interval: the dyadic `v / 2ⁿ` with the smallest `n`.
+    /// The shortest address inside the interval: the point `v / 2ⁿ` with the fewest bits.
     fn shortest(&self) -> Address {
-        let high = &self.low + &self.range;
-        // The smallest multiple of 2^(k − n) at or above low, if it is below high. Once a grid
-        // has a point inside, every finer one does too, so the smallest n is a binary search.
-        let at = |n: u64| {
-            let sh = self.k - n;
-            let v = (&self.low + ((BigUint::from(1u32) << sh) - 1u32)) >> sh;
-            ((&v << sh) < high).then_some(v)
+        shortest(&self.low, &(&self.low + &self.range), self.k)
+    }
+}
+
+/// The shortest address in `[low, high) / 2^k` (0 ≤ low < high ≤ 2^k): the bits `low − 1` and
+/// `high − 1` share, then a 1. Those bits are where both bounds sit on the same side, and the 1
+/// lands the point just above `low − 1`, so at or above `low`, and at most `high − 1`. With
+/// `sh` bits dropped there is exactly one such point, so no shorter address fits.
+fn shortest(low: &BigUint, high: &BigUint, k: u64) -> Address {
+    if *low == BigUint::ZERO {
+        return Address {
+            v: BigUint::ZERO,
+            n: 0,
         };
-        let (mut lo, mut hi) = (0, self.k); // at(k) is low itself
-        while lo < hi {
-            let mid = lo + (hi - lo) / 2;
-            if at(mid).is_some() {
-                hi = mid
-            } else {
-                lo = mid + 1
-            }
-        }
-        Address {
-            v: at(lo).expect("the interval is never empty"),
-            n: lo,
-        }
+    }
+    let below = low - 1u32;
+    let top = high - 1u32;
+    let sh = (&below ^ &top).bits() - 1;
+    Address {
+        v: top >> sh,
+        n: k - sh,
     }
 }
 
@@ -312,5 +312,30 @@ impl fmt::Display for Address {
             .iter()
             .rev()
             .try_for_each(|&d| f.write_char(char::from_digit(d as u32, 32).unwrap()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The direct formula against trying every length in turn (as `poc/coder.js` does), on
+    /// every interval of a small `k`.
+    #[test]
+    fn shortest_is_the_fewest_bits() {
+        let k = 7u64;
+        for low in 0u32..1 << k {
+            for high in low + 1..=1 << k {
+                let (l, h) = (BigUint::from(low), BigUint::from(high));
+                let want = (0..=k)
+                    .find_map(|n| {
+                        let sh = k - n;
+                        let v = (low + (1 << sh) - 1) >> sh;
+                        ((v << sh) < high).then(|| Address { v: v.into(), n })
+                    })
+                    .unwrap();
+                assert_eq!(shortest(&l, &h, k), want, "[{low}, {high})");
+            }
+        }
     }
 }
