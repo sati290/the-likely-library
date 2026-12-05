@@ -56,7 +56,9 @@ What follows from that:
 - **Shortest address:** once a document has ended, the decoder's final interval gives its
   shortest address for free; the end-of-text page shows it.
 - **Every address has a document and every text (up to the cap) has an address.** Not
-  one-to-one: many addresses share a document, as in the original.
+  one-to-one: many addresses share a document, as in the original. The exception is a text that
+  holds a byte no token has (*Model and weights*, *Tokenizer*). No document holds such a text,
+  so find refuses it and points at the first such character.
 - **Layout:** sub-intervals in **token-id order**. There is no ordering of addresses to browse
   (no first page, no "next address"): see the rejected experiments at the end.
 - **Quirk:** end-of-text is token 0, so it owns the bottom of every interval. The empty address
@@ -119,6 +121,9 @@ end, in one Rust engine.
   impossible).
 - **No numerics in TypeScript.** Coder, `exp`, quantization and tokenizer all live in the engine,
   so the TS toolchain can't affect any address.
+- **The tokenizer only decides which address find returns.** Decoding never tokenizes: it turns
+  each token id into that token's bytes. A tokenizer change after the freeze changes find's
+  results, but never what a shared address opens.
 - **Checked by fingerprints:** native, WASM outside a browser, and Chrome, Firefox and Safari must
   produce the same fingerprints (Playwright's WebKit helps but isn't Safari).
 
@@ -161,9 +166,26 @@ the tokenizer), engine commit (every kernel's operation order, `exp`), coder con
   context 8,192, input embedding tied to the output layer, head dim 64. 135M: 30 layers of width
   576, 9 heads / 3 KV heads; 360M: 32 layers of width 960, 15 / 5. 135M's full shape is in
   ENGINE.md, *Model shape*.
-- **Tokenizer:** byte-level BPE (`gpt2` model, `smollm` pre-tokenizer), so any input tokenizes.
-  Vocab and merges are read from the GGUF metadata: one file, one hash for weights and tokenizer.
-  Token 0 is both BOS and EOS.
+- **Tokenizer:** byte-level BPE (`gpt2` model, `smollm` pre-tokenizer), our own code in the
+  engine (ENGINE.md, *Tokenizer*). Vocab and merges are read from the GGUF metadata: one file,
+  one hash for weights and tokenizer. Token 0 is both BOS and EOS. HF `tokenizers` is the
+  reference.
+  - **Not every byte has a token.** SmolLM2's vocabulary lacks 21 byte values:
+    - 0xc0, 0xc1 and 0xf5–0xff, which UTF-8 never uses;
+    - 0xf1 and 0xf2, which start U+40000–U+BFFFF (planes 4–11, all unassigned);
+    - six C0 controls: U+0004, U+0006, U+0013, U+0014, U+0016 and U+001D.
+
+    No token holds them, so no document does either.
+  - **Rejected: dropping those bytes,** as HF `tokenizers` and llama.cpp do. Find would then
+    silently return the address of a different text. Find refuses the text instead and points at
+    the first such character, so the app can say why (or offer to drop them).
+  - **Unicode tables:** Unicode 16.0.0, the version HF's regex engine (Oniguruma) has, so we
+    split text as the reference does. The one difference is 13 digits new in Unicode 17, which
+    HF's digit splitter (Rust's `char::is_numeric`) knows and its regex doesn't (ENGINE.md,
+    *Tokenizer*).
+    - **Rejected: the latest Unicode (18.0.0).** It disagrees with HF on 17,467 code points
+      (letters and numbers assigned since 16.0), so for those characters find would split text
+      differently from the reference and no reference vectors could check them.
 - **Weights: a standard GGUF with standard ggml types** (Q8_0, Q5_0 or Q4_0: int8, int5 or int4 in
   blocks of 32 with an fp16 scale). Either a published file pinned to its repo commit, or one made once with
   llama.cpp's converter and quantizer at a pinned version. No format or quantizer of our own: so

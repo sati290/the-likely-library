@@ -110,6 +110,20 @@ process, since llama.dll's C runtime doesn't see later `os.environ` changes). `-
 into files tagged `.rot`. `trace` needs the release `likely` binary and prints, tensor by tensor,
 how far the two runs are apart, up to the first Q8_0 rounding that differs.
 
+## `unicode_tables.py` and `tokenizer_vectors.py`: the tokenizer (Phase 2)
+
+```sh
+python tools/unicode_tables.py                      # engine/likely-engine/src/tokenizer/unicode.rs
+python tools/tokenizer_vectors.py                   # engine/likely-engine/tests/tokenizer_vectors.txt
+```
+
+`unicode_tables.py` uses only the standard library. It downloads the pinned Unicode version's
+`UnicodeData.txt` and `PropList.txt` into `.cache/ucd/`, checks their SHA-256s, and writes the
+pre-tokenizer's class table. `tokenizer_vectors.py` needs the venv, the 135M source and its Q8_0
+GGUF. It tokenizes its texts with HF `tokenizers` and the pinned llama.cpp, and compares the
+class table with HF's on every code point. Both files are committed; what they hold and why:
+docs/ENGINE.md, *Tokenizer*.
+
 ## The Python environment
 
 `tools/` is a uv project (`pyproject.toml`, `uv.lock`, `.python-version`): llama.cpp's converter
