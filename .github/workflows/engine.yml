@@ -33,7 +33,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: engine
-      - uses: bytecodealliance/actions/wasmtime/install@v1
+      - uses: bytecodealliance/actions/wasmtime/setup@v1
         with:
           version: v${{ env.WASMTIME_VERSION }}
       - name: Format
