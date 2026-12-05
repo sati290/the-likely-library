@@ -2,7 +2,7 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "library",
+      "name": "poc-library",
       "runtimeExecutable": "python",
       "runtimeArgs": [
         "-m",
