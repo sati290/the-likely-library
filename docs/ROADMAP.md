@@ -183,7 +183,7 @@ Builds on Phase 1's crates (ENGINE.md), following DESIGN.md (*Coder*, *Determini
 - [x] **Tokenizer** from the GGUF metadata (ENGINE.md, *Tokenizer*): a hand-written
   pre-tokenizer, and Unicode tables from our own script. Its vectors come from HF `tokenizers`
   and need the real GGUF, since the tiny test model can't carry the 49k vocabulary. Found on the
-  way: some bytes have no token, so find refuses texts that hold them (DESIGN.md, *Model and
+  way: some bytes have no token, and find drops them as HF does (DESIGN.md, *Model and
   weights*).
 - [x] **Coder:** a port of `coder.js`'s algorithm with `num-bigint`, tested without the model,
   against `coder.js` on synthetic frequency tables (ENGINE.md, *Coder*).

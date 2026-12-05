@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use likely_engine::gguf::Gguf;
-use likely_engine::tokenizer::{NoToken, Tokenizer, pre_tokenize};
+use likely_engine::tokenizer::{Tokenizer, pre_tokenize};
 
 /// The tokenizer, read once for all tests.
 fn tokenizer() -> &'static Tokenizer {
@@ -32,8 +32,6 @@ struct Vector {
     pieces: Vec<usize>,
     /// HF's ids.
     ids: Vec<u32>,
-    /// Where the engine refuses the text, if it does (a byte no token has).
-    refused: Option<usize>,
 }
 
 fn nums<T: std::str::FromStr<Err: std::fmt::Debug>>(s: &str, sep: char) -> Vec<T> {
@@ -55,12 +53,11 @@ fn vectors() -> Vec<Vector> {
         .filter(|l| !l.starts_with('#'))
         .map(|l| {
             let f: Vec<&str> = l.split('\t').collect();
-            assert_eq!(f.len(), 4, "{l:?}");
+            assert_eq!(f.len(), 3, "{l:?}");
             Vector {
                 text: String::from_utf8(hex(f[0])).unwrap(),
                 pieces: nums(f[1], ' '),
                 ids: nums(f[2], ' '),
-                refused: (!f[3].is_empty()).then(|| f[3].parse().unwrap()),
             }
         })
         .collect()
@@ -82,6 +79,7 @@ fn missing_bytes() -> Vec<u8> {
 fn matches_hf_tokenizers() {
     let t = tokenizer();
     assert_eq!(t.n_tokens(), 49_152);
+    let missing = missing_bytes();
     let vs = vectors();
     assert!(vs.len() >= 200);
     let mut ids = vec![];
@@ -90,19 +88,11 @@ fn matches_hf_tokenizers() {
         pre_tokenize(&v.text, |p| pieces.push(p.len()));
         assert_eq!(pieces, v.pieces, "pieces of {:?}", v.text);
         ids.clear();
-        if let Some(at) = v.refused {
-            assert_eq!(
-                t.encode(&v.text, &mut ids),
-                Err(NoToken { at }),
-                "{:?}",
-                v.text
-            );
-            assert!(ids.is_empty());
-            continue;
-        }
-        t.encode(&v.text, &mut ids).unwrap();
+        t.encode(&v.text, &mut ids);
         assert_eq!(ids, v.ids, "tokens of {:?}", v.text);
-        assert_eq!(t.decode(&ids), v.text.as_bytes(), "bytes of {:?}", v.text);
+        // The text's bytes, less those no token has.
+        let kept: Vec<u8> = v.text.bytes().filter(|b| !missing.contains(b)).collect();
+        assert_eq!(t.decode(&ids), kept, "bytes of {:?}", v.text);
     }
 }
 
@@ -114,21 +104,24 @@ fn control_and_byte_tokens() {
     assert_eq!(t.token_bytes(16), b"<empty_output>");
     let missing = missing_bytes();
     assert_eq!(missing.len(), 21);
-    // Each ASCII character is one token, which decodes to it, except those with none.
+    // Each ASCII character is one token, which decodes to it, except those with none: dropped.
     for b in 0..0x80u8 {
         let mut ids = vec![];
-        let r = t.encode(std::str::from_utf8(&[b]).unwrap(), &mut ids);
+        t.encode(std::str::from_utf8(&[b]).unwrap(), &mut ids);
         if missing.contains(&b) {
-            assert_eq!(r, Err(NoToken { at: 0 }));
+            assert!(ids.is_empty());
         } else {
             assert_eq!(ids.len(), 1);
             assert_eq!(t.token_bytes(ids[0]), [b]);
         }
     }
-    // Planes 4 to 11 (lead bytes 0xf1, 0xf2) have no token; the error points at the character.
-    let mut ids = vec![];
-    let at = |at| Err(NoToken { at });
-    assert_eq!(t.encode("ab\u{3ffff}\u{40000}", &mut ids), at(6));
-    assert_eq!(t.encode("\u{bffff}", &mut ids), at(0));
-    t.encode("\u{c0000}", &mut ids).unwrap();
+    // Planes 4 to 11 (lead bytes 0xf1, 0xf2): the lead byte has no token, the rest do.
+    let decoded = |s: &str| {
+        let mut ids = vec![];
+        t.encode(s, &mut ids);
+        t.decode(&ids)
+    };
+    assert_eq!(decoded("\u{40000}"), &"\u{40000}".as_bytes()[1..]);
+    assert_eq!(decoded("\u{bffff}"), &"\u{bffff}".as_bytes()[1..]);
+    assert_eq!(decoded("\u{c0000}"), "\u{c0000}".as_bytes());
 }

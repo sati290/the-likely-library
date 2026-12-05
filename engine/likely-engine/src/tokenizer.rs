@@ -22,12 +22,6 @@ pub struct Tokenizer {
     merges: Vec<(u64, u32, u32)>,
 }
 
-/// A text holding a byte no token has; `at` is the byte offset of the character holding it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct NoToken {
-    pub at: usize,
-}
-
 fn pair(left: u32, right: u32) -> u64 {
     (left as u64) << 32 | right as u64
 }
@@ -136,21 +130,10 @@ impl Tokenizer {
     }
 
     /// The standard tokenization of `text`, appended to `out`. Special-token strings are plain
-    /// text here. A text holding a byte no token has is refused (DESIGN.md, *Model and weights*),
-    /// and `out` is left as it was.
-    pub fn encode(&self, text: &str, out: &mut Vec<u32>) -> Result<(), NoToken> {
-        if let Some(at) = text
-            .bytes()
-            .position(|b| self.byte_token[b as usize].is_none())
-        {
-            let at = (0..=at)
-                .rev()
-                .find(|&i| text.is_char_boundary(i))
-                .unwrap_or(0);
-            return Err(NoToken { at });
-        }
+    /// text here. Bytes no token has are dropped, as HF `tokenizers` does (DESIGN.md, *Model and
+    /// weights*).
+    pub fn encode(&self, text: &str, out: &mut Vec<u32>) {
         pre_tokenize(text, |piece| self.bpe(piece.as_bytes(), out));
-        Ok(())
     }
 
     /// The merge for a pair of tokens: its rank and the merged token.
@@ -162,17 +145,23 @@ impl Tokenizer {
         Some((self.merges[i].1, self.merges[i].2))
     }
 
-    /// One pre-tokenizer piece (every byte has a token: `encode` checked): its bytes as
-    /// single-byte tokens, then the lowest-ranked adjacent pair merged, the leftmost on ties,
-    /// until no pair has a merge.
+    /// One pre-tokenizer piece: its bytes as single-byte tokens (bytes no token has dropped, so
+    /// their neighbours can merge, as in HF), then the lowest-ranked adjacent pair merged, the
+    /// leftmost on ties, until no pair has a merge.
     fn bpe(&self, word: &[u8], out: &mut Vec<u32>) {
-        let token = |b: u8| self.byte_token[b as usize].expect("encode checked every byte");
-        let n = word.len();
-        if n == 1 {
-            out.push(token(word[0]));
+        if let [b] = word {
+            out.extend(self.byte_token[*b as usize]);
             return;
         }
-        let mut ids: Vec<u32> = word.iter().map(|&b| token(b)).collect();
+        let mut ids: Vec<u32> = word
+            .iter()
+            .filter_map(|&b| self.byte_token[b as usize])
+            .collect();
+        let n = ids.len();
+        if n < 2 {
+            out.extend_from_slice(&ids);
+            return;
+        }
         // Live symbols form a linked list over positions; `n` ends it, `usize::MAX` starts it
         // (in `prev`) or marks a merged-away symbol (in `next`).
         let mut next: Vec<usize> = (1..=n).collect();
@@ -371,7 +360,7 @@ mod tests {
 
     fn encode(t: &Tokenizer, text: &str) -> Vec<u32> {
         let mut v = vec![];
-        t.encode(text, &mut v).unwrap();
+        t.encode(text, &mut v);
         v
     }
 
@@ -393,8 +382,12 @@ mod tests {
         let tokens = || bytes.iter().map(|s| s.as_str());
         assert!(Tokenizer::new(tokens(), ["a b"].into_iter()).is_err());
         assert!(Tokenizer::new(tokens().chain(["\u{2000}"]), [].into_iter()).is_err());
-        let t = Tokenizer::new(tokens().skip(1), [].into_iter()).unwrap(); // no token for byte 0
-        assert_eq!(t.encode("ab\u{0}", &mut vec![]), Err(NoToken { at: 2 }));
+        // No token for byte 0 (ids shift down by one; 255 is "!!"): dropped, and its neighbours in
+        // a piece merge.
+        let t = Tokenizer::new(tokens().skip(1).chain(["!!"]), ["! !"].into_iter()).unwrap();
+        assert_eq!(encode(&t, "ab\u{0}"), [b'a' as u32 - 1, b'b' as u32 - 1]);
+        assert_eq!(encode(&t, "!\u{0}!"), [255]);
+        assert_eq!(encode(&t, "\u{0}"), []);
     }
 
     #[test]

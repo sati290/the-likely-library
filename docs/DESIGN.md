@@ -57,8 +57,8 @@ What follows from that:
   shortest address for free; the end-of-text page shows it.
 - **Every address has a document and every text (up to the cap) has an address.** Not
   one-to-one: many addresses share a document, as in the original. The exception is a text that
-  holds a byte no token has (*Model and weights*, *Tokenizer*). No document holds such a text,
-  so find refuses it and points at the first such character.
+  holds a byte no token has (*Model and weights*, *Tokenizer*): no document holds it, and find
+  gives the address of the text without those bytes.
 - **Layout:** sub-intervals in **token-id order**. There is no ordering of addresses to browse
   (no first page, no "next address"): see the rejected experiments at the end.
 - **Quirk:** end-of-text is token 0, so it owns the bottom of every interval. The empty address
@@ -182,10 +182,12 @@ the tokenizer), engine commit (every kernel's operation order, `exp`), coder con
     - 0xf1 and 0xf2, which start U+40000–U+BFFFF (planes 4–11, all unassigned);
     - six C0 controls: U+0004, U+0006, U+0013, U+0014, U+0016 and U+001D.
 
-    No token holds them, so no document does either.
-  - **Rejected: dropping those bytes,** as HF `tokenizers` and llama.cpp do. Find would then
-    silently return the address of a different text. Find refuses the text instead and points at
-    the first such character, so the app can say why (or offer to drop them).
+    No token holds them, so no document does either. Find drops them, as HF `tokenizers` and
+    llama.cpp do: they aren't an interesting part of any text, and find then works on every
+    input.
+  - **Rejected: refusing such a text** and pointing at the first such character. It kept find
+    exact, but made the worker protocol and the app carry an error for characters nobody types
+    on purpose.
   - **Unicode tables:** the version the reference has, 16.0.0, so that find splits text as HF
     does (the 13 code points where even that differs: ENGINE.md, *Tokenizer*).
     - **Rejected: the latest Unicode (18.0.0).** It disagrees with HF on 17,467 code points
@@ -296,8 +298,7 @@ the operation order, is in [ENGINE.md](ENGINE.md).
   reason is in ENGINE.md, *Our own code, and why*.
 - **GGUF loader:** ours or a light crate; parsing doesn't touch the numerics.
 - **API, deliberately thin:** `Document { open(address), step() -> (bytes, bits) }`,
-  `encode(text) -> address` (or where the text can't be written: *Model and weights*),
-  `fingerprint`. Pages are the app's business, not the engine's.
+  `encode(text) -> address`, `fingerprint`. Pages are the app's business, not the engine's.
 - **Runs in a Web Worker** with a pull-based protocol: `load` (progress), `open(addr)`, `next`
   (streams `{bytes, bits}` per token), `stop`, `find(text)`, `selftest`. The UI thread never
   blocks.
