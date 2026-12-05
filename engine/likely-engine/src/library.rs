@@ -56,10 +56,12 @@ impl<F: Forward> Library<F> {
     }
 
     /// A decoder with its own KV cache for the cap (allocated here, once), no document open yet.
+    /// The cap stays the one it was made with.
     pub fn decoder(&self) -> Decoder<F::State> {
         Decoder {
             st: self.model.state(self.cap),
             freqs: Freqs::new(self.model.cfg().vocab),
+            cap: self.cap,
             coder: None,
             next: EOT,
             tokens: 0,
@@ -72,6 +74,7 @@ impl<F: Forward> Library<F> {
         Encoder {
             st: self.model.state(self.cap),
             freqs: Freqs::new(self.model.cfg().vocab),
+            cap: self.cap,
             coder: IntervalEncoder::default(),
             syms: Vec::new(),
             done: 0,
@@ -106,6 +109,8 @@ pub struct Token<'l> {
 pub struct Decoder<S> {
     st: S,
     freqs: Freqs,
+    /// The library's cap, which `st`'s KV cache is sized for.
+    cap: usize,
     /// `None` until [`Decoder::open`].
     coder: Option<IntervalDecoder>,
     /// The token to run next: end-of-text first, then the last one decoded.
@@ -155,7 +160,7 @@ impl<S: State> Decoder<S> {
         } else {
             self.tokens += 1;
             self.next = id;
-            if self.tokens == lib.cap {
+            if self.tokens == self.cap {
                 self.end = Some(End::Cap);
             }
         }
@@ -210,6 +215,8 @@ pub struct Found {
 pub struct Encoder<S> {
     st: S,
     freqs: Freqs,
+    /// The library's cap, which `st`'s KV cache is sized for.
+    cap: usize,
     coder: IntervalEncoder,
     /// End-of-text (the token every document starts from), the text's tokens, and end-of-text
     /// again unless they reach the cap; empty when idle. Each step runs one and codes the next.
@@ -235,14 +242,14 @@ impl<S: State> Encoder<S> {
         self.syms.push(EOT);
         self.dropped = lib.tokenizer.encode(text, &mut self.syms);
         self.tokens = self.syms.len() - 1;
-        if self.tokens > lib.cap {
+        if self.tokens > self.cap {
             self.syms.clear();
             return Err(TooLong {
                 tokens: self.tokens,
-                cap: lib.cap,
+                cap: self.cap,
             });
         }
-        if self.tokens < lib.cap {
+        if self.tokens < self.cap {
             self.syms.push(EOT);
         }
         self.st.reset();

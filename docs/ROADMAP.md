@@ -189,12 +189,9 @@ Builds on Phase 1's crates (ENGINE.md), following DESIGN.md (*Coder*, *Determini
   against `coder.js` on synthetic frequency tables (ENGINE.md, *Coder*).
   - [x] **Reviewed:** the coder must be consistent with itself, not with the POC; it keeps the
     POC's algorithm since nothing in it needs changing (DESIGN.md, *Coder*).
-- [x] **API and native CLI** (ENGINE.md, *API*, *Crates*): the forward pass split into shared
-  weights and a `State` per document; a `Library` with `Decoder` and `Encoder` slots, each with
-  its own KV cache, holding the document rules (start at token 0, stop at end-of-text or the
-  4,096 cap; find appends end-of-text below the cap: DESIGN.md, *Mapping*); `likely decode` and
-  `likely encode`. Tested on the tiny model. Left for the real model's test vectors (*Tests*,
-  below), which the CLI generates.
+- [x] **API and native CLI** (ENGINE.md, *API*, *Crates*): decoders and encoders with their own
+  state, the document rules in the engine, `likely decode` and `likely encode`; tested on the tiny
+  model. The real model's test vectors, which the CLI generates, are left to *Tests* (below).
 - [x] **Tiny test model in the repo,** written as a GGUF with `gguf-py` by a script
   (`tools/tiny.py`, 81 KB), with llama.cpp's logits on it. With it, tests for the `likely`
   commands that run a model: `logits`, `ppl`, `bench`, `fingerprint`, `trace`; and the engine's
@@ -245,7 +242,7 @@ prove the engine, the worker, the hosting and the app logic together before any 
   back/forward, keyboard keys, cuts on characters. Prefetch waits for Phase 5. The URL carries a
   development edition tag (`e=dev`); Phase 6 makes it `v1`.
 - [ ] **How many KV slots the app holds:** one decoder, and an encoder only for a find, or both
-  at once (about 245 MB with 135M, over the 200 MB budget): DESIGN.md, *Memory*.
+  at once, over the memory budget (DESIGN.md, *Memory*).
 - [ ] Per-token bits available to the page (a plain number or `title` is enough here).
 - [ ] **App logic separate from the DOM:** a state machine (states as in design/UI.md) plus a thin
   view. Phase 5 swaps the view; the logic, tested with Vitest, stays.
