@@ -116,7 +116,7 @@ go/no-go is about the engine, at the model chosen here).
 
 A `runq.c`-style forward pass for SmolLM2-135M Q8_0 in Rust, checked against llama.cpp and timed in
 browsers. The engine details (crates, kernels, operation order, KV layout) and the go/no-go criteria
-with how each is checked are in [ENGINE.md](ENGINE.md) (*Validation*); results go there too. Parser,
+with how each is checked are in [ENGINE.md](ENGINE.md) (*Validation*); results in [ENGINE-SPIKE.md](ENGINE-SPIKE.md). Parser,
 kernels and forward pass, the native CLI and the WASM crate are the start of the real engine, which
 later phases extend. Tokenizer and coder wait for Phase 2: the spike feeds token ids tokenized by
 llama.cpp.
@@ -138,7 +138,7 @@ llama.cpp.
 8. [x] **Speed and memory** (criteria 5 and 6): native 1 and 4 threads, WASM 1 thread (it stays one: 4 if
    `-Zbuild-std` threads work, ENGINE.md, *WASM build*), against the POC baseline (DESIGN.md,
    *Baseline measurements*).
-9. [x] **Decide** go/no-go: results in ENGINE.md, the decision in DESIGN.md (*Engine*), and the
+9. [x] **Decide** go/no-go: results in [ENGINE-SPIKE.md](ENGINE-SPIKE.md), the decision in DESIGN.md (*Engine*), and the
    spike's open choices (`exp` precision, RoPE angles, block order, WASM threads) settled.
 
 **Go** when ENGINE.md's six criteria (*Validation*) hold. **No-go** falls back to llama.cpp/ggml in

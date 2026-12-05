@@ -222,14 +222,14 @@ Our own forward pass in Rust, compiled natively and to WASM: about `llama2.c`'s 
 (1–2k lines). Quantization, coder and tokenizer are in the same crate. How it computes, down to
 the operation order, is in [ENGINE.md](ENGINE.md).
 
-- **Go (Phase 1, 2026-12-05):** the spike met all six criteria (ENGINE.md, *Spike results*),
+- **Go (Phase 1, 2026-12-05):** the spike met all six criteria ([ENGINE-SPIKE.md](ENGINE-SPIKE.md)),
   Firefox's fingerprint still to check. The fallback below isn't needed.
   - **WASM stays one thread:** it is fast enough, and threads would need an unstable
     `-Zbuild-std` build for every edition.
   - **Rejected criterion: "mean KL to llama.cpp's Q8_0 run at most a tenth of its KL to F32".**
     No engine meets it without copying ggml's exact float order (FMA, 8-lane AVX2 sums), which
     we refuse for determinism. A last-bit difference eventually lands an activation on a Q8_0
-    rounding near-tie (on token 0, first in layer 3: ENGINE.md, *Spike results*); one value then
+    rounding near-tie (on token 0, first in layer 3: [ENGINE-SPIKE.md](ENGINE-SPIKE.md)); one value then
     moves by a whole quantization step, and from there the two runs carry independent rounding
     noise, as far apart as each is from f32. The criterion now checks agreement up to the first
     differing rounding, and that our quantization is no worse than llama.cpp's against f32
