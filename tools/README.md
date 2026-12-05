@@ -64,9 +64,18 @@ each file pinned by an immutable URL and its SHA-256, downloaded once into `.cac
 - **Bits per token** is log₂ of `llama-perplexity`'s final estimate, at context 4,096 with flash
   attention, once with an f16 KV cache and once with Q8_0 (the F32 references: f16 only). With
   `--ctx`, at other contexts as well (f16 only): at context c, scored tokens see c/2 to c−1
-  tokens. The report then adds a table of bits per token by context. Each context scores
-  different text across joined documents, so small differences between contexts aren't reliable
-  (MODEL-CHOICE.md, *Bits per token by context*).
+  tokens. The report then adds a table of bits per token by context. **Comparing contexts is
+  rough**, unlike comparing GGUFs at one context, which score the same tokens:
+  - Each context scores different text. llama-perplexity cuts a slice into whole chunks of c
+    tokens, drops the remainder and scores the second half of each chunk, so every context
+    scores a different half of the corpus and drops a different tail (`code`: 124 chunks at 512,
+    7 at 8,192).
+  - A slice is several documents joined end to end, so a long context often reaches back into an
+    unrelated document, which a library document never does.
+
+  Large steps between contexts are real; differences of a few hundredths of a bit per token are
+  within these effects (MODEL-CHOICE.md, *Bits per token by context*). Cost by position from
+  token 0, within each document, would need a measurement of its own.
 - **Samples** start from token 0, as every document does, and draw at temperature 1 with nothing
   else (no top-k, top-p or penalties). `llama-completion` can't do that (it stops at once on a
   prompt that ends in end-of-text), so `measure.py` calls the pinned build's `llama.dll` through
