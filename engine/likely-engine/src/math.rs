@@ -305,4 +305,77 @@ mod tests {
         assert_eq!(dexp(0.0), 1.0);
         assert_eq!(dexp(-51.0), 0.0);
     }
+
+    /// Golden values for `dexp`, computed once by `poc/coder.js`'s `dexp`: a regression check of
+    /// ours, not a promise to match the POC (ROADMAP, *Coder*). Bit patterns (x, dexp(x)): edges,
+    /// both sides of k's rounding boundaries (x = −(k − ½)·ln 2), and pseudo-random x in
+    /// (−50, 0]. Made with Deno:
+    ///
+    /// ```js
+    /// const { dexp } = await import("file:///…/poc/coder.js");
+    /// const xs = [0, -0, -1e-300, -1e-9, -0.1, -0.5, -1, -2.5, -10, -20.000001, -33.3,
+    ///   -49.999999, -50, -50.000001, -51, -700];
+    /// for (const k of [1, 2, 17, 36, 71, 72]) {
+    ///   const b = -(k - 0.5) * Math.LN2; xs.push(b, b + 1e-12, b - 1e-12); }
+    /// let s = 12345;
+    /// for (let i = 0; i < 10; i++) { s = (s * 1103515245 + 12345) % 2147483648;
+    ///   xs.push(-50 * s / 2147483648); }
+    /// const dv = new DataView(new ArrayBuffer(8));
+    /// const hex = (v) => { dv.setFloat64(0, v);
+    ///   return "0x" + dv.getBigUint64(0).toString(16).padStart(16, "0"); };
+    /// for (const x of xs) console.log(`(${hex(x)}, ${hex(dexp(x))}),`);
+    /// ```
+    #[test]
+    fn dexp_golden() {
+        let golden: [(u64, u64); 44] = [
+            (0x0000000000000000, 0x3ff0000000000000),
+            (0x8000000000000000, 0x3ff0000000000000),
+            (0x81a56e1fc2f8f359, 0x3ff0000000000000),
+            (0xbe112e0be826d695, 0x3fefffffff768fa1),
+            (0xbfb999999999999a, 0x3fecf46d99d52b3a),
+            (0xbfe0000000000000, 0x3fe368b2fc6f960a),
+            (0xbff0000000000000, 0x3fd78b56362cef38),
+            (0xc004000000000000, 0x3fb50385c094f425),
+            (0xc024000000000000, 0x3f07cd79b5647c9a),
+            (0xc034000010c6f7a1, 0x3e21b4852ce8568d),
+            (0xc040a66666666666, 0x3cef165bb9b59d94),
+            (0xc048fffff79c8430, 0x3b6d257f3d7d1ddf),
+            (0xc049000000000000, 0x3b6d257d547e083f),
+            (0xc049000008637bd0, 0x0000000000000000),
+            (0xc049800000000000, 0x0000000000000000),
+            (0xc085e00000000000, 0x0000000000000000),
+            (0xbfd62e42fefa39ef, 0x3fe6a09e667f3bcc),
+            (0xbfd62e42fef9f391, 0x3fe6a09e667f54ae),
+            (0xbfd62e42fefa804d, 0x3fe6a09e667f22ec),
+            (0xbff0a2b23f3bab73, 0x3fd6a09e667f3bcd),
+            (0xbff0a2b23f3b99db, 0x3fd6a09e667f54ae),
+            (0xbff0a2b23f3bbd0b, 0x3fd6a09e667f22ec),
+            (0xc026dfb516f20bbe, 0x3ee6a09e667f3bd4),
+            (0xc026dfb516f2098b, 0x3ee6a09e667f54b6),
+            (0xc026dfb516f20df1, 0x3ee6a09e667f22f3),
+            (0xc0389b5252dd9845, 0x3db6a09e667f3bd5),
+            (0xc0389b5252dd972c, 0x3db6a09e667f54ab),
+            (0xc0389b5252dd995e, 0x3db6a09e667f22fe),
+            (0xc0486ef5ccdfa3d1, 0x3b86a09e667f3be3),
+            (0xc0486ef5ccdfa344, 0x3b86a09e667f54d0),
+            (0xc0486ef5ccdfa45e, 0x3b86a09e667f22f6),
+            (0xc048c7aed8db8cb9, 0x3b76a09e667f3bd8),
+            (0xc048c7aed8db8c2c, 0x3b76a09e667f54c4),
+            (0xc048c7aed8db8d46, 0x3b76a09e667f22ea),
+            (0xc04060fc649c0000, 0x3cfabc015bc162b6),
+            (0xc02e7b3f40000000, 0x3e90230d21c8afa9),
+            (0xc03f9fc9e0000000, 0x3d14c364c717e9a9),
+            (0xc048e5a390000000, 0x3b71e7eabbac1ef5),
+            (0xc040fc8db0000000, 0x3cdfb7b8e9e0c756),
+            (0xc040d3fd50000000, 0x3ce5c5acfc5e91ca),
+            (0xc0214511c0000000, 0x3f274dae4b8ff424),
+            (0xc046144d1c800000, 0x3bf398f9a3844c1f),
+            (0xc041ae8d76000000, 0x3cbf94b0cf43c20e),
+            (0xc044b0389e000000, 0x3c33c7c889bde284),
+        ];
+        for (x, want) in golden {
+            let x = f64::from_bits(x);
+            assert_eq!(dexp(x).to_bits(), want, "dexp({x:e})");
+        }
+    }
 }
