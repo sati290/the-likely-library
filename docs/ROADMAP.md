@@ -172,8 +172,10 @@ Builds on Phase 1's crates (ENGINE.md), following DESIGN.md (*Coder*, *Determini
   - [x] **`weights.py upload`** over the S3 API (boto3, multipart), skipping keys already there,
     with a token scoped to object writes, and **`weights.py download`**, standard library only.
     The record marks what's published (`publish = true`); R2's URL and keys stay out of the repo
-    (DESIGN.md, *Stack and hosting*). Tested against a local S3 mock and HTTP server only.
-  - [ ] **Run the upload** with a real token, and check `download` against the r2.dev URL.
+    (DESIGN.md, *Stack and hosting*).
+  - [x] **Run the upload** (2026-12-06): the 135M Q8_0 GGUF and its license public, the 135M
+    source's 9 files archived; a second run skips all 11. `download` from r2.dev gives the
+    pinned hash, served with the right type and an immutable `Cache-Control`.
   - [ ] **The URL as a CI variable** (`LIKELY_R2_URL`, `vars.LIKELY_R2_URL`), with the drift check below.
 
   Without the Worker (2.5), CI reads the bucket's `r2.dev` URL
