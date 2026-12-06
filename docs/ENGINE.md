@@ -1,13 +1,13 @@
 # The Likely Library: engine
 
 How the Rust engine (`engine/`) works, down to the operation order: the detail that would crowd
-[DESIGN.md](DESIGN.md). DESIGN.md says *what* the engine must guarantee and *why* (*Coder*,
-*Engine*, *Determinism and editions*, *Model and weights*, *Memory*); this file says *how*. The plan
-and its status are in [ROADMAP.md](ROADMAP.md).
+the design notes. They say *what* the engine must guarantee and *why* ([DESIGN.md](DESIGN.md),
+*Coder* and *Determinism and editions*; [MODEL.md](MODEL.md); [RUNTIME.md](RUNTIME.md)); this
+file says *how*. The plan and its status are in [ROADMAP.md](ROADMAP.md).
 
 **Status:** Phase 1 (engine spike) done, except the Firefox check ([ENGINE-SPIKE.md](ENGINE-SPIKE.md)). Its open
-choices are settled below. Rejected ideas go in DESIGN.md, except crates checked and not used:
-*Our own code, and why*.
+choices are settled below. Rejected ideas go in the design notes (DESIGN.md and the topic files it lists), except crates
+checked and not used: *Our own code, and why*.
 
 ## Crates
 
@@ -107,14 +107,14 @@ tokenizes; decoding only looks up each token's bytes (DESIGN.md, *Determinism an
   from **Unicode 16.0.0**'s `UnicodeData.txt` (letter: Lu Ll Lt Lm Lo; number: Nd Nl No) and
   `PropList.txt` (`White_Space`). The UCD files are pinned by SHA-256. The table is 1,610 runs of
   `start << 2 | class` (6.4 KB), searched by binary search. 16.0.0 is what HF's regex engine
-  (Oniguruma) has (DESIGN.md, *Model and weights*). `tools/tokenizer_vectors.py` compares every
+  (Oniguruma) has (MODEL.md, *Model and weights*). `tools/tokenizer_vectors.py` compares every
   code point's class with HF's. They differ only on 13 digits new in Unicode 17 (U+11DE0–U+11DE9
   and U+16FF4–U+16FF6), which HF's `Digits` (Rust's `char::is_numeric`) splits off and its regex
   doesn't know.
 - **BPE,** per piece: one token per byte, then repeatedly merge the adjacent pair with the lowest
   rank, the leftmost on ties, until no pair has a merge. A heap of candidate merges over a
   linked list of symbols does this; entries made stale by an earlier merge are skipped.
-- **Bytes no token has** (DESIGN.md, *Model and weights*) are dropped, as HF does: the
+- **Bytes no token has** (MODEL.md, *Model and weights*) are dropped, as HF does: the
   pre-tokenizer still sees them, then BPE leaves them out of the piece before merging, so their
   neighbours in the piece can merge. llama.cpp drops them only after merging, so they keep their
   neighbours apart (`==`, U+0004, `==`: one token `====` in HF, two `==` in llama.cpp).
@@ -198,8 +198,8 @@ Every float operation happens in one fixed order, the same natively and in WASM,
   independent jobs for threads.
 - **No KV rotation.** llama.cpp (from the `v1.1.1` we pin) rotates Q, K and V by a 64 × 64
   Hadamard matrix before a quantized KV cache, and the attention output back
-  (`LLAMA_ATTN_ROT_DISABLE` turns it off). It buys nothing measurable here (DESIGN.md, *Explored
-  and rejected*), so we don't; our reference dumps run llama.cpp with it off.
+  (`LLAMA_ATTN_ROT_DISABLE` turns it off). It buys nothing measurable here (MODEL.md, *Quantization
+  scheme*), so we don't; our reference dumps run llama.cpp with it off.
 - **`exp`:** ours, in f32, the coder's `dexp` scheme cut down: 0 below −87 and +∞ above 88
   (so `2^k` is always a normal f32); `k = round_even(x / ln 2)`, `r = (x − k·LN2_HI) − k·LN2_LO`
   (`LN2_HI` with 16 significant bits, so `k·LN2_HI` is exact), Taylor to r⁷ by Horner, times

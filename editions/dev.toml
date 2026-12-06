@@ -1,7 +1,7 @@
 # Edition record: dev (development, no stable addresses).
 #
 # What defines the weights: pinned sources, a pinned llama.cpp, and the commands that turn one into
-# the other. `tools/weights.py` fetches, builds and checks against this file (docs/DESIGN.md,
+# the other. `tools/weights.py` fetches, builds and checks against this file (docs/MODEL.md,
 # *Model and weights*). Phase 0.5 picked 135M Q8_0; every candidate stays listed, so the
 # measurements can be rerun.
 
