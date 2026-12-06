@@ -165,7 +165,8 @@ Access comes from wrangler's login, read with `wrangler auth token` (wrangler 4,
 2025; installed globally, or found by `npx` where it's installed), or from `CLOUDFLARE_API_TOKEN`
 if set (an account token with Workers R2 Storage: Edit). The account is `CLOUDFLARE_ACCOUNT_ID`,
 or the only one the login can see. Otherwise standard library only, so any Python 3.11+ runs it.
-It prints the public bucket's r2.dev URL.
+It prints the public bucket's r2.dev URL, which since the first run (2026-12-06) is
+`https://pub-95d445dc40a740e89d0d230dff62ec4a.r2.dev`.
 
 ## The Python environment
 

@@ -167,8 +167,9 @@ Builds on Phase 1's crates (ENGINE.md), following DESIGN.md (*Coder*, *Determini
   every hash still checked.
   - [x] **The buckets:** `tools/cloudflare.py` (DESIGN.md, *Stack and hosting*), an idempotent
     setup run by hand: `likely-editions` public on r2.dev, `likely-sources` private, each with
-    an indefinite lock on its prefix. Tested against a mock of the API only.
-  - [ ] **Run it** on the real account, and record the r2.dev URL it prints.
+    an indefinite lock on its prefix.
+  - [x] **Run it** on the real account (2026-12-06): both buckets created, locked; the public
+    URL is in `tools/README.md`.
   - [ ] **`weights.py upload`** over the S3 API (boto3, multipart), skipping keys already there,
     with a token scoped to object writes; **fetch from R2**. Without the Worker (2.5), CI reads the bucket's `r2.dev` URL
   (rate-limited, fine with CI's cache). ggml-org's file has the same tensors, but its metadata
