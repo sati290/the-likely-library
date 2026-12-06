@@ -149,6 +149,10 @@ the tokenizer), engine commit (every kernel's operation order, `exp`), coder con
 - **Editions live apart from app deploys:** each edition's GGUF and engine `.wasm` sit in R2 under
   immutable, hash-named keys (`editions/v1/<sha256>.bin`); an app deploy can't change them. An
   old edition's engine is served for as long as the app still speaks its worker protocol.
+  Immutable is enforced, not only a convention: an indefinite R2 bucket lock on `editions/`
+  stops any object there being overwritten or deleted. Hash-named keys mean a correct upload
+  never overwrites. The cost: the dev edition's GGUFs stay forever too, one per rebuild that
+  changes a hash, which is rare and cheap at R2's storage price.
 - **Don't trust the bytes in transit:** the client checks the weights' hash after download.
 
 ## Model and weights
@@ -448,6 +452,34 @@ editions) have no such case yet.
 - **The GGUF is served uncompressed** (`application/octet-stream`): compression on the fly would
   drop `Content-Length` and break range requests. App assets may be compressed.
 - **No byte-changing optimisations:** Rocket Loader and the like stay off.
+- **Cloudflare set up from the repo, by the smallest means:** the planned setup is one DNS zone,
+  two R2 buckets and one Worker, and it isn't expected to change.
+  - The Worker, its R2 binding, the headers and the custom domain (with its DNS record) go in
+    `wrangler.jsonc` (Phase 2.5).
+  - The buckets go in `tools/cloudflare.py` (`tools/README.md`): run by hand, every step
+    idempotent (create if missing; the r2.dev switch and the lock rules are PUTs that set the
+    whole value), so running it again changes nothing. Public `likely-editions` (r2.dev on,
+    `editions/` locked) and private `likely-sources` (r2.dev off, `sources/` locked). Standard
+    library only; wrangler's config can't express r2.dev access or locks. Access is wrangler's
+    login (`wrangler auth token`), so there's no token to create and store by hand;
+    `CLOUDFLARE_API_TOKEN` still works where there's no login.
+  - The objects aren't infrastructure: the edition record already says what should exist and
+    its hash, so the upload belongs to `weights.py`.
+  - Adding the zone is a one-time step done by hand, since the registrar's nameservers change
+    anyway.
+  - **Rejected: OpenTofu / Terraform** (Cloudflare provider v5, which has R2 buckets, locks and
+    r2.dev). A new binary and a state file for about five resources, and a bootstrap problem:
+    state kept in R2 needs a bucket created by hand before the tool can run. The Worker would
+    still be best left to wrangler, so two places would describe the setup. Worth reconsidering
+    if it grows (more DNS, WAF rules, several zones).
+  - **Rejected: our own check/apply tool** (desired state in a TOML, a diff against the live
+    settings). Its one gain is noticing changes made in the dashboard, which for a config that
+    doesn't change isn't worth writing; running the setup again resets them.
+  - **Rejected: Pulumi and Alchemy:** the same as OpenTofu, with a heavier engine or a younger
+    tool.
+  - **Rejected: wrangler's commands for the buckets:** wrangler only arrives with the Worker,
+    and `r2 bucket create` fails on an existing bucket, so idempotence would mean parsing its
+    error output.
 - **Front end: TypeScript + Vite, no UI framework.** A fixed grid with about ten states is plain TS
   modules and a small state machine (app logic separate from the DOM), reusing `crt.css` and
   `crt-layout.js` (ported to TS). Vite handles module workers, `.wasm` and hashed filenames, and

@@ -164,7 +164,13 @@ Builds on Phase 1's crates (ENGINE.md), following DESIGN.md (*Coder*, *Determini
 - [ ] **R2 upload** (moved here from Phase 2.5, so CI tests the file the app will serve): our
   135M Q8_0 GGUF to a public R2 bucket under a hash-named key, with the model's license next to
   it, and the source safetensors to a private R2 archive; `tools/weights.py` fetches from R2,
-  every hash still checked. Without the Worker (2.5), CI reads the bucket's `r2.dev` URL
+  every hash still checked.
+  - [x] **The buckets:** `tools/cloudflare.py` (DESIGN.md, *Stack and hosting*), an idempotent
+    setup run by hand: `likely-editions` public on r2.dev, `likely-sources` private, each with
+    an indefinite lock on its prefix. Tested against a mock of the API only.
+  - [ ] **Run it** on the real account, and record the r2.dev URL it prints.
+  - [ ] **`weights.py upload`** over the S3 API (boto3, multipart), skipping keys already there,
+    with a token scoped to object writes; **fetch from R2**. Without the Worker (2.5), CI reads the bucket's `r2.dev` URL
   (rate-limited, fine with CI's cache). ggml-org's file has the same tensors, but its metadata
   differs (`tokenizer.ggml.clean_spaces`, `general.basename`), which matters for the tokenizer
   and round-trip tests below; it stays in the edition record as a cross-check only.
