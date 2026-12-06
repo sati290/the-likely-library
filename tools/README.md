@@ -150,8 +150,8 @@ The vectors are committed; rerun it only to add cases.
 ## `cloudflare.py`: the R2 buckets
 
 Sets up the two buckets: `likely-editions`, public on its r2.dev URL, and `likely-sources`, the
-private archive of the source safetensors. Each gets an indefinite lock on its prefix
-(`editions/`, `sources/`), so nothing under it can be overwritten or deleted. Every step is
+private archive of the source safetensors. Each gets an indefinite lock on all of it, so nothing
+in it can be overwritten or deleted. Every step is
 idempotent, so it's safe to run again; it resets any setting changed in the dashboard. Run it by
 hand, once before the first upload. Why a script and not Terraform: DESIGN.md, *Stack and
 hosting*.
@@ -170,8 +170,8 @@ It prints the public bucket's r2.dev URL: put it in `.env` as `LIKELY_R2_URL` (b
 ## R2: `weights.py upload` and `download`
 
 The GGUFs marked `publish = true` in the edition record go to `likely-editions` as
-`editions/<edition>/<sha256>.gguf`, with their source's license as `<sha256>.LICENSE`; every file
-of that source goes to the private `likely-sources` as `sources/<sha256>`. Keys already there are
+`<edition>/<sha256>.gguf`, with their source's license as `<sha256>.LICENSE`; every file of that
+source goes to the private `likely-sources` as `<sha256>`. Keys already there are
 skipped (each upload records its SHA-256 in the object's metadata, checked on the next run).
 
 ```sh
@@ -193,8 +193,7 @@ R2_SECRET_ACCESS_KEY=…                       #   Object Read & Write on the tw
 ```
 
 The token is made by hand in the dashboard (R2 → Manage API tokens → Object Read & Write, applied
-to `likely-editions` and `likely-sources`); it can't overwrite or delete what's under the locked
-prefixes. CI gets `LIKELY_R2_URL` as a repository variable.
+to `likely-editions` and `likely-sources`); the locks stop it overwriting or deleting anything. CI gets `LIKELY_R2_URL` as a repository variable.
 
 ## The Python environment
 

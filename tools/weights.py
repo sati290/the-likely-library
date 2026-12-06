@@ -55,9 +55,9 @@ EXE = ".exe" if sys.platform == "win32" else ""
 TOOLS = ["llama-quantize", "llama-perplexity"]
 
 # R2 (docs/DESIGN.md, *Stack and hosting*; buckets set up by tools/cloudflare.py). Keys are
-# hash-named under prefixes locked against overwrites and deletes.
-PUBLIC_BUCKET = "likely-editions"  # editions/<edition>/<sha256>.gguf and .LICENSE
-PRIVATE_BUCKET = "likely-sources"  # sources/<sha256>: every file of a published GGUF's source
+# hash-named, in buckets locked against overwrites and deletes.
+PUBLIC_BUCKET = "likely-editions"  # <edition>/<sha256>.gguf and .LICENSE
+PRIVATE_BUCKET = "likely-sources"  # <sha256>: every file of a published GGUF's source
 LICENSES = {"Apache-2.0": ROOT / "LICENSE-APACHE"}  # by the sources' SPDX `license`
 USER_AGENT = "likely-library-tools"
 CMAKE_OPTIONS = ["-DCMAKE_BUILD_TYPE=Release", "-DLLAMA_OPENSSL=OFF", "-DLLAMA_BUILD_TESTS=OFF",
@@ -391,7 +391,7 @@ def root_source(rec: dict, g: dict) -> str:
 
 
 def public_key(edition: str, g: dict, ext: str) -> str:
-    return f"editions/{edition}/{g['sha256']}.{ext}"
+    return f"{edition}/{g['sha256']}.{ext}"
 
 
 def cmd_download(rec: dict, args) -> None:
@@ -450,7 +450,7 @@ def cmd_upload(rec: dict, args) -> None:
         for name, path, expected in source_files(key, src):
             if not path.exists() or sha256(path) != expected:
                 raise Failed(f"{key}/{name}: missing or doesn't match: run `weights.py fetch`")
-            todo.append((PRIVATE_BUCKET, f"sources/{expected}", path, expected,
+            todo.append((PRIVATE_BUCKET, expected, path, expected,
                          "application/octet-stream"))
 
     s3 = boto3.client(
