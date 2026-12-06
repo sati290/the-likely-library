@@ -147,6 +147,26 @@ deno run --allow-read --allow-write tools/coder-vectors.js
 
 The vectors are committed; rerun it only to add cases.
 
+## `cloudflare.py`: the R2 buckets
+
+Sets up the two buckets: `likely-editions`, public on its r2.dev URL, and `likely-sources`, the
+private archive of the source safetensors. Each gets an indefinite lock on its prefix
+(`editions/`, `sources/`), so nothing under it can be overwritten or deleted. Every step is
+idempotent, so it's safe to run again; it resets any setting changed in the dashboard. Run it by
+hand, once before the first upload. Why a script and not Terraform: DESIGN.md, *Stack and
+hosting*.
+
+```sh
+npx wrangler login            # once
+python tools/cloudflare.py
+```
+
+Access comes from wrangler's login, read with `wrangler auth token` (wrangler 4, from December
+2025; installed globally, or found by `npx` where it's installed), or from `CLOUDFLARE_API_TOKEN`
+if set (an account token with Workers R2 Storage: Edit). The account is `CLOUDFLARE_ACCOUNT_ID`,
+or the only one the login can see. Otherwise standard library only, so any Python 3.11+ runs it.
+It prints the public bucket's r2.dev URL.
+
 ## The Python environment
 
 `tools/` is a uv project (`pyproject.toml`, `uv.lock`, `.python-version`): llama.cpp's converter
