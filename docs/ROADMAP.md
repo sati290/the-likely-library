@@ -74,7 +74,7 @@ engine, from the real hosting, end to end, before the CRT look is touched.
 ## 0.5. Model and quantization choice (llama.cpp's tools) ✅
 
 Decide the model and GGUF *before* the engine, so the engine implements only the ggml types that
-GGUF uses (plus an f32 reference path, native only). Each edition is pinned to its own engine
+GGUF uses (plus an F32 path, native only). Each edition is pinned to its own engine
 build, which implements only its own edition's ggml types (a Q5_0 or Q4_0 edition still needs
 Q8_0 for the embedding and the activations).
 
@@ -189,9 +189,9 @@ Builds on Phase 1's crates (ENGINE.md), following DESIGN.md (*Coder*, *Determini
   against `coder.js` on synthetic frequency tables (ENGINE.md, *Coder*).
   - [x] **Reviewed:** the coder must be consistent with itself, not with the POC; it keeps the
     POC's algorithm since nothing in it needs changing (DESIGN.md, *Coder*).
-- [x] **API and native CLI** (ENGINE.md, *API*, *Crates*): decoders and encoders with their own
-  state, the document rules in the engine, `likely decode` and `likely encode`; tested on the tiny
-  model. The real model's test vectors, which the CLI generates, are left to *Tests* (below).
+- [x] **API and native CLI** (ENGINE.md, *API*, *Crates*): one `Model` trait over both paths,
+  decoders and encoders that own their state, the document rules in the engine, `likely decode`
+  and `likely encode`; tested on the tiny model. The real model's test vectors, which the CLI generates, are left to *Tests* (below).
 - [x] **Tiny test model in the repo,** written as a GGUF with `gguf-py` by a script
   (`tools/tiny.py`, 81 KB), with llama.cpp's logits on it. With it, tests for the `likely`
   commands that run a model: `logits`, `ppl`, `bench`, `fingerprint`, `trace`; and the engine's
@@ -217,7 +217,8 @@ on them.
 ## 3. WASM and worker
 
 - [ ] `wasm32` build with SIMD128; threads optional, splitting matmuls by output row.
-- [ ] **The worker** and its protocol (DESIGN.md, *Engine*).
+- [ ] **The worker** and its protocol (DESIGN.md, *Engine*), on the `wasm-bindgen` build of the
+  engine without the `validation` feature (ENGINE.md, *API*).
 - [ ] **Memory** as in DESIGN.md, *Memory*: one KV slot, retrieved text kept, everything allocated
   once at load, the download streamed into it; a device that can't afford it fails on the boot
   screen.

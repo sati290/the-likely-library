@@ -12,7 +12,7 @@ use std::time::Instant;
 use files::{check_tokens, read, read_dump, read_tokens};
 use likely_engine::coder::Address;
 use likely_engine::gguf::{Gguf, Value, type_name};
-use likely_engine::{CAP, End, Engine, Fnv, Forward, Library, Model, Parallel, Serial, State};
+use likely_engine::{CAP, End, Error, Fnv, Model, Parallel, Serial};
 
 const USAGE: &str = "\
 likely: the Likely Library's engine, natively
@@ -32,7 +32,7 @@ Options: --threads N (default 1), --chunks N (ppl, default 4), --ctx N (ppl, def
 --steps N (fingerprint: default 4096; bench: default 20), --depth A,B,... (bench),
 --cap N (decode, encode: the token cap, default 4096), --tokens (decode: one line per token).
 decode and encode report tokens, bits, the shortest address and the fingerprint on stderr.
-A GGUF whose token_embd is F32 runs on the f32 reference path, otherwise on the Q8_0 engine.";
+A GGUF whose token_embd is F32 runs on the F32 path, otherwise on the Q8_0 path.";
 
 struct Args {
     pos: Vec<String>,
@@ -109,9 +109,9 @@ fn pool(threads: usize) -> Box<dyn Parallel> {
     }
 }
 
-/// The forward pass for the GGUF ([`Model::open`]).
-fn open<'a>(g: &Gguf<'a>) -> Result<Model<'a>, String> {
-    Model::open(g).map_err(|e| e.to_string())
+/// The model in a GGUF file's bytes ([`likely_engine::open`]).
+fn open(buf: &[u8]) -> Result<Box<dyn Model<'_> + '_>, String> {
+    likely_engine::open(buf).map_err(|e| e.to_string())
 }
 
 /// log-softmax in f64.
@@ -255,19 +255,18 @@ fn cmd_info(a: &Args) -> Result<(), String> {
 
 fn cmd_logits(a: &Args) -> Result<(), String> {
     let buf = read(&a.pos[1])?;
-    let g = gguf(&buf)?;
     let par = pool(a.threads);
     let dumps = a.pos[2..]
         .iter()
         .map(|p| read_dump(p))
         .collect::<Result<Vec<_>, _>>()?;
     let max_n = dumps.iter().map(|d| d.tokens.len()).max().unwrap_or(0);
-    let m = open(&g)?;
+    let m = open(&buf)?;
     let mut st = m.state(max_n);
     for d in &dumps {
         d.check_vocab(m.cfg().vocab)?;
     }
-    println!("{}, {} thread(s)", m.name(), par.threads());
+    println!("{} path, {} thread(s)", m.name(), par.threads());
     let mut all = Stats::default();
     for d in &dumps {
         st.reset();
@@ -275,7 +274,7 @@ fn cmd_logits(a: &Args) -> Result<(), String> {
         let mut fp = Fnv::default();
         let t0 = Instant::now();
         for (i, &t) in d.tokens.iter().enumerate() {
-            let ours = m.step(&mut st, t, &*par);
+            let ours = st.step(t, &*par);
             fp.floats(ours);
             s.add(i, d.row(i), ours);
             all.add(i, d.row(i), ours);
@@ -324,7 +323,7 @@ fn cmd_ppl(a: &Args) -> Result<(), String> {
     if n_ctx < 2 {
         return Err("--ctx must be at least 2".into());
     }
-    let m = open(&g)?;
+    let m = open(&buf)?;
     let mut st = m.state(n_ctx);
     check_tokens(&a.pos[2], &tokens, m.cfg().vocab)?;
     let bos = match bos {
@@ -337,7 +336,7 @@ fn cmd_ppl(a: &Args) -> Result<(), String> {
     let first = n_ctx / 2;
     let (mut nll, mut count) = (0.0f64, 0usize);
     println!(
-        "{}, {} thread(s), {chunks} chunks of {n_ctx}",
+        "{} path, {} thread(s), {chunks} chunks of {n_ctx}",
         m.name(),
         par.threads()
     );
@@ -347,7 +346,7 @@ fn cmd_ppl(a: &Args) -> Result<(), String> {
         let chunk = &tokens[c * n_ctx..(c + 1) * n_ctx];
         for (j, &t) in chunk.iter().enumerate().take(n_ctx - 1) {
             let t = if j == 0 && add_bos { bos } else { t };
-            let logits = m.step(&mut st, t, &*par);
+            let logits = st.step(t, &*par);
             if j >= first {
                 nll -= log_softmax(logits)[chunk[j + 1] as usize];
                 count += 1;
@@ -366,14 +365,13 @@ fn cmd_ppl(a: &Args) -> Result<(), String> {
 
 fn cmd_bench(a: &Args) -> Result<(), String> {
     let buf = read(&a.pos[1])?;
-    let g = gguf(&buf)?;
     let par = pool(a.threads);
     let steps = a.steps.unwrap_or(20);
     let max = a.depths.iter().max().copied().unwrap_or(0) + steps;
-    let m = open(&g)?;
+    let m = open(&buf)?;
     let mut st = m.state(max);
     println!(
-        "{}, {} thread(s), {steps} steps after each depth",
+        "{} path, {} thread(s), {steps} steps after each depth",
         m.name(),
         par.threads()
     );
@@ -384,12 +382,12 @@ fn cmd_bench(a: &Args) -> Result<(), String> {
         st.reset();
         let mut t = 0u32;
         for _ in 0..depth {
-            m.step(&mut st, t, &*par);
+            st.step(t, &*par);
             t = next(t);
         }
         let t0 = Instant::now();
         for _ in 0..steps {
-            m.step(&mut st, t, &*par);
+            st.step(t, &*par);
             t = next(t);
         }
         let ms = t0.elapsed().as_secs_f64() * 1e3 / steps as f64;
@@ -398,16 +396,15 @@ fn cmd_bench(a: &Args) -> Result<(), String> {
     Ok(())
 }
 
-/// Token 0 through the Q8_0 engine, its intermediate tensors into OUT, in order, each as: u32
+/// Token 0 through the Q8_0 path, its intermediate tensors into OUT, in order, each as: u32
 /// name length, the name (`attn_norm-0`, llama.cpp's), u32 count, the f32s (`tools/reference.py
 /// trace` reads it).
 fn cmd_trace(a: &Args) -> Result<(), String> {
     let buf = read(&a.pos[1])?;
-    let g = gguf(&buf)?;
-    let e = Engine::new(&g).map_err(|e| e.to_string())?;
-    let mut st = e.state(1);
+    let m = open(&buf)?;
+    let mut st = m.state(1);
     let mut out = Vec::new();
-    e.step_traced(&mut st, 0, &Serial, |name, layer, x| {
+    st.step_traced(0, &Serial, &mut |name, layer, x| {
         let name = format!("{name}-{layer}");
         out.extend((name.len() as u32).to_le_bytes());
         out.extend(name.as_bytes());
@@ -415,25 +412,20 @@ fn cmd_trace(a: &Args) -> Result<(), String> {
         for v in x {
             out.extend(v.to_le_bytes());
         }
-    });
+    })
+    .ok_or_else(|| format!("the {} path has no trace", m.name()))?;
     fs::write(&a.pos[2], &out).map_err(|e| format!("{}: {e}", a.pos[2]))
 }
 
 fn cmd_fingerprint(a: &Args) -> Result<(), String> {
     let buf = read(&a.pos[1])?;
-    let g = gguf(&buf)?;
     let par = pool(a.threads);
     let steps = a.steps.unwrap_or(4096);
-    let m = open(&g)?;
+    let m = open(&buf)?;
     let mut st = m.state(steps);
-    let (fp, last) = likely_engine::fingerprint(&m, &mut st, steps, &*par);
+    let (fp, last) = likely_engine::fingerprint(&mut *st, steps, &*par);
     println!("{} steps: fingerprint {fp} (last token {last})", steps);
     Ok(())
-}
-
-/// The library for the GGUF, with `--cap`.
-fn library<'a>(g: &Gguf<'a>, a: &Args) -> Result<Library<Model<'a>>, String> {
-    Library::open(g, a.cap).map_err(|e| e.to_string())
 }
 
 /// A token's cost in bits: `log2(total / freq)`.
@@ -444,15 +436,14 @@ fn bits(freq: u32, total: u64) -> f64 {
 fn cmd_decode(a: &Args) -> Result<(), String> {
     use std::io::Write;
     let buf = read(&a.pos[1])?;
-    let g = gguf(&buf)?;
     let address = Address::parse(&a.pos[2]).map_err(|e| e.to_string())?;
-    let lib = library(&g, a)?;
+    let m = open(&buf)?;
+    let mut dec = m.decoder(a.cap).map_err(|e| e.to_string())?;
     let par = pool(a.threads);
-    let mut dec = lib.decoder();
-    dec.open(address);
+    dec.start(address);
     let mut out = std::io::stdout().lock();
     let mut total = 0.0;
-    while let Some(t) = dec.next(&lib, &*par) {
+    while let Some(t) = dec.next(&*par) {
         let b = bits(t.freq, t.total);
         total += b;
         let r = if a.tokens {
@@ -482,7 +473,6 @@ fn cmd_decode(a: &Args) -> Result<(), String> {
 
 fn cmd_encode(a: &Args) -> Result<(), String> {
     let buf = read(&a.pos[1])?;
-    let g = gguf(&buf)?;
     let text = match a.pos.get(2) {
         Some(t) => t.clone(),
         None => {
@@ -492,17 +482,18 @@ fn cmd_encode(a: &Args) -> Result<(), String> {
             String::from_utf8(b).map_err(|_| "stdin is not UTF-8")?
         }
     };
-    let lib = library(&g, a)?;
+    let m = open(&buf)?;
+    let mut enc = m.encoder(a.cap).map_err(|e| e.to_string())?;
     let par = pool(a.threads);
-    let mut enc = lib.encoder();
-    enc.start(&lib, &text).map_err(|e| {
-        format!(
-            "the text is {} tokens; a document holds at most {}",
-            e.tokens, e.cap
-        )
+    enc.start(&text).map_err(|e| match e {
+        Error::TooLong { tokens } => format!(
+            "the text is {tokens} tokens; a document holds at most {}",
+            a.cap
+        ),
+        e => e.to_string(),
     })?;
     let found = enc
-        .step(&lib, &*par, usize::MAX)
+        .step(&*par, usize::MAX)
         .expect("one step codes every token");
     println!("{}", found.address);
     eprintln!(

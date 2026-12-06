@@ -316,7 +316,7 @@ fn logits() {
                 threads,
             ]));
             for want in [
-                &format!("Q8_0 engine, {threads} thread(s)"),
+                &format!("Q8_0 path, {threads} thread(s)"),
                 "): 32 positions",
                 "top-1 32/32, top-5 32/32",
                 // Measured: 1e-6 or less; reported to 5 places.

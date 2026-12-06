@@ -1,5 +1,9 @@
-//! The Likely Library's engine: the forward pass and the arithmetic coder (and, from Phase 2, the
-//! tokenizer), compiled natively and to WASM. How it computes: `docs/ENGINE.md`.
+//! The Likely Library's engine: the forward pass, the arithmetic coder and the tokenizer, compiled
+//! natively and to WASM. How it computes: `docs/ENGINE.md`.
+//!
+//! The API: [`open`] a GGUF as a [`Model`], then make [`Decoder`]s and [`Encoder`]s from it. With
+//! the `validation` feature (the CLI, the tests and the bench build; never the app), also the raw
+//! forward pass (`Model::state`, `State`), the logit fingerprint and the GGUF parser.
 
 #![no_std]
 // `chunks_exact` reads more plainly than `as_chunks` here.
@@ -7,106 +11,26 @@
 
 extern crate alloc;
 
+mod codec;
 pub mod coder;
+mod error;
 pub mod f16;
+#[cfg(feature = "validation")]
 pub mod gguf;
+#[cfg(not(feature = "validation"))]
+mod gguf;
 pub mod kernels;
-pub mod library;
 pub mod math;
-pub mod model;
+mod model;
 pub mod par;
-pub mod reference;
 pub mod tokenizer;
 
-pub use library::{CAP, Decoder, EOT, Encoder, End, Found, Library, Token, TooLong};
-pub use model::{Config, Engine, EngineState};
+pub use codec::{CAP, Decoder, EOT, Encoder, End, Found, Token};
+pub use error::Error;
+#[cfg(feature = "validation")]
+pub use model::{Config, State};
+pub use model::{Model, open};
 pub use par::{Parallel, Serial};
-pub use reference::{Reference, ReferenceState};
-
-/// A forward pass, one token per call: the Q8_0 [`Engine`] or the f32 [`Reference`] path. It holds
-/// only the weights, never changed after loading; each document's KV cache, position and scratch
-/// live in a [`State`] of its own, so any number of documents can be stepped, interleaved or (with
-/// `Sync` weights) on several threads.
-pub trait Forward {
-    type State: State;
-    fn cfg(&self) -> &Config;
-    /// Which path, for reports.
-    fn name(&self) -> &'static str;
-    /// A new state, at position 0, with a KV cache for `max_ctx` positions: allocated here, once.
-    fn state(&self, max_ctx: usize) -> Self::State;
-    /// Runs `token` at the state's next position and returns the logits for the one after it.
-    fn step<'s>(&self, st: &'s mut Self::State, token: u32, par: &dyn Parallel) -> &'s [f32];
-}
-
-/// One document's side of a [`Forward`] pass: its KV cache, position and scratch.
-pub trait State {
-    /// Forget the document: the next token is at position 0.
-    fn reset(&mut self);
-}
-
-/// The forward pass for a GGUF chosen at run time: the f32 [`Reference`] path if its token
-/// embedding is F32 (native only, for validation), otherwise the Q8_0 [`Engine`].
-pub enum Model<'a> {
-    Engine(Engine<'a>),
-    Reference(Reference<'a>),
-}
-
-/// A [`Model`]'s state, of the same path.
-pub enum ModelState {
-    Engine(EngineState),
-    Reference(ReferenceState),
-}
-
-impl<'a> Model<'a> {
-    pub fn open(g: &gguf::Gguf<'a>) -> Result<Self, gguf::Error> {
-        let embd = g
-            .tensor("token_embd.weight")
-            .ok_or(gguf::Error::Missing("token_embd.weight"))?;
-        Ok(if embd.ty == gguf::GGML_TYPE_F32 {
-            Model::Reference(Reference::new(g)?)
-        } else {
-            Model::Engine(Engine::new(g)?)
-        })
-    }
-}
-
-impl Forward for Model<'_> {
-    type State = ModelState;
-    fn cfg(&self) -> &Config {
-        match self {
-            Model::Engine(m) => m.cfg(),
-            Model::Reference(m) => m.cfg(),
-        }
-    }
-    fn name(&self) -> &'static str {
-        match self {
-            Model::Engine(m) => m.name(),
-            Model::Reference(m) => m.name(),
-        }
-    }
-    fn state(&self, max_ctx: usize) -> ModelState {
-        match self {
-            Model::Engine(m) => ModelState::Engine(m.state(max_ctx)),
-            Model::Reference(m) => ModelState::Reference(m.state(max_ctx)),
-        }
-    }
-    fn step<'s>(&self, st: &'s mut ModelState, token: u32, par: &dyn Parallel) -> &'s [f32] {
-        match (self, st) {
-            (Model::Engine(m), ModelState::Engine(s)) => m.step(s, token, par),
-            (Model::Reference(m), ModelState::Reference(s)) => m.step(s, token, par),
-            _ => panic!("a state from another path"),
-        }
-    }
-}
-
-impl State for ModelState {
-    fn reset(&mut self) {
-        match self {
-            ModelState::Engine(s) => s.reset(),
-            ModelState::Reference(s) => s.reset(),
-        }
-    }
-}
 
 /// The engine's version, as recorded in an edition.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -154,17 +78,13 @@ pub fn argmax(x: &[f32]) -> usize {
 /// The logit fingerprint (ENGINE.md, *Validation*): from a reset of `st`, `steps` greedy steps from
 /// token 0 (argmax, lowest id on ties), FNV-1a over every logit's bits. Returns it and the last
 /// token chosen.
-pub fn fingerprint<F: Forward>(
-    m: &F,
-    st: &mut F::State,
-    steps: usize,
-    par: &dyn Parallel,
-) -> (Fnv, u32) {
+#[cfg(feature = "validation")]
+pub fn fingerprint(st: &mut dyn State, steps: usize, par: &dyn Parallel) -> (Fnv, u32) {
     st.reset();
     let mut fp = Fnv::default();
     let mut t = 0u32;
     for _ in 0..steps {
-        let l = m.step(st, t, par);
+        let l = st.step(t, par);
         fp.floats(l);
         t = argmax(l) as u32;
     }

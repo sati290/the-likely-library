@@ -1,26 +1,25 @@
-//! The f32 reference path (native only, F32 GGUF): the Q8_0 path's steps with no quantization
+//! The F32 forward pass (native only, F32 GGUF): the Q8_0 path's steps with no quantization
 //! anywhere, plain f32 matvecs and an f32 KV cache. It proves the architecture (RoPE mode, GQA
 //! mapping, norms) against llama.cpp before quantization enters.
 
 use alloc::vec;
 use alloc::vec::Vec;
 
-use crate::gguf::{Error, GGML_TYPE_F32, Gguf};
+use super::State;
+use super::f32_model::{F32Model, F32Weights};
+use super::weights::{f32s_into, rope, rope_table};
 use crate::kernels;
 use crate::math;
-use crate::model::{Config, Weights, f32s_into, rope, rope_table};
 use crate::par::Parallel;
-use crate::{Forward, State};
 
-/// The f32 path's weights, shared by every [`ReferenceState`].
-pub struct Reference<'a> {
-    cfg: Config,
-    inv_freq: Vec<f64>,
-    w: Weights<'a>,
+/// One document's F32 forward pass: its model, KV cache, position and scratch.
+pub(crate) struct F32State<'a> {
+    model: F32Model<'a>,
+    buf: Buffers,
 }
 
-/// One slot of the f32 path: its KV cache, position and scratch.
-pub struct ReferenceState {
+/// An F32 state's buffers: its KV cache, position and scratch, allocated once.
+struct Buffers {
     max_ctx: usize,
     /// `[layer][K|V][position][kv_dim]`.
     kv: Vec<f32>,
@@ -41,58 +40,48 @@ pub struct ReferenceState {
     logits: Vec<f32>,
 }
 
-impl State for ReferenceState {
+impl<'a> F32State<'a> {
+    /// A state at position 0 with a KV cache for `max_ctx` positions, allocated here, once.
+    pub fn new(model: F32Model<'a>, max_ctx: usize) -> Self {
+        let buf = {
+            let cfg = &model.0.cfg;
+            let (d, kvd, f) = (cfg.dim, cfg.kv_dim(), cfg.ffn);
+            Buffers {
+                max_ctx,
+                kv: vec![0.0; cfg.n_layer * 2 * max_ctx * kvd],
+                pos: 0,
+                x: vec![0.0; d],
+                h: vec![0.0; d],
+                q: vec![0.0; d],
+                k: vec![0.0; kvd],
+                v: vec![0.0; kvd],
+                s: vec![0.0; max_ctx],
+                o: vec![0.0; d],
+                tmp: vec![0.0; d],
+                g: vec![0.0; f],
+                u: vec![0.0; f],
+                a: vec![0.0; f],
+                cs: vec![(0.0, 0.0); cfg.head_dim / 2],
+                logits: vec![0.0; cfg.vocab],
+            }
+        };
+        F32State { model, buf }
+    }
+}
+
+impl State for F32State<'_> {
+    fn step(&mut self, token: u32, par: &dyn Parallel) -> &[f32] {
+        self.model.0.forward(&mut self.buf, token, par)
+    }
+
     fn reset(&mut self) {
-        self.pos = 0;
+        self.buf.pos = 0;
     }
 }
 
-impl<'a> Reference<'a> {
-    pub fn new(g: &Gguf<'a>) -> Result<Self, Error> {
-        let cfg = Config::from_gguf(g)?;
-        Ok(Reference {
-            inv_freq: cfg.inv_freq(),
-            w: Weights::load(g, &cfg, GGML_TYPE_F32)?,
-            cfg,
-        })
-    }
-}
-
-impl Forward for Reference<'_> {
-    type State = ReferenceState;
-
-    fn cfg(&self) -> &Config {
-        &self.cfg
-    }
-
-    fn name(&self) -> &'static str {
-        "f32 reference path"
-    }
-
-    fn state(&self, max_ctx: usize) -> ReferenceState {
-        let cfg = &self.cfg;
-        let (d, kvd, f) = (cfg.dim, cfg.kv_dim(), cfg.ffn);
-        ReferenceState {
-            max_ctx,
-            kv: vec![0.0; cfg.n_layer * 2 * max_ctx * kvd],
-            pos: 0,
-            x: vec![0.0; d],
-            h: vec![0.0; d],
-            q: vec![0.0; d],
-            k: vec![0.0; kvd],
-            v: vec![0.0; kvd],
-            s: vec![0.0; max_ctx],
-            o: vec![0.0; d],
-            tmp: vec![0.0; d],
-            g: vec![0.0; f],
-            u: vec![0.0; f],
-            a: vec![0.0; f],
-            cs: vec![(0.0, 0.0); cfg.head_dim / 2],
-            logits: vec![0.0; cfg.vocab],
-        }
-    }
-
-    fn step<'s>(&self, st: &'s mut ReferenceState, token: u32, par: &dyn Parallel) -> &'s [f32] {
+impl F32Weights<'_> {
+    /// One token at the buffers' next position: the logits for the one after it.
+    fn forward<'s>(&self, st: &'s mut Buffers, token: u32, par: &dyn Parallel) -> &'s [f32] {
         assert!(st.pos < st.max_ctx, "KV cache full");
         assert!((token as usize) < self.cfg.vocab);
         let c = &self.cfg;

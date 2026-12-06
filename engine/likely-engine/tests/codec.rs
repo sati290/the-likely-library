@@ -1,26 +1,22 @@
-//! The library's API (`Library`, `Decoder`, `Encoder`) on the tiny test model, with no download:
-//! the document rules, round trips, and that decoders and encoders never affect one another
-//! (ENGINE.md, *Validation*).
+//! The API (`open`, `Model`, `Decoder`, `Encoder`) on the tiny test model, with no download and
+//! no `validation` feature: the document rules, round trips, errors, and that decoders and
+//! encoders never affect one another (ENGINE.md, *Validation*).
 
 use likely_engine::coder::Address;
-use likely_engine::gguf::Gguf;
-use likely_engine::{
-    Decoder, EOT, End, Engine, Fnv, Found, Library, Model, ModelState, Serial, TooLong,
-    tokenizer::Tokenizer,
-};
+use likely_engine::{Decoder, EOT, End, Error, Fnv, Found, Model, Serial, open};
 
 const GGUF: &[u8] = include_bytes!("../../testdata/tiny.gguf");
 const TEXT: &str = "The library holds every text there is, and each one has an address of its own.";
 
-/// The coder fingerprints of two fixed addresses (one ends at end-of-text, one at a cap of 256): change only with the engine's numerics, the
-/// coder or the tiny model (ENGINE.md, *Validation*).
+/// The coder fingerprints of two fixed addresses (one ends at end-of-text, one at a cap of 256):
+/// change only with the engine's numerics, the coder or the tiny model (ENGINE.md, *Validation*).
 const GOLDEN: [(&str, usize, u32); 2] = [
     ("abc", 185, 0x207d_84c7),
     ("vutsrqponmlkjihgfedcba9876543210", 256, 0xc7e0_1dbc),
 ];
 
-fn library(cap: usize) -> Library<Model<'static>> {
-    Library::open(&Gguf::parse(GGUF).unwrap(), cap).unwrap()
+fn model() -> Box<dyn Model<'static>> {
+    open(GGUF).unwrap()
 }
 
 /// A whole decoded document.
@@ -33,15 +29,15 @@ struct Doc {
     fingerprint: Fnv,
 }
 
-fn decode(lib: &Library<Model>, dec: &mut Decoder<ModelState>, address: &str) -> Doc {
-    dec.open(Address::parse(address).unwrap());
+fn decode(dec: &mut Decoder, address: &str) -> Doc {
+    dec.start(Address::parse(address).unwrap());
     let (mut ids, mut bytes) = (vec![], vec![]);
-    while let Some(t) = dec.next(lib, &Serial) {
+    while let Some(t) = dec.next(&Serial) {
         assert!(t.freq >= 1 && (t.freq as u64) < t.total);
         ids.push(t.id);
         bytes.extend(t.bytes);
     }
-    assert_eq!(dec.next(lib, &Serial), None, "after the end");
+    assert_eq!(dec.next(&Serial), None, "after the end");
     let end = dec.end().unwrap();
     // End-of-text is returned, and not counted.
     assert_eq!(ids.last() == Some(&EOT), end == End::Eot);
@@ -55,11 +51,11 @@ fn decode(lib: &Library<Model>, dec: &mut Decoder<ModelState>, address: &str) ->
     }
 }
 
-fn find(lib: &Library<Model>, text: &str, chunk: usize) -> Found {
-    let mut enc = lib.encoder();
-    let steps = enc.start(lib, text).unwrap();
+fn find(m: &dyn Model, cap: usize, text: &str, chunk: usize) -> Found {
+    let mut enc = m.encoder(cap).unwrap();
+    let steps = enc.start(text).unwrap();
     for i in 1.. {
-        if let Some(f) = enc.step(lib, &Serial, chunk) {
+        if let Some(f) = enc.step(&Serial, chunk) {
             assert_eq!(enc.progress(), (0, 0), "idle after");
             return f;
         }
@@ -85,10 +81,10 @@ fn addresses(n: usize, chars: usize) -> Vec<String> {
 
 #[test]
 fn golden_fingerprints() {
-    let lib = library(256);
-    let mut dec = lib.decoder();
+    let m = model();
+    let mut dec = m.decoder(256).unwrap();
     for (address, tokens, fp) in GOLDEN {
-        let d = decode(&lib, &mut dec, address);
+        let d = decode(&mut dec, address);
         assert_eq!(
             (dec.tokens(), d.fingerprint.0),
             (tokens, fp),
@@ -101,25 +97,25 @@ fn golden_fingerprints() {
 
 #[test]
 fn shortest_address_decodes_the_same() {
-    let lib = library(256);
-    let mut dec = lib.decoder();
+    let m = model();
+    let mut dec = m.decoder(256).unwrap();
     for a in addresses(8, 40) {
-        let d = decode(&lib, &mut dec, &a);
-        assert_eq!(decode(&lib, &mut dec, &d.shortest.to_string()), d, "{a}");
+        let d = decode(&mut dec, &a);
+        assert_eq!(decode(&mut dec, &d.shortest.to_string()), d, "{a}");
         // Appended zeros change nothing.
-        assert_eq!(decode(&lib, &mut dec, &format!("{a}000")), d, "{a}000");
+        assert_eq!(decode(&mut dec, &format!("{a}000")), d, "{a}000");
     }
 }
 
 #[test]
 fn find_then_open() {
-    let lib = library(256);
-    let found = find(&lib, TEXT, usize::MAX);
+    let m = model();
+    let found = find(&*m, 256, TEXT, usize::MAX);
     let mut ids = vec![];
-    lib.tokenizer().encode(TEXT, &mut ids);
+    m.tokenizer().encode(TEXT, &mut ids);
     assert_eq!(found.tokens, ids.len());
     assert!(!found.dropped);
-    let d = decode(&lib, &mut lib.decoder(), &found.address.to_string());
+    let d = decode(&mut m.decoder(256).unwrap(), &found.address.to_string());
     assert_eq!(d.bytes, TEXT.as_bytes());
     assert_eq!(d.ids[..ids.len()], ids);
     assert_eq!(d.end, End::Eot);
@@ -129,109 +125,112 @@ fn find_then_open() {
 
 #[test]
 fn find_in_any_chunks() {
-    let lib = library(256);
-    let want = find(&lib, TEXT, usize::MAX);
+    let m = model();
+    let want = find(&*m, 256, TEXT, usize::MAX);
     for chunk in [1, 2, 3, 7, 64] {
-        assert_eq!(find(&lib, TEXT, chunk), want, "chunks of {chunk}");
+        assert_eq!(find(&*m, 256, TEXT, chunk), want, "chunks of {chunk}");
     }
 }
 
 #[test]
 fn empty() {
-    let lib = library(256);
-    let found = find(&lib, "", 1);
+    let m = model();
+    let found = find(&*m, 256, "", 1);
     assert_eq!(
         (found.address.to_string(), found.tokens),
         (String::new(), 0)
     );
-    let d = decode(&lib, &mut lib.decoder(), "");
+    let d = decode(&mut m.decoder(256).unwrap(), "");
     assert_eq!((d.ids, d.end), (vec![EOT], End::Eot));
     assert_eq!(d.shortest.to_string(), "");
 }
 
 #[test]
 fn cap() {
+    let m = model();
     let mut ids = vec![];
-    library(256).tokenizer().encode(TEXT, &mut ids);
+    m.tokenizer().encode(TEXT, &mut ids);
     let n = ids.len();
     // Exactly at the cap: no end-of-text, and the document stops there.
-    let lib = library(n);
-    let found = find(&lib, TEXT, 5);
-    let d = decode(&lib, &mut lib.decoder(), &found.address.to_string());
+    let found = find(&*m, n, TEXT, 5);
+    let d = decode(&mut m.decoder(n).unwrap(), &found.address.to_string());
     assert_eq!(
         (d.ids, d.bytes, d.end),
         (ids, TEXT.as_bytes().to_vec(), End::Cap)
     );
     assert_eq!(d.shortest, found.address);
     // One token over.
-    let lib = library(n - 1);
-    assert_eq!(
-        lib.encoder().start(&lib, TEXT),
-        Err(TooLong {
-            tokens: n,
-            cap: n - 1
-        })
-    );
+    let mut enc = m.encoder(n - 1).unwrap();
+    assert_eq!(enc.cap(), n - 1);
+    assert_eq!(enc.start(TEXT), Err(Error::TooLong { tokens: n }));
+    assert_eq!(enc.progress(), (0, 0), "idle after");
     // Random documents stop at the cap.
-    let lib = library(4);
-    let mut dec = lib.decoder();
+    let mut dec = m.decoder(4).unwrap();
     for a in addresses(4, 40) {
-        let d = decode(&lib, &mut dec, &a);
+        let d = decode(&mut dec, &a);
         assert!(d.ids.len() <= 4 && (d.end == End::Cap) == (d.ids.len() == 4 && d.ids[3] != EOT));
     }
 }
 
 #[test]
 fn bad_cap() {
-    let g = Gguf::parse(GGUF).unwrap();
-    assert!(Library::open(&g, 0).is_err());
-    assert!(Library::open(&g, 8192).is_ok());
-    assert!(Library::open(&g, 8193).is_err());
+    let m = model();
+    assert_eq!(m.decoder(0).err(), Some(Error::Cap));
+    assert_eq!(m.encoder(0).err(), Some(Error::Cap));
+    assert!(m.decoder(8192).is_ok());
+    assert_eq!(m.decoder(8193).err(), Some(Error::Cap));
+    assert_eq!(m.encoder(8193).err(), Some(Error::Cap));
+}
+
+#[test]
+fn bad_file() {
+    assert_eq!(open(b"nope").err(), Some(Error::File));
+    assert_eq!(open(&GGUF[..GGUF.len() / 2]).err(), Some(Error::File));
 }
 
 #[test]
 fn idle() {
-    let lib = library(16);
-    let mut dec = lib.decoder();
-    assert_eq!(dec.next(&lib, &Serial), None);
+    let m = model();
+    let mut dec = m.decoder(16).unwrap();
+    assert_eq!(dec.next(&Serial), None);
     assert_eq!(
         (dec.end(), dec.shortest(), dec.fingerprint()),
         (None, None, Fnv::default())
     );
-    let mut enc = lib.encoder();
-    assert_eq!(enc.step(&lib, &Serial, 1), None);
+    let mut enc = m.encoder(16).unwrap();
+    assert_eq!(enc.step(&Serial, 1), None);
     assert_eq!(enc.progress(), (0, 0));
 }
 
 /// Decoders and encoders stepped in turn give what each gives alone.
 #[test]
 fn interleaved() {
-    let lib = library(256);
+    let m = model();
     let addrs = addresses(2, 40);
     let alone: Vec<Doc> = addrs
         .iter()
-        .map(|a| decode(&lib, &mut lib.decoder(), a))
+        .map(|a| decode(&mut m.decoder(256).unwrap(), a))
         .collect();
-    let found = find(&lib, TEXT, usize::MAX);
+    let found = find(&*m, 256, TEXT, usize::MAX);
 
-    let mut decs = [lib.decoder(), lib.decoder()];
+    let mut decs = [m.decoder(256).unwrap(), m.decoder(256).unwrap()];
     let mut got = [vec![], vec![]];
     for (d, a) in decs.iter_mut().zip(&addrs) {
-        d.open(Address::parse(a).unwrap());
+        d.start(Address::parse(a).unwrap());
     }
-    let mut enc = lib.encoder();
-    enc.start(&lib, TEXT).unwrap();
+    let mut enc = m.encoder(256).unwrap();
+    enc.start(TEXT).unwrap();
     let mut found2 = None;
     loop {
         let mut busy = false;
         for (d, g) in decs.iter_mut().zip(&mut got) {
-            if let Some(t) = d.next(&lib, &Serial) {
+            if let Some(t) = d.next(&Serial) {
                 g.push(t.id);
                 busy = true;
             }
         }
         if found2.is_none() {
-            found2 = enc.step(&lib, &Serial, 1);
+            found2 = enc.step(&Serial, 1);
             busy = true;
         }
         if !busy {
@@ -246,34 +245,27 @@ fn interleaved() {
     assert_eq!(found2.unwrap(), found);
 }
 
-/// A decoder and an encoder on two threads, sharing one library.
+/// A decoder and an encoder moved to two threads after their model is gone: each owns what it
+/// uses.
 #[cfg(not(target_family = "wasm"))]
 #[test]
 fn threads() {
-    let lib = library(256);
-    let a = &addresses(1, 40)[0];
-    let alone = decode(&lib, &mut lib.decoder(), a);
-    let found = find(&lib, TEXT, usize::MAX);
-    std::thread::scope(|s| {
-        let d = s.spawn(|| decode(&lib, &mut lib.decoder(), a));
-        let f = s.spawn(|| find(&lib, TEXT, 3));
-        assert_eq!(d.join().unwrap(), alone);
-        assert_eq!(f.join().unwrap(), found);
+    let m = model();
+    let a = addresses(1, 40).remove(0);
+    let alone = decode(&mut m.decoder(256).unwrap(), &a);
+    let found = find(&*m, 256, TEXT, usize::MAX);
+    let mut dec = m.decoder(256).unwrap();
+    let mut enc = m.encoder(256).unwrap();
+    drop(m);
+    let d = std::thread::spawn(move || decode(&mut dec, &a));
+    let f = std::thread::spawn(move || {
+        enc.start(TEXT).unwrap();
+        loop {
+            if let Some(f) = enc.step(&Serial, 3) {
+                break f;
+            }
+        }
     });
-}
-
-/// The Q8_0 engine as a library's forward pass directly, without [`Model`].
-#[test]
-fn generic_engine() {
-    let g = Gguf::parse(GGUF).unwrap();
-    let lib = Library::new(
-        Engine::new(&g).unwrap(),
-        Tokenizer::from_gguf(&g).unwrap(),
-        256,
-    )
-    .unwrap();
-    let mut dec = lib.decoder();
-    dec.open(Address::parse(GOLDEN[0].0).unwrap());
-    while dec.next(&lib, &Serial).is_some() {}
-    assert_eq!(dec.fingerprint().0, GOLDEN[0].2);
+    assert_eq!(d.join().unwrap(), alone);
+    assert_eq!(f.join().unwrap(), found);
 }
