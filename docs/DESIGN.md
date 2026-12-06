@@ -253,8 +253,9 @@ the tokenizer), engine commit (every kernel's operation order, `exp`), coder con
   in the git-ignored `.cache/`. It always syncs the tools' Python environment first (a uv project
   in `tools/`, locked in `uv.lock`; quick when in sync), then, only for GGUFs that are missing or
   don't match their hash: llama.cpp at the pinned commit, the compiled tools, the sources, the
-  GGUFs, every hash checked. From Phase 2.5, public R2 holds the canonical GGUF, with the model's
-  license next to it, and a private R2 archive keeps the source safetensors.
+  GGUFs, every hash checked. From the R2 upload (ROADMAP.md, Phase 2), public R2 holds the
+  canonical GGUF, with the model's license next to it, and a private R2 archive keeps the source
+  safetensors.
   - **Rejected: an unlocked venv** (`uv pip install` of llama.cpp's own requirements file into
     `.cache/venv`). That file pins torch and transformers but leaves numpy, sentencepiece,
     protobuf, CMake and Ninja as ranges, so two machines could get different packages (only the
