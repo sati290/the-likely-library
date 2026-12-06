@@ -2,14 +2,14 @@
 
 A library of every possible text, where an address is an arithmetic-coded point and its length follows a language model's probabilities.
 
-How it works and why is split by topic; read only the file the work touches, and `grep` for a section rather than reading a whole file:
+How it works and why is split by topic (`DESIGN.md` plus the `DESIGN-*.md` topic files); read only the file the work touches, and `grep` for a section rather than reading a whole file:
 
 - `docs/DESIGN.md`: the idea, the mapping (addresses), the coder, determinism and editions.
-- `docs/MODEL.md`: model, tokenizer, weights, quantization, how GGUFs are built (`tools/weights.py`, `editions/`).
-- `docs/RUNTIME.md`: why our own engine, its API and worker protocol, the memory budget.
-- `docs/APP.md`: the screen, pages and navigation, rolling context, stack and hosting.
-- `docs/POC.md`: the proof of concept: lessons, baseline measurements, rejected experiments.
-- `docs/ENGINE.md`: how the engine computes (kernels, operation order, layouts, validation).
+- `docs/DESIGN-MODEL.md`: model, tokenizer, weights, quantization, how GGUFs are built (`tools/weights.py`, `editions/`).
+- `docs/DESIGN-ENGINE.md`: engine decisions (why our own, API, worker protocol, the memory budget) and what was rejected.
+- `docs/DESIGN-APP.md`: the screen, pages and navigation, rolling context, stack and hosting.
+- `docs/DESIGN-POC.md`: the proof of concept: lessons, baseline measurements, rejected experiments.
+- `docs/ENGINE.md`: the engine's implementation reference: how it computes (kernels, operation order, layouts, validation).
 - `docs/MODEL-CHOICE.md`, `docs/ENGINE-SPIKE.md`: the measurements behind past decisions.
 - `docs/ROADMAP.md`: the implementation plan.
 

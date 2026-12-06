@@ -6,7 +6,7 @@ measured against each, and the decision.
 ## Decision: go (2026-12-05)
 
 All six criteria are met, Firefox's fingerprint still to check (Phase 3's cross-browser CI at the
-latest). The engine is ours; the llama.cpp fallback (RUNTIME.md, *Engine*) isn't needed.
+latest). The engine is ours; the llama.cpp fallback (DESIGN-ENGINE.md, *Engine*) isn't needed.
 
 ## Criteria
 
@@ -23,7 +23,7 @@ Set before the spike; the checks use ENGINE.md's *Validation*, *Tools*.
    dumps, our KL to llama.cpp's F32 run is no larger than llama.cpp's own Q8_0 run's (within
    10%), and top-1 disagreements with llama.cpp's Q8_0 run happen only at near-ties, as above.
    (Rewritten during the spike: the first version can't be met by any engine that doesn't copy
-   ggml's float order, RUNTIME.md, *Engine*.)
+   ggml's float order, DESIGN-ENGINE.md, *Engine*.)
 3. **Bits per token match:** `likely ppl` within 0.005 bits/token of `llama-perplexity` with a
    Q8_0 KV cache, per corpus slice, on the same chunks: a few chunks per slice are enough,
    against llama-perplexity's running estimate after those chunks (for scale, a Q8_0 instead of
@@ -36,11 +36,11 @@ Set before the spike; the checks use ENGINE.md's *Validation*, *Tools*.
    depth, and a profile at 4,096 puts the rise from depth 16 in attention. Estimate: reading
    every weight once per token bounds one thread at roughly 10–15 ms/token (145 MB), and
    attention at 4,096 adds about as much work again (ENGINE.md, *Kernels and operation order*).
-6. **Fits:** peak WASM memory ≤ 200 MB (RUNTIME.md, *Memory*).
+6. **Fits:** peak WASM memory ≤ 200 MB (DESIGN-ENGINE.md, *Memory*).
 
 A failed 1–4 is a bug to find, not a verdict, unless it turns out to be inherent to our
 approach. **No-go** if 5 or 6 can't be met after the spike's open choices are tried (block order,
-`exp` precision, threads): fall back to llama.cpp in WASM (RUNTIME.md, *Engine*).
+`exp` precision, threads): fall back to llama.cpp in WASM (DESIGN-ENGINE.md, *Engine*).
 
 ## Results
 

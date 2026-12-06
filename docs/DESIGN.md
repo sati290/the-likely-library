@@ -5,10 +5,10 @@ design is split by topic, so read only the file the work touches:
 
 | File | Covers |
 |---|---|
-| [MODEL.md](MODEL.md) | The model, tokenizer, weights and quantization, and how GGUFs are built |
-| [RUNTIME.md](RUNTIME.md) | The engine (why our own, its API and worker) and the memory budget |
-| [APP.md](APP.md) | The screen, pages and navigation, rolling context, stack and hosting |
-| [POC.md](POC.md) | The proof of concept: what it taught, its baseline, what it ruled out |
+| [DESIGN-MODEL.md](DESIGN-MODEL.md) | The model, tokenizer, weights and quantization, and how GGUFs are built |
+| [DESIGN-ENGINE.md](DESIGN-ENGINE.md) | Engine decisions (why our own, its API and worker) and the memory budget; how it computes is in [ENGINE.md](ENGINE.md) |
+| [DESIGN-APP.md](DESIGN-APP.md) | The screen, pages and navigation, rolling context, stack and hosting |
+| [DESIGN-POC.md](DESIGN-POC.md) | The proof of concept: what it taught, its baseline, what it ruled out |
 
 The plan (phases, open questions, measurements still to make) is in [ROADMAP.md](ROADMAP.md); the
 engine's internals (kernels, operation order, layouts) in [ENGINE.md](ENGINE.md); the screen and
@@ -56,7 +56,7 @@ What follows from that:
   (a point in [0, 1)). No Borges-style hall/shelf/volume formatting.
 - **Document:** decoding starts from token 0 (`<|endoftext|>`, also the BOS) and runs until the
   model emits end-of-text or the **token cap of 4,096** is reached (after launch, rolling context lifts
-  the cap: APP.md, *Rolling context*).
+  the cap: DESIGN-APP.md, *Rolling context*).
 - **Find** appends end-of-text (unless the text reaches the cap), and encodes
   the **standard
   tokenization**. The same text can also be reached through other token splits, so it has
@@ -65,10 +65,10 @@ What follows from that:
   shortest address for free; the end-of-text page shows it.
 - **Every address has a document and every text (up to the cap) has an address.** Not
   one-to-one: many addresses share a document, as in the original. The exception is a text that
-  holds a byte no token has (MODEL.md, *Tokenizer*): no document holds it, and find
+  holds a byte no token has (DESIGN-MODEL.md, *Tokenizer*): no document holds it, and find
   gives the address of the text without those bytes.
 - **Layout:** sub-intervals in **token-id order**. There is no ordering of addresses to browse
-  (no first page, no "next address"): see the rejected experiments in [POC.md](POC.md).
+  (no first page, no "next address"): see the rejected experiments in [DESIGN-POC.md](DESIGN-POC.md).
 - **Quirk:** end-of-text is token 0, so it owns the bottom of every interval. The empty address
   decodes to the empty document, which costs 24 bits by probability but has a 0-character
   address.
@@ -85,7 +85,7 @@ oracle for the port. The procedure and its constants are in [ENGINE.md](ENGINE.m
 it guarantees, and why:
 
 - **Our own `exp`, in f64,** from `+ − × ÷` and rounding only, since `Math.exp` may differ
-  between browsers (POC.md) and libm between platforms.
+  between browsers (DESIGN-POC.md) and libm between platforms.
 - **Every token gets a frequency of at least 1,** so every sequence is reachable, with totals of
   up to 2²⁴: the floor reserves V / 2²⁴ ≈ 0.3% of the space (16-bit totals would give ~75% of it
   to the floor with a 49k vocabulary).
@@ -127,7 +127,7 @@ end, in one Rust engine.
 - **Threads are safe** only one way: split matrix multiplies by output row, so each dot product is
   still done by one thread in a fixed order. Results are then identical for any thread count.
 - **Batching is safe by construction,** so find runs batched. Nothing in the forward pass mixes
-  tokens except attention: activations are quantized per row (MODEL.md), and RMSNorm,
+  tokens except attention: activations are quantized per row (DESIGN-MODEL.md), and RMSNorm,
   RoPE, SwiGLU and every dot product work on one token. A batched matrix multiply only reuses
   each weight row across the batch's tokens, with each dot product still `dot_row`'s
   (ENGINE.md), in its order. Attention stores the batch's K and V in the cache first, then token

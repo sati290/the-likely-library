@@ -1,7 +1,9 @@
-# The Likely Library: engine and memory
+# The Likely Library: engine and memory design
 
-Why the engine is our own and what it must do, and how memory is budgeted. Part of the design
-([DESIGN.md](DESIGN.md)); how the engine computes is in [ENGINE.md](ENGINE.md).
+The engine's design decisions: why it is our own, what it must do (API, worker protocol, loading)
+and how memory is budgeted, with the options rejected on the way. Part of the design
+([DESIGN.md](DESIGN.md)). How the engine does it (kernels, operation order, layouts, validation)
+is in [ENGINE.md](ENGINE.md), the engine's own reference.
 
 ## Engine
 
@@ -74,7 +76,7 @@ the operation order, is in [ENGINE.md](ENGINE.md).
 **Context and memory are decided by peak memory, not deep-page speed.** Deep pages may be slow;
 the reader decides whether to keep pressing NEXT.
 
-- **Context 4,096 tokens** (the cap; after launch, also the rolling window); why, in MODEL.md.
+- **Context 4,096 tokens** (the cap; after launch, also the rolling window); why, in DESIGN-MODEL.md.
 - **One KV slot:** only the current document keeps decoder state; opening another document
   reuses it, and so do find and self-test (the open document keeps its text). Caching other
   documents' state would cost a full KV each for little gain.

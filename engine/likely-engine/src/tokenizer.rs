@@ -130,7 +130,7 @@ impl Tokenizer {
     }
 
     /// The standard tokenization of `text`, appended to `out`. Special-token strings are plain
-    /// text here. Bytes no token has are dropped, as HF `tokenizers` does (MODEL.md, *Model and
+    /// text here. Bytes no token has are dropped, as HF `tokenizers` does (DESIGN-MODEL.md, *Model and
     /// weights*).
     pub fn encode(&self, text: &str, out: &mut Vec<u32>) {
         pre_tokenize(text, |piece| self.bpe(piece.as_bytes(), out));

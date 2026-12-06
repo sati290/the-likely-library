@@ -10,7 +10,7 @@ the measurements behind the choice are in [MODEL-CHOICE.md](MODEL-CHOICE.md).
 - **Chosen in Phase 0.5: SmolLM2-135M, Q8_0, context 4,096.** The measurements and their
   reading are in [MODEL-CHOICE.md](MODEL-CHOICE.md). Why:
   - **Size first:** this is a toy, and 135M Q8_0 fits a 145 MB download and the 200 MB memory
-    budget (RUNTIME.md, *Memory*).
+    budget (DESIGN-ENGINE.md, *Memory*).
   - **Q8_0:** as good as f32, where Q5_0 and Q4_0 lose measurably for little memory saved.
   - **One weight kernel** (the tied embedding is Q8_0 in every file), and the fastest candidate.
   - **Context 4,096:** shorter costs noticeably more per token; 8,192 (the trained context) would

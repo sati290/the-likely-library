@@ -50,12 +50,12 @@ engine, from the real hosting, end to end, before the CRT look is touched.
   (MIT, needed if engine code is ported from it), the fonts (OFL 1.1, bundled unmodified; check
   the Reserved Font Name before subsetting) and the crates (generated with `cargo about` once
   there are any). No GPL dependencies; check the GGUF loader crate's license when picking it.
-- [x] **Repo layout** (APP.md, *Stack and hosting*): `poc/`, `docs/` and `engine/` done. `app/`
+- [x] **Repo layout** (DESIGN-APP.md, *Stack and hosting*): `poc/`, `docs/` and `engine/` done. `app/`
   waits for Phase 4: the first phases are engine-only.
 - [x] **Engine toolchain**: a Cargo workspace in `engine/` with one crate, `likely-engine`
   (`no_std`); Rust pinned in `engine/rust-toolchain.toml` with the `wasm32-unknown-unknown`
   target. `wasm-bindgen` joins in Phase 3.
-- [x] **Weights source** (MODEL.md, *Model and weights*): all the candidates (135M and
+- [x] **Weights source** (DESIGN-MODEL.md, *Model and weights*): all the candidates (135M and
   360M, Q8_0, Q5_0 and Q4_0) made by us from HuggingFaceTB's base safetensors at pinned commits, with
   llama.cpp `v1.1.1`: f32 GGUF, then `llama-quantize` with the tied embedding pinned to Q8_0.
   Rebuilds give the same SHA-256. The published GGUFs (checked 2026-12) were rejected as sources:
@@ -91,11 +91,11 @@ Q8_0 for the embedding and the activations).
   - **Random samples at temperature 1** from token 0, read by eye, and whole random documents to
     the cap (sampled through llama.cpp's C API: `llama-completion` can't start at token 0).
   - Peak memory: GGUF size + one KV slot at 4,096.
-  - **K-quants** checked and dropped: Q4_K_M ends up mostly Q5_0 (MODEL.md, *Model and
+  - **K-quants** checked and dropped: Q4_K_M ends up mostly Q5_0 (DESIGN-MODEL.md, *Model and
     weights*).
 - [x] **Candidates:** 135M and 360M, each Q8_0, Q5_0 and Q4_0 (Q5_0 added once Q4_0 measured that
   costly), our own files (`editions/dev.toml`), the tied embedding Q8_0 in all of them. Peak is
-  before scratch buffers (RUNTIME.md, *Memory*):
+  before scratch buffers (DESIGN-ENGINE.md, *Memory*):
 
   | Model / weights | Bits/token | Weights | KV | Peak |
   |---|---:|---:|---:|---:|
@@ -108,8 +108,8 @@ Q8_0 for the embedding and the activations).
 
 - [x] **Pick** (2026-12-05): **135M Q8_0 at context 4,096**, chosen for size (145 MB download,
   ~195 MB peak) over 360M's 10% fewer bits per token. Memory budget set at **200 MB peak**,
-  scratch included (RUNTIME.md, *Memory*). The reasons and the rejected options are in
-  MODEL.md, *Model and weights*. `editions/dev.toml` still lists every candidate, so the
+  scratch included (DESIGN-ENGINE.md, *Memory*). The reasons and the rejected options are in
+  DESIGN-MODEL.md, *Model and weights*. `editions/dev.toml` still lists every candidate, so the
   measurements can be rerun.
 **Speed** isn't part of this choice: it needs the real engine, and the spike measures it (its
 go/no-go is about the engine, at the model chosen here).
@@ -138,19 +138,19 @@ llama.cpp.
 7. [x] **WASM:** SIMD128 kernels (a scalar path in the same order) and the bench page
    `engine/web/`, meeting criterion 4 except for Firefox, which wasn't available: still to check.
 8. [x] **Speed and memory** (criteria 5 and 6): native 1 and 4 threads, WASM 1 thread (it stays one: 4 if
-   `-Zbuild-std` threads work, ENGINE.md, *WASM build*), against the POC baseline (POC.md,
+   `-Zbuild-std` threads work, ENGINE.md, *WASM build*), against the POC baseline (DESIGN-POC.md,
    *Baseline measurements*).
 9. [x] **Decide** go/no-go: results and the decision in [ENGINE-SPIKE.md](ENGINE-SPIKE.md), and the
    spike's open choices (`exp` precision, RoPE angles, block order, WASM threads) settled.
 
 **Go** when ENGINE-SPIKE.md's six criteria hold. **No-go** falls back to llama.cpp/ggml in
-WASM (RUNTIME.md, *Engine*). **Decided: go** (2026-12-05; ENGINE-SPIKE.md). Left over: the
+WASM (DESIGN-ENGINE.md, *Engine*). **Decided: go** (2026-12-05; ENGINE-SPIKE.md). Left over: the
 Firefox fingerprint (criterion 4), at the latest with Phase 3's cross-browser CI.
 
 ## 2. Engine core
 
 Builds on Phase 1's crates (ENGINE.md), following DESIGN.md (*Coder*, *Determinism and editions*),
-MODEL.md and RUNTIME.md (*Engine*).
+DESIGN-MODEL.md and DESIGN-ENGINE.md (*Engine*).
 
 - [x] **Clean up the spike's code first,** before building on it: `trace` kept as a validation
   tool behind `Engine::step_traced`, `LIKELY_VERBOSE` and `Engine::allocated` gone, the FFN's own
@@ -177,13 +177,13 @@ MODEL.md and RUNTIME.md (*Engine*).
   matrix multiplies reuse each weight row across the batch, each dot product still `dot_row`'s
   (SIMD included). **Test:** batched logits equal one-token steps bit for bit, at batch sizes 1,
   2, odd and full, and across a batch boundary. **Measure:** ms/token against batch size, to pick
-  the batch size within the scratch budget (RUNTIME.md, *Memory*).
+  the batch size within the scratch budget (DESIGN-ENGINE.md, *Memory*).
 - [ ] **Streaming load:** the GGUF streamed into pre-allocated memory, hashed with a streaming
   SHA-256 on the way.
 - [x] **Tokenizer** from the GGUF metadata (ENGINE.md, *Tokenizer*): a hand-written
   pre-tokenizer, and Unicode tables from our own script. Its vectors come from HF `tokenizers`
   and need the real GGUF, since the tiny test model can't carry the 49k vocabulary. Found on the
-  way: some bytes have no token, and find drops them as HF does (MODEL.md, *Model and
+  way: some bytes have no token, and find drops them as HF does (DESIGN-MODEL.md, *Model and
   weights*).
 - [x] **Coder:** a port of `coder.js`'s algorithm with `num-bigint`, tested without the model,
   against `coder.js` on synthetic frequency tables (ENGINE.md, *Coder*).
@@ -218,8 +218,8 @@ on them.
 ## 3. WASM and worker
 
 - [ ] `wasm32` build with SIMD128; threads optional, splitting matmuls by output row.
-- [ ] **The worker** and its protocol (RUNTIME.md, *Engine*).
-- [ ] **Memory** as in RUNTIME.md, *Memory*: one KV slot, retrieved text kept, everything allocated
+- [ ] **The worker** and its protocol (DESIGN-ENGINE.md, *Engine*).
+- [ ] **Memory** as in DESIGN-ENGINE.md, *Memory*: one KV slot, retrieved text kept, everything allocated
   once at load, the download streamed into it; a device that can't afford it fails on the boot
   screen.
 - [ ] **Cross-platform check in CI:** native vs Node (WASM) vs headless Chrome and Firefox, same
@@ -239,7 +239,7 @@ prove the engine, the worker, the hosting and the app logic together before any 
 - [ ] Load: download with progress, Cache API, hash check; a load error shown as text.
 - [ ] Open an address, a random document, find a text and open its address; Prev / Next / Stop;
   end-of-text, and the token limit; self-test with fingerprints.
-- [ ] Pages and URL as in APP.md, *Pages and navigation*: no page in the URL,
+- [ ] Pages and URL as in DESIGN-APP.md, *Pages and navigation*: no page in the URL,
   back/forward, keyboard keys, cuts on characters. Prefetch waits for Phase 5. The URL carries a
   development edition tag (`e=dev`); Phase 6 makes it `v1`.
 - [ ] Per-token bits available to the page (a plain number or `title` is enough here).
@@ -297,7 +297,7 @@ The "not designed yet" list in design/UI.md, each a short design round then buil
 
 ## 9. Deep links (maybe; very low priority)
 
-Rejected for `v1` (APP.md, *Pages and navigation*): a deep page means decoding every page
+Rejected for `v1` (DESIGN-APP.md, *Pages and navigation*): a deep page means decoding every page
 before it first. Possibly added after launch if that wait can be made bearable.
 
 - [ ] `&p=<page>` in the URL, within the 4,096-token cap; opening one decodes up to page p behind
@@ -308,7 +308,7 @@ before it first. Possibly added after launch if that wait can be made bearable.
 
 Documents that reach the 4,096 cap continue instead of stopping, and find takes texts of any
 length. Moved here from Phase 1b, since it keeps `v1`'s pages: the design, and what changes at the
-cap, in APP.md, *Rolling context*.
+cap, in DESIGN-APP.md, *Rolling context*.
 
 - [ ] Build the rolling KV cache with an attention sink, and the sink re-rotation with our own
   `sin`/`cos`. The engine's numerics up to the cap stay exactly `v1`'s.
