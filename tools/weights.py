@@ -60,6 +60,7 @@ PUBLIC_BUCKET = "likely-editions"  # <edition>/<sha256>.gguf and .LICENSE
 PRIVATE_BUCKET = "likely-sources"  # <sha256>: every file of a published GGUF's source
 LICENSES = {"Apache-2.0": ROOT / "LICENSE-APACHE"}  # by the sources' SPDX `license`
 USER_AGENT = "likely-library-tools"
+REPO = "https://github.com/sati290/the-likely-library"  # named in each object's metadata
 CMAKE_OPTIONS = ["-DCMAKE_BUILD_TYPE=Release", "-DLLAMA_OPENSSL=OFF", "-DLLAMA_BUILD_TESTS=OFF",
                  "-DLLAMA_BUILD_SERVER=OFF", "-DLLAMA_BUILD_EXAMPLES=OFF", "-DLLAMA_BUILD_APP=OFF"]
 
@@ -429,29 +430,38 @@ def cmd_upload(rec: dict, args) -> None:
     from botocore.config import Config
     from botocore.exceptions import ClientError
 
-    # (bucket, key, path, sha256, content type)
+    # (bucket, key, path, content type, Content-Disposition filename, metadata). The metadata
+    # says what an object is to someone who finds it by its hash alone (S3 metadata: ASCII only).
+    record = f"editions/{args.edition}.toml in {REPO}"
     todo = []
     sources = {}
     for g in published(rec, [], args.edition):
         path = gguf_path(g["name"])
         if not path.exists() or sha256(path) != g["sha256"]:
             raise Failed(f"{g['name']}: not built or doesn't match: run `weights.py build` first")
-        todo.append((PUBLIC_BUCKET, public_key(args.edition, g, "gguf"), path, g["sha256"],
-                     "application/octet-stream"))
         key = root_source(rec, g)
         src = rec["sources"][key]
         if src.get("license") not in LICENSES:
             raise Failed(f"sources.{key}: no license file for {src.get('license')!r}")
+        made_from = f"https://huggingface.co/{src['repo']} at {src['commit']}"
+        todo.append((PUBLIC_BUCKET, public_key(args.edition, g, "gguf"), path,
+                     "application/octet-stream", f"{g['name']}.gguf", {
+                         "sha256": g["sha256"], "name": g["name"], "edition": args.edition,
+                         "made-from": made_from, "license": src["license"], "record": record}))
         lic = LICENSES[src["license"]]
-        todo.append((PUBLIC_BUCKET, public_key(args.edition, g, "LICENSE"), lic, sha256(lic),
-                     "text/plain; charset=utf-8"))
+        todo.append((PUBLIC_BUCKET, public_key(args.edition, g, "LICENSE"), lic,
+                     "text/plain; charset=utf-8", f"{g['name']}.LICENSE.txt", {
+                         "sha256": sha256(lic), "name": f"{src['license']} license",
+                         "license-of": public_key(args.edition, g, "gguf"), "record": record}))
         sources[key] = src
     for key, src in sources.items():
         for name, path, expected in source_files(key, src):
             if not path.exists() or sha256(path) != expected:
                 raise Failed(f"{key}/{name}: missing or doesn't match: run `weights.py fetch`")
-            todo.append((PRIVATE_BUCKET, expected, path, expected,
-                         "application/octet-stream"))
+            todo.append((PRIVATE_BUCKET, expected, path, "application/octet-stream", name, {
+                "sha256": expected, "name": name,
+                "source": f"https://huggingface.co/{src['repo']}/blob/{src['commit']}/{name}",
+                "license": src.get("license", "unknown"), "record": record}))
 
     s3 = boto3.client(
         "s3", endpoint_url=f"https://{config('CLOUDFLARE_ACCOUNT_ID')}.r2.cloudflarestorage.com",
@@ -461,7 +471,7 @@ def cmd_upload(rec: dict, args) -> None:
         config=Config(request_checksum_calculation="when_required",
                       response_checksum_validation="when_required"))
     transfer = TransferConfig(multipart_threshold=64 << 20, multipart_chunksize=64 << 20)
-    for bucket, key, path, digest, content_type in todo:
+    for bucket, key, path, content_type, filename, metadata in todo:
         where = f"{bucket}/{key}"
         try:
             head = s3.head_object(Bucket=bucket, Key=key)
@@ -470,13 +480,19 @@ def cmd_upload(rec: dict, args) -> None:
                 raise Failed(f"{where}: {e}") from None
             head = None
         if head is not None:
-            if head.get("Metadata", {}).get("sha256") != digest:
+            there = head.get("Metadata", {})
+            if there.get("sha256") != metadata["sha256"]:
                 raise Failed(f"{where}: already there with another hash, and locked")
-            print(f"  {where}: there ({path.name})")
+            # Locked, so metadata can't be changed in place: a difference is only reported.
+            note = "" if there == metadata else ", with other metadata (locked: left as is)"
+            print(f"  {where}: there ({path.name}{note})")
             continue
         print(f"  {where}: uploading {path.name} ({path.stat().st_size / 1e6:.1f} MB)")
         s3.upload_file(str(path), bucket, key, Config=transfer, ExtraArgs={
-            "ContentType": content_type, "Metadata": {"sha256": digest},
+            "ContentType": content_type, "Metadata": metadata,
+            # A browser saves the GGUF under its name, and shows the license.
+            "ContentDisposition": ("inline" if content_type.startswith("text/") else "attachment")
+                                  + f'; filename="{filename}"',
             # Never changes under its key.
             "CacheControl": "public, max-age=31536000, immutable"})
     print("all uploaded")

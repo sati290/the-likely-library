@@ -171,8 +171,11 @@ It prints the public bucket's r2.dev URL: put it in `.env` as `LIKELY_R2_URL` (b
 
 The GGUFs marked `publish = true` in the edition record go to `likely-editions` as
 `<edition>/<sha256>.gguf`, with their source's license as `<sha256>.LICENSE`; every file of that
-source goes to the private `likely-sources` as `<sha256>`. Keys already there are
-skipped (each upload records its SHA-256 in the object's metadata, checked on the next run).
+source goes to the private `likely-sources` as `<sha256>`. Each object's metadata says what it is
+to someone who finds it by its hash alone: its name, SHA-256, license, where it comes from (the
+Hugging Face repo and commit) and the edition record; a download gets its name back from
+`Content-Disposition`. Keys already there are skipped, after checking the recorded SHA-256; the
+locks mean metadata can't be changed afterwards, so a difference is only reported.
 
 ```sh
 python tools/weights.py upload                      # after `build` and `fetch`
