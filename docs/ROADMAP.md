@@ -68,8 +68,8 @@ engine, from the real hosting, end to end, before the CRT look is touched.
 
 - [x] **Edition record and fetch script**: `editions/dev.toml` and `tools/weights.py`
   (`tools/README.md`): `build [--edition E] [NAME…]` lazily sets up llama.cpp, the locked tools
-  venv (`tools/uv.lock`) and llama.cpp's tools, fetches the sources and builds the GGUFs, into the git-ignored `.cache/`. Until Phase 2.5 the sources come from Hugging Face; from 2.5 on, the GGUF also lives
-  in public R2 and the source safetensors in a private R2 archive.
+  venv (`tools/uv.lock`) and llama.cpp's tools, fetches the sources and builds the GGUFs, into the git-ignored `.cache/`. Until the R2 upload (Phase 2) the sources come from Hugging Face; from then on, the GGUF
+  also lives in public R2 and the source safetensors in a private R2 archive.
 
 ## 0.5. Model and quantization choice (llama.cpp's tools) ✅
 
@@ -161,11 +161,18 @@ Builds on Phase 1's crates (ENGINE.md), following DESIGN.md (*Coder*, *Determini
   they're as good (`lexopt`; `half` and `npyz` checked and declined, with the rest: ENGINE.md,
   *Our own code, and why*); CI
   for build, lints and tests (`.github/workflows/engine.yml`).
+- [ ] **R2 upload** (moved here from Phase 2.5, so CI tests the file the app will serve): our
+  135M Q8_0 GGUF to a public R2 bucket under a hash-named key, with the model's license next to
+  it, and the source safetensors to a private R2 archive; `tools/weights.py` fetches from R2,
+  every hash still checked. Without the Worker (2.5), CI reads the bucket's `r2.dev` URL
+  (rate-limited, fine with CI's cache). ggml-org's file has the same tensors, but its metadata
+  differs (`tokenizer.ggml.clean_spaces`, `general.basename`), which matters for the tokenizer
+  and round-trip tests below; it stays in the edition record as a cross-check only.
 - [ ] **Drift check in CI** (a job added to `.github/workflows/engine.yml`): the logit fingerprint over
   256 steps natively (1 and 4 threads) and in Deno (scalar and SIMD128 builds), against a golden
-  value in the repo; an intended change updates it in the same commit. The weights are
-  ggml-org's pinned Q8_0 GGUF (`editions/dev.toml`), downloaded once and cached: its tensors are
-  byte-identical to ours and its fingerprint the same. A few minutes per run, mostly building.
+  value in the repo; an intended change updates it in the same commit. The weights are our
+  135M Q8_0 GGUF from R2 (above), downloaded once and cached. The real-model tests (*Tests*,
+  below) join the same job, on the same cached file. A few minutes per run, mostly building.
   Optional: a 4,096-step run weekly or by hand, and a macOS ARM runner. The tiny test model's
   fingerprint is already checked by `cargo test` natively and under wasmtime (below); the
   llama.cpp comparisons on the real model (ENGINE.md, *Validation*) stay local.
@@ -208,11 +215,9 @@ on them.
 
 - [ ] A Worker with static assets, an R2 bucket bound to it, a `/w/…` route serving R2 from the same
   origin, COOP/COEP on every response.
-- [ ] Deploy a hello-world page and the GGUF chosen in 0.5 (135M Q8_0, 145 MB) to check headers,
+- [ ] Deploy a hello-world page, and serve the GGUF already in R2 (uploaded in Phase 2), to check headers,
   range requests, caching, `Content-Length`, and that
   it's served uncompressed.
-- [ ] Upload the chosen GGUF to public R2 and the source safetensors to the private archive; the fetch
-  script switches to R2.
 
 ## 3. WASM and worker
 
