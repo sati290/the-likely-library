@@ -75,6 +75,8 @@ commit = "1076b85d135017971845b19b8d07df1479155988"
 "SmolLM2-135M-Q8_0.gguf" = "813966e2b5e5aba261f6f198849a13b815db3c77bf4e389e72aa1e0f35a0d455"
 
 # Outputs, in build order. `from` is a source (convert) or an earlier output (quantize).
+# `publish`: served from the public R2 bucket (`weights.py upload`, `download`), with its source's
+# license next to it; that source is archived in the private bucket.
 # Checked 2026-12-04: rebuilds give the same SHA-256, and SmolLM2-135M-Q8_0's 272 tensors are
 # byte-identical to ggml-org's file (only metadata differs: general.basename and
 # tokenizer.ggml.clean_spaces, added by the newer converter).
@@ -88,6 +90,7 @@ sha256 = "78021ce9cd70dec6d466b5788af5da71b6ab5a33233909992a695bfa63edaa72"
 name = "SmolLM2-135M-Q8_0"
 from = "SmolLM2-135M-F32"
 type = "Q8_0"
+publish = true
 sha256 = "025c4d364533a98855ad06afecc834155e1f28059f165d3a38f1d69452370bf5"
 
 [[gguf]]

@@ -167,10 +167,22 @@ Builds on Phase 1's crates (ENGINE.md), following DESIGN.md (*Coder*, *Determini
   every hash still checked.
   - [x] **The buckets:** `tools/cloudflare.py` (DESIGN.md, *Stack and hosting*), an idempotent
     setup run by hand: `likely-editions` public on r2.dev, `likely-sources` private, each with
-    an indefinite lock on its prefix.
-  - [x] **Run it** on the real account (2026-12-06): both buckets created and locked.
-  - [ ] **`weights.py upload`** over the S3 API (boto3, multipart), skipping keys already there,
-    with a token scoped to object writes; **fetch from R2**. Without the Worker (2.5), CI reads the bucket's `r2.dev` URL
+    an indefinite lock on all of it.
+  - [x] **Run it** on the real account (2026-12-06): both buckets created and locked (at first
+    on `editions/` and `sources/` prefixes, redundant in buckets named for them: the first upload
+    was deleted and redone at the root, under whole-bucket locks; then once more, to add each
+    object's descriptive metadata, which a lock won't let change in place).
+  - [x] **`weights.py upload`** over the S3 API (boto3, multipart), skipping keys already there,
+    with a token scoped to object writes, and **`weights.py download`**, standard library only.
+    The record marks what's published (`publish = true`); R2's URL and keys stay out of the repo
+    (DESIGN.md, *Stack and hosting*).
+  - [x] **Run the upload** (2026-12-06): the 135M Q8_0 GGUF and its license public, the 135M
+    source's 9 files archived; a second run skips all 11. `download` from r2.dev gives the
+    pinned hash, served with the right type and an immutable `Cache-Control`. A delete and an
+    overwrite with the upload token are refused (`ObjectLockedByBucketPolicy`).
+  - [ ] **The URL as a CI variable** (`LIKELY_R2_URL`, `vars.LIKELY_R2_URL`), with the drift check below.
+
+  Without the Worker (2.5), CI reads the bucket's `r2.dev` URL
   (rate-limited, fine with CI's cache). ggml-org's file has the same tensors, but its metadata
   differs (`tokenizer.ggml.clean_spaces`, `general.basename`), which matters for the tokenizer
   and round-trip tests below; it stays in the edition record as a cross-check only.
@@ -283,7 +295,7 @@ Build on `design/crt.css` and `design/crt-layout.js` (ported to TS); match
 - [ ] Lock the `v1` edition record (DESIGN.md, *Determinism and editions*), with the 4,096 cap.
   The app shows the edition.
 - [ ] Upload the edition's weights and engine `.wasm` to R2 under immutable, hash-named keys
-  (`editions/v1/…`).
+  (`v1/…`).
 - [ ] The URL's edition goes from `dev` to `v1`, and the unsupported-edition fallback and warning go
   in.
 - [ ] Publish the test vectors and the native CLI, so anyone can check an address offline.

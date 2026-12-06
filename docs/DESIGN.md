@@ -147,10 +147,10 @@ the tokenizer), engine commit (every kernel's operation order, `exp`), coder con
   edition, so sharing it again is consistent.
 - **Old editions might be kept, no promises.** A toy first and foremost.
 - **Editions live apart from app deploys:** each edition's GGUF and engine `.wasm` sit in R2 under
-  immutable, hash-named keys (`editions/v1/<sha256>.bin`); an app deploy can't change them. An
+  immutable, hash-named keys (`v1/<sha256>.gguf`); an app deploy can't change them. An
   old edition's engine is served for as long as the app still speaks its worker protocol.
-  Immutable is enforced, not only a convention: an indefinite R2 bucket lock on `editions/`
-  stops any object there being overwritten or deleted. Hash-named keys mean a correct upload
+  Immutable is enforced, not only a convention: an indefinite R2 bucket lock on the whole
+  bucket stops any object in it being overwritten or deleted. Hash-named keys mean a correct upload
   never overwrites. The cost: the dev edition's GGUFs stay forever too, one per rebuild that
   changes a hash, which is rare and cheap at R2's storage price.
 - **Don't trust the bytes in transit:** the client checks the weights' hash after download.
@@ -459,12 +459,20 @@ editions) have no such case yet.
   - The buckets go in `tools/cloudflare.py` (`tools/README.md`): run by hand, every step
     idempotent (create if missing; the r2.dev switch and the lock rules are PUTs that set the
     whole value), so running it again changes nothing. Public `likely-editions` (r2.dev on,
-    `editions/` locked) and private `likely-sources` (r2.dev off, `sources/` locked). Standard
+    locked) and private `likely-sources` (r2.dev off, locked), each lock on the whole bucket. Standard
     library only; wrangler's config can't express r2.dev access or locks. Access is wrangler's
     login (`wrangler auth token`), so there's no token to create and store by hand;
     `CLOUDFLARE_API_TOKEN` still works where there's no login.
   - The objects aren't infrastructure: the edition record already says what should exist and
     its hash, so the upload belongs to `weights.py`.
+  - **R2's URL and keys aren't in the repo.** The keys are secrets. The r2.dev URL isn't (anyone
+    downloading sees it), but it's deployment-specific, not part of the project: the repo says
+    what the files are (the edition record's hashes), not where one deployment keeps them. The
+    custom domain (Phase 2.5) is different: it's the site itself, and goes in `wrangler.jsonc`.
+    The tools read `LIKELY_R2_URL` and the upload keys from the environment or a git-ignored
+    `.env` at the root; CI gets the URL as a repository variable (not a secret: nothing to hide).
+    Rejected: the URL in the edition record or `tools/README.md` (public, and it would outlive
+    the switch to the custom domain in the record's history); `.cache/` (a cache, wiped freely).
   - Adding the zone is a one-time step done by hand, since the registrar's nameservers change
     anyway.
   - **Rejected: OpenTofu / Terraform** (Cloudflare provider v5, which has R2 buckets, locks and

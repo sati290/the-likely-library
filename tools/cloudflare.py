@@ -5,7 +5,7 @@
 
 Creates what's missing and sets the rest, so running it again changes nothing: the public bucket
 with its r2.dev URL on, the private archive with its r2.dev URL off, and a lock on each that stops
-anything under its prefix being overwritten or deleted, ever. Keys are hash-named, so a correct
+anything in it being overwritten or deleted, ever. Keys are hash-named, so a correct
 upload never needs to overwrite. Run it by hand, once before the first upload, and again only if
 the settings below change. It doesn't check for changes made in the dashboard: it just sets them
 back.
@@ -27,10 +27,10 @@ import urllib.request
 
 API = "https://api.cloudflare.com/client/v4"
 
-# name: (r2.dev URL on, locked prefix)
+# name: r2.dev URL on. Each bucket is locked whole: it holds only hash-named, immutable objects.
 BUCKETS = {
-    "likely-editions": (True, "editions/"),  # editions/<edition>/<sha256>.<ext>, served to everyone
-    "likely-sources": (False, "sources/"),  # sources/<sha256>, the safetensors the GGUFs come from
+    "likely-editions": True,  # <edition>/<sha256>.<ext>, served to everyone
+    "likely-sources": False,  # <sha256>, the files the GGUFs are made from
 }
 
 
@@ -90,7 +90,7 @@ def account_id(token: str) -> str:
     return accounts[0]["id"]
 
 
-def set_up(token: str, account: str, name: str, public: bool, locked: str) -> None:
+def set_up(token: str, account: str, name: str, public: bool) -> None:
     bucket = f"/accounts/{account}/r2/buckets/{name}"
     if request(token, "GET", bucket) is None:
         request(token, "POST", f"/accounts/{account}/r2/buckets", {"name": name})
@@ -101,11 +101,11 @@ def set_up(token: str, account: str, name: str, public: bool, locked: str) -> No
     dev = request(token, "PUT", f"{bucket}/domains/managed", {"enabled": public})
     print(f"{name}: r2.dev " + (f"on: https://{dev['domain']}" if public else "off"))
 
-    # Replaces the bucket's whole rule set, so this is the only rule.
-    rule = {"id": "immutable", "enabled": True, "prefix": locked,
+    # Replaces the bucket's whole rule set, so this is the only rule. An empty prefix: every object.
+    rule = {"id": "immutable", "enabled": True, "prefix": "",
             "condition": {"type": "Indefinite"}}
     request(token, "PUT", f"{bucket}/lock", {"rules": [rule]})
-    print(f"{name}: {locked} locked")
+    print(f"{name}: locked")
 
 
 def main() -> int:
@@ -115,8 +115,8 @@ def main() -> int:
     try:
         token = os.environ.get("CLOUDFLARE_API_TOKEN") or wrangler_token()
         account = account_id(token)
-        for name, (public, locked) in BUCKETS.items():
-            set_up(token, account, name, public, locked)
+        for name, public in BUCKETS.items():
+            set_up(token, account, name, public)
     except Failed as e:
         print(f"error: {e}", file=sys.stderr)
         return 1

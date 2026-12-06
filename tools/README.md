@@ -150,8 +150,8 @@ The vectors are committed; rerun it only to add cases.
 ## `cloudflare.py`: the R2 buckets
 
 Sets up the two buckets: `likely-editions`, public on its r2.dev URL, and `likely-sources`, the
-private archive of the source safetensors. Each gets an indefinite lock on its prefix
-(`editions/`, `sources/`), so nothing under it can be overwritten or deleted. Every step is
+private archive of the source safetensors. Each gets an indefinite lock on all of it, so nothing
+in it can be overwritten or deleted. Every step is
 idempotent, so it's safe to run again; it resets any setting changed in the dashboard. Run it by
 hand, once before the first upload. Why a script and not Terraform: DESIGN.md, *Stack and
 hosting*.
@@ -165,7 +165,38 @@ Access comes from wrangler's login, read with `wrangler auth token` (wrangler 4,
 2025; installed globally, or found by `npx` where it's installed), or from `CLOUDFLARE_API_TOKEN`
 if set (an account token with Workers R2 Storage: Edit). The account is `CLOUDFLARE_ACCOUNT_ID`,
 or the only one the login can see. Otherwise standard library only, so any Python 3.11+ runs it.
-It prints the public bucket's r2.dev URL.
+It prints the public bucket's r2.dev URL: put it in `.env` as `LIKELY_R2_URL` (below).
+
+## R2: `weights.py upload` and `download`
+
+The GGUFs marked `publish = true` in the edition record go to `likely-editions` as
+`<edition>/<sha256>.gguf`, with their source's license as `<sha256>.LICENSE`; every file of that
+source goes to the private `likely-sources` as `<sha256>`. Each object's metadata says what it is
+to someone who finds it by its hash alone: its name, SHA-256, license, where it comes from (the
+Hugging Face repo and commit) and the edition record; a download gets its name back from
+`Content-Disposition`. Keys already there are skipped, after checking the recorded SHA-256; the
+locks mean metadata can't be changed afterwards, so a difference is only reported.
+
+```sh
+python tools/weights.py upload                      # after `build` and `fetch`
+python tools/weights.py download                    # the published GGUFs, into .cache/weights/
+```
+
+`download` needs only the standard library (no venv) and checks each file against the record.
+
+R2's addresses and keys aren't in the repo (why: DESIGN.md, *Stack and hosting*). They come from
+the environment or from a git-ignored `.env` at the root, `KEY=value` lines, the environment
+winning:
+
+```sh
+LIKELY_R2_URL=https://pub-….r2.dev          # download: the public bucket, as cloudflare.py prints it
+CLOUDFLARE_ACCOUNT_ID=…                      # upload: the S3 endpoint
+R2_ACCESS_KEY_ID=…                           # upload: an R2 API token,
+R2_SECRET_ACCESS_KEY=…                       #   Object Read & Write on the two buckets
+```
+
+The token is made by hand in the dashboard (R2 → Manage API tokens → Object Read & Write, applied
+to `likely-editions` and `likely-sources`); the locks stop it overwriting or deleting anything. CI gets `LIKELY_R2_URL` as a repository variable.
 
 ## The Python environment
 
