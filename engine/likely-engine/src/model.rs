@@ -1,5 +1,5 @@
 //! The model's shape (from the GGUF's metadata), its weights, and the Q8_0 forward pass: one token
-//! per call, the KV cache appended in place (ENGINE.md, *Forward pass*, *KV cache*).
+//! per call, the KV cache appended in place (DESIGN-ENGINE.md, *Forward pass*, *KV cache*).
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -267,7 +267,7 @@ impl<'a> Engine<'a> {
 
     /// [`Forward::step`], calling `trace` with each intermediate tensor's llama.cpp name
     /// (`attn_norm`, `Qcur`, …, `l_out`), its layer and its values, in the order llama.cpp
-    /// computes them (ENGINE.md, *Validation*).
+    /// computes them (DESIGN-ENGINE.md, *Validation*).
     pub fn step_traced(
         &mut self,
         token: u32,

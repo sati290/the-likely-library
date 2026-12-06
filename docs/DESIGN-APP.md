@@ -83,9 +83,9 @@ again appends end-of-text and gives a new address. Texts below the cap find the 
   its dev server is configured to send COOP/COEP (`server.headers`); `wrangler dev` for a
   production-like check.
 - **Rust → WASM via `wasm-bindgen`;** one script builds the WASM, then the app.
-- **Tests:** Rust tests and test vectors for the engine (ENGINE.md, *Validation*); Vitest for TS
+- **Tests:** Rust tests and test vectors for the engine (DESIGN-ENGINE.md, *Validation*); Vitest for TS
   logic (paging, URL state, state machine); Playwright for the cross-browser fingerprint check.
-- **Repository:** `engine/` (Cargo workspace, crates in ENGINE.md; Rust pinned in
+- **Repository:** `engine/` (Cargo workspace, crates in DESIGN-ENGINE.md; Rust pinned in
   `rust-toolchain.toml` since the engine build is part of an edition), `app/` (the front end, with
   its own `package.json`), `docs/` (these notes and the UI reference), `poc/` (kept runnable as a
   reference). Public, dual-licensed MIT OR Apache-2.0.

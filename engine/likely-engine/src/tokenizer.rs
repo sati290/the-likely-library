@@ -1,5 +1,5 @@
 //! The tokenizer: byte-level BPE (`gpt2` model, `smollm` pre-tokenizer) from the GGUF's metadata
-//! (ENGINE.md, *Tokenizer*). Only find tokenizes; decoding only turns token ids into bytes.
+//! (DESIGN-ENGINE.md, *Tokenizer*). Only find tokenizes; decoding only turns token ids into bytes.
 
 use alloc::collections::BinaryHeap;
 use alloc::string::String;

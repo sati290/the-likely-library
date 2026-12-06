@@ -1,4 +1,4 @@
-# The engine's build, lints and tests (docs/ENGINE.md, *Building and testing*). No weights: the
+# The engine's build, lints and tests (docs/DESIGN-ENGINE.md, *Building and testing*). No weights: the
 # fingerprint drift check (ROADMAP, Phase 2) extends this workflow.
 name: engine
 
@@ -21,7 +21,7 @@ defaults:
 
 env:
   CARGO_TERM_COLOR: always
-  # The one pin; docs/ENGINE.md points here.
+  # The one pin; docs/DESIGN-ENGINE.md points here.
   WASMTIME_VERSION: "51.0.0"
 
 jobs:

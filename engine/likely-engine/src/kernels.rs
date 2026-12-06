@@ -1,4 +1,4 @@
-//! The kernels, in ENGINE.md's operation order (*Kernels and operation order*). Each SIMD kernel
+//! The kernels, in DESIGN-ENGINE.md's operation order (*Kernels and operation order*). Each SIMD kernel
 //! (WASM SIMD128, `simd` below) does the same float operations lane by lane as its scalar
 //! version in [`scalar`], so the two give the same bits; integer sums are exact in any order.
 
@@ -483,7 +483,7 @@ mod tests {
     }
 
     // The SIMD kernels against `scalar`: natively both sides are scalar; under a WASM runtime
-    // with simd128 (ENGINE.md, *Validation*) this compares the real thing.
+    // with simd128 (DESIGN-ENGINE.md, *Validation*) this compares the real thing.
 
     #[test]
     fn matvec_rows_matches_scalar() {

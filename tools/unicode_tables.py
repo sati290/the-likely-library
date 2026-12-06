@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The pre-tokenizer's Unicode tables (docs/ENGINE.md, *Tokenizer*).
+"""The pre-tokenizer's Unicode tables (docs/DESIGN-ENGINE.md, *Tokenizer*).
 
     python tools/unicode_tables.py
 
@@ -10,7 +10,7 @@ No), whitespace (White_Space) or other, as runs. Standard library only (with wei
 
 The tables are part of an edition (they decide find's token split), so the version is pinned here;
 moving it is an engine change. 16.0.0 is what HF `tokenizers` (the reference) matches: its regex
-engine, Oniguruma, has Unicode 16's tables (docs/ENGINE.md, *Tokenizer*).
+engine, Oniguruma, has Unicode 16's tables (docs/DESIGN-ENGINE.md, *Tokenizer*).
 """
 
 import urllib.request

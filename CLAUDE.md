@@ -6,10 +6,9 @@ How it works and why is split by topic (`DESIGN.md` plus the `DESIGN-*.md` topic
 
 - `docs/DESIGN.md`: the idea, the mapping (addresses), the coder, determinism and editions.
 - `docs/DESIGN-MODEL.md`: model, tokenizer, weights, quantization, how GGUFs are built (`tools/weights.py`, `editions/`).
-- `docs/DESIGN-ENGINE.md`: engine decisions (why our own, API, worker protocol, the memory budget) and what was rejected.
+- `docs/DESIGN-ENGINE.md`: the engine: decisions (why our own, API, worker protocol, the memory budget), then how it computes (kernels, operation order, layouts, validation).
 - `docs/DESIGN-APP.md`: the screen, pages and navigation, rolling context, stack and hosting.
 - `docs/DESIGN-POC.md`: the proof of concept: lessons, baseline measurements, rejected experiments.
-- `docs/ENGINE.md`: the engine's implementation reference: how it computes (kernels, operation order, layouts, validation).
 - `docs/MODEL-CHOICE.md`, `docs/ENGINE-SPIKE.md`: the measurements behind past decisions.
 - `docs/ROADMAP.md`: the implementation plan.
 

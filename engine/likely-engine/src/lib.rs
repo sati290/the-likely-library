@@ -1,5 +1,5 @@
 //! The Likely Library's engine: the forward pass and the arithmetic coder (and, from Phase 2, the
-//! tokenizer), compiled natively and to WASM. How it computes: `docs/ENGINE.md`.
+//! tokenizer), compiled natively and to WASM. How it computes: `docs/DESIGN-ENGINE.md`.
 
 #![no_std]
 // `chunks_exact` reads more plainly than `as_chunks` here.
@@ -50,7 +50,7 @@ pub fn open<'a>(g: &gguf::Gguf<'a>, max_ctx: usize) -> Result<Box<dyn Forward + 
 /// The engine's version, as recorded in an edition.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// 32-bit FNV-1a over whole 32-bit words (ENGINE.md, *Validation*: the logit fingerprint XORs in
+/// 32-bit FNV-1a over whole 32-bit words (DESIGN-ENGINE.md, *Validation*: the logit fingerprint XORs in
 /// each logit's bit pattern).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Fnv(pub u32);
@@ -90,7 +90,7 @@ pub fn argmax(x: &[f32]) -> usize {
     best
 }
 
-/// The logit fingerprint (ENGINE.md, *Validation*): from a reset, `steps` greedy steps from
+/// The logit fingerprint (DESIGN-ENGINE.md, *Validation*): from a reset, `steps` greedy steps from
 /// token 0 (argmax, lowest id on ties), FNV-1a over every logit's bits. Returns it and the last
 /// token chosen.
 pub fn fingerprint(m: &mut dyn Forward, steps: usize, par: &dyn Parallel) -> (Fnv, u32) {

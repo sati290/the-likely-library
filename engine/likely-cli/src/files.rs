@@ -1,7 +1,7 @@
 //! The reference files the CLI reads, all `.npy`: a slice's tokens, and dumps of llama.cpp's
-//! logits with their input tokens. Written by `tools/reference.py`; layouts in ENGINE.md,
+//! logits with their input tokens. Written by `tools/reference.py`; layouts in DESIGN-ENGINE.md,
 //! *Validation*, *Tools*. The reader takes only what those are: little-endian `<i4` or `<f4`, C
-//! order (why not a crate: ENGINE.md, *Our own code, and why*).
+//! order (why not a crate: DESIGN-ENGINE.md, *Our own code, and why*).
 
 use std::fs;
 

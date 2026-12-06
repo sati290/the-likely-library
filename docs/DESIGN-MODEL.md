@@ -24,9 +24,9 @@ the measurements behind the choice are in [MODEL-CHOICE.md](MODEL-CHOICE.md).
   Both are plain Llama (RMSNorm, RoPE, grouped-query attention, SwiGLU), vocab 49,152, trained
   context 8,192, input embedding tied to the output layer, head dim 64. 135M: 30 layers of width
   576, 9 heads / 3 KV heads; 360M: 32 layers of width 960, 15 / 5. 135M's full shape is in
-  ENGINE.md, *Model shape*.
+  DESIGN-ENGINE.md, *Model shape*.
 - **Tokenizer:** byte-level BPE (`gpt2` model, `smollm` pre-tokenizer), our own code in the
-  engine (ENGINE.md, *Tokenizer*). Vocab and merges are read from the GGUF metadata: one file,
+  engine (DESIGN-ENGINE.md, *Tokenizer*). Vocab and merges are read from the GGUF metadata: one file,
   one hash for weights and tokenizer. Token 0 is both BOS and EOS. HF `tokenizers` is the
   reference.
   - **Not every byte has a token.** SmolLM2's vocabulary lacks 21 byte values:
@@ -41,7 +41,7 @@ the measurements behind the choice are in [MODEL-CHOICE.md](MODEL-CHOICE.md).
     exact, but made the worker protocol and the app carry an error for characters nobody types
     on purpose.
   - **Unicode tables:** the version the reference has, 16.0.0, so that find splits text as HF
-    does (the 13 code points where even that differs: ENGINE.md, *Tokenizer*).
+    does (the 13 code points where even that differs: DESIGN-ENGINE.md, *Tokenizer*).
     - **Rejected: the latest Unicode (18.0.0).** It disagrees with HF on 17,467 code points
       (letters and numbers assigned since 16.0), so for those characters find would split text
       differently from the reference and no reference vectors could check them.
@@ -65,7 +65,7 @@ the measurements behind the choice are in [MODEL-CHOICE.md](MODEL-CHOICE.md).
 - **Quantization scheme: ggml's, throughout:** activations are quantized to Q8_0 per row before each
   matrix multiply, as ggml does on CPU, so llama.cpp measures what the engine does and batch shape
   doesn't change the logits (DESIGN.md, *Determinism and editions*). KV cache in Q8_0. An
-  f32 reference path exists natively, for checks only. The kernels: ENGINE.md.
+  f32 reference path exists natively, for checks only. The kernels: DESIGN-ENGINE.md.
   - **Rejected: llama.cpp's KV rotation.** From the `v1.1.1` we pin, llama.cpp multiplies Q, K
     and V by a 64 × 64 Hadamard matrix before a quantized KV cache (and the attention output
     back), to spread outliers before rounding; it was on in Phase 0.5's Q8_0-KV measurements.

@@ -91,7 +91,7 @@ run again; a changed one is. A full report takes a few hours on a desktop CPU, n
 
 ## `reference.py`: llama.cpp reference dumps for the engine (Phase 1)
 
-What the engine is checked against (docs/ENGINE.md, *Validation*), from the same pinned
+What the engine is checked against (docs/DESIGN-ENGINE.md, *Validation*), from the same pinned
 `llama.dll` that `measure.py` drives, into `.cache/reference/`:
 
 ```sh
@@ -101,7 +101,7 @@ python tools/reference.py trace                     # token 0 through llama.cpp 
 python tools/reference.py tiny                      # the tiny test model's golden logits, into engine/testdata/
 ```
 
-The files are `.npy` (layouts: docs/ENGINE.md, *Validation*). Then, from `engine/` after
+The files are `.npy` (layouts: docs/DESIGN-ENGINE.md, *Validation*). Then, from `engine/` after
 `cargo build --release`: `likely logits GGUF X.logits.npy...`, `likely compare A.logits.npy
 B.logits.npy` and `likely ppl GGUF SLICE.tokens.npy` (`likely --help`).
 
@@ -120,12 +120,12 @@ python tools/tokenizer_vectors.py                   # engine/likely-engine/tests
 
 `unicode_tables.py` needs no venv; it downloads the pinned UCD files into `.cache/ucd/`.
 `tokenizer_vectors.py` needs the venv, the 135M source and its Q8_0 GGUF. Both outputs are
-committed; what they hold and why: docs/ENGINE.md, *Tokenizer*.
+committed; what they hold and why: docs/DESIGN-ENGINE.md, *Tokenizer*.
 
 ## `tiny.py`: the tiny test model
 
 Writes `engine/testdata/tiny.gguf`, the engine's test model (shape and what tests it:
-docs/ENGINE.md, *Validation*), with gguf-py from `tools/.venv` (the version the pinned llama.cpp
+docs/DESIGN-ENGINE.md, *Validation*), with gguf-py from `tools/.venv` (the version the pinned llama.cpp
 has), and prints its SHA-256. Random weights from Python's `random.Random` with a fixed seed, whose
 stream Python keeps stable, so a rerun writes the same bytes: `git status` shows no change. After
 changing it, rerun `reference.py tiny` and update the golden fingerprint in
@@ -139,7 +139,7 @@ python tools/tiny.py
 
 Runs `poc/coder.js`, the coder's independent oracle, on a synthetic model and writes
 `engine/likely-engine/tests/coder-vectors.json`, which `cargo test` checks the engine's coder
-against (docs/ENGINE.md, *Validation*). Needs [Deno](https://deno.com):
+against (docs/DESIGN-ENGINE.md, *Validation*). Needs [Deno](https://deno.com):
 
 ```sh
 deno run --allow-read --allow-write tools/coder-vectors.js

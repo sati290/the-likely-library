@@ -5,8 +5,8 @@ paging) and how it *looks* (`design/`). What's left is a new engine, the app on 
 first edition that never changes once published.
 
 This file is the plan: phases, tasks, gates and open questions. How things work and why is in
-[DESIGN.md](DESIGN.md) and the topic files it lists; the engine's internals in
-[ENGINE.md](ENGINE.md); the screen and every state in [design/UI.md](design/UI.md).
+[DESIGN.md](DESIGN.md) and the `DESIGN-*.md` topic files it lists (the engine's in
+[DESIGN-ENGINE.md](DESIGN-ENGINE.md)); the screen and every state in [design/UI.md](design/UI.md).
 
 ## The rules that shape the plan
 
@@ -118,7 +118,7 @@ go/no-go is about the engine, at the model chosen here).
 
 A `runq.c`-style forward pass for SmolLM2-135M Q8_0 in Rust, checked against llama.cpp and timed in
 browsers. The engine details (crates, kernels, operation order, KV layout) and the tools are in
-[ENGINE.md](ENGINE.md); the go/no-go criteria, results and decision in [ENGINE-SPIKE.md](ENGINE-SPIKE.md). Parser,
+[DESIGN-ENGINE.md](DESIGN-ENGINE.md); the go/no-go criteria, results and decision in [ENGINE-SPIKE.md](ENGINE-SPIKE.md). Parser,
 kernels and forward pass, the native CLI and the WASM crate are the start of the real engine, which
 later phases extend. Tokenizer and coder wait for Phase 2: the spike feeds token ids tokenized by
 llama.cpp.
@@ -133,24 +133,24 @@ llama.cpp.
 4. [x] **f32 reference path** (native only, F32 GGUF, scalar, f32 KV), meeting criterion 1: proves
    the architecture (RoPE mode, GQA mapping, norms) before quantization enters.
 5. [x] **Q8_0 path:** activation quantization, Q8_0 matvec, Q8_0 KV cache appended in place, in
-   ENGINE.md's operation order, meeting criterion 2.
+   DESIGN-ENGINE.md's operation order, meeting criterion 2.
 6. [x] **Bits per token** on the corpus, meeting criterion 3.
 7. [x] **WASM:** SIMD128 kernels (a scalar path in the same order) and the bench page
    `engine/web/`, meeting criterion 4 except for Firefox, which wasn't available: still to check.
 8. [x] **Speed and memory** (criteria 5 and 6): native 1 and 4 threads, WASM 1 thread (it stays one: 4 if
-   `-Zbuild-std` threads work, ENGINE.md, *WASM build*), against the POC baseline (DESIGN-POC.md,
+   `-Zbuild-std` threads work, DESIGN-ENGINE.md, *WASM build*), against the POC baseline (DESIGN-POC.md,
    *Baseline measurements*).
 9. [x] **Decide** go/no-go: results and the decision in [ENGINE-SPIKE.md](ENGINE-SPIKE.md), and the
    spike's open choices (`exp` precision, RoPE angles, block order, WASM threads) settled.
 
 **Go** when ENGINE-SPIKE.md's six criteria hold. **No-go** falls back to llama.cpp/ggml in
-WASM (DESIGN-ENGINE.md, *Engine*). **Decided: go** (2026-12-05; ENGINE-SPIKE.md). Left over: the
+WASM (DESIGN-ENGINE.md, *Decisions*). **Decided: go** (2026-12-05; ENGINE-SPIKE.md). Left over: the
 Firefox fingerprint (criterion 4), at the latest with Phase 3's cross-browser CI.
 
 ## 2. Engine core
 
-Builds on Phase 1's crates (ENGINE.md), following DESIGN.md (*Coder*, *Determinism and editions*),
-DESIGN-MODEL.md and DESIGN-ENGINE.md (*Engine*).
+Builds on Phase 1's crates, following DESIGN.md (*Coder*, *Determinism and editions*),
+DESIGN-MODEL.md and DESIGN-ENGINE.md.
 
 - [x] **Clean up the spike's code first,** before building on it: `trace` kept as a validation
   tool behind `Engine::step_traced`, `LIKELY_VERBOSE` and `Engine::allocated` gone, the FFN's own
@@ -158,7 +158,7 @@ DESIGN-MODEL.md and DESIGN-ENGINE.md (*Engine*).
   instead of the CLI's `Model` enum, `.npy` reference files instead of ad hoc formats; tests for
   what the spike only checked by hand (SIMD vs scalar kernels under wasmtime, the `likely`
   commands that need no model); `dexp` pinned by golden values from `coder.js`; crates where
-  they're as good (`lexopt`; `half` and `npyz` checked and declined, with the rest: ENGINE.md,
+  they're as good (`lexopt`; `half` and `npyz` checked and declined, with the rest: DESIGN-ENGINE.md,
   *Our own code, and why*); CI
   for build, lints and tests (`.github/workflows/engine.yml`).
 - [ ] **Drift check in CI** (a job added to `.github/workflows/engine.yml`): the logit fingerprint over
@@ -168,11 +168,11 @@ DESIGN-MODEL.md and DESIGN-ENGINE.md (*Engine*).
   byte-identical to ours and its fingerprint the same. A few minutes per run, mostly building.
   Optional: a 4,096-step run weekly or by hand, and a macOS ARM runner. The tiny test model's
   fingerprint is already checked by `cargo test` natively and under wasmtime (below); the
-  llama.cpp comparisons on the real model (ENGINE.md, *Validation*) stay local.
+  llama.cpp comparisons on the real model (DESIGN-ENGINE.md, *Validation*) stay local.
 - [x] **Numerics:** the coder's f64 `exp` (port of `coder.js`'s `dexp`) next to Phase 1's kernels;
   fixed reduction order, no FMA or relaxed SIMD, no per-CPU code paths.
 - [x] **GGUF loader:** Phase 1's own parser is kept; the crates checked need `std`, copy, or
-  bring heavy dependencies (ENGINE.md, *Our own code, and why*).
+  bring heavy dependencies (DESIGN-ENGINE.md, *Our own code, and why*).
 - [ ] **Batched prefill** for find, safe by construction (DESIGN.md, *Determinism and editions*):
   matrix multiplies reuse each weight row across the batch, each dot product still `dot_row`'s
   (SIMD included). **Test:** batched logits equal one-token steps bit for bit, at batch sizes 1,
@@ -180,25 +180,25 @@ DESIGN-MODEL.md and DESIGN-ENGINE.md (*Engine*).
   the batch size within the scratch budget (DESIGN-ENGINE.md, *Memory*).
 - [ ] **Streaming load:** the GGUF streamed into pre-allocated memory, hashed with a streaming
   SHA-256 on the way.
-- [x] **Tokenizer** from the GGUF metadata (ENGINE.md, *Tokenizer*): a hand-written
+- [x] **Tokenizer** from the GGUF metadata (DESIGN-ENGINE.md, *Tokenizer*): a hand-written
   pre-tokenizer, and Unicode tables from our own script. Its vectors come from HF `tokenizers`
   and need the real GGUF, since the tiny test model can't carry the 49k vocabulary. Found on the
   way: some bytes have no token, and find drops them as HF does (DESIGN-MODEL.md, *Model and
   weights*).
 - [x] **Coder:** a port of `coder.js`'s algorithm with `num-bigint`, tested without the model,
-  against `coder.js` on synthetic frequency tables (ENGINE.md, *Coder*).
+  against `coder.js` on synthetic frequency tables (DESIGN-ENGINE.md, *Coder*).
   - [x] **Reviewed:** the coder must be consistent with itself, not with the POC; it keeps the
     POC's algorithm since nothing in it needs changing (DESIGN.md, *Coder*).
-- [ ] **API and native CLI** (its commands: ENGINE.md, *Crates*); the CLI generates the test
+- [ ] **API and native CLI** (its commands: DESIGN-ENGINE.md, *Crates*); the CLI generates the test
   vectors. The document rules join the coder in the engine, so the CLI and the app share them:
   start at token 0, stop at end-of-text or the 4,096 cap; find appends end-of-text below the cap
   (DESIGN.md, *Mapping*).
 - [x] **Tiny test model in the repo,** written as a GGUF with `gguf-py` by a script
   (`tools/tiny.py`, 81 KB), with llama.cpp's logits on it. With it, tests for the `likely`
   commands that run a model: `logits`, `ppl`, `bench`, `fingerprint`, `trace`; and the engine's
-  forward pass against llama.cpp and a golden fingerprint, natively and in WASM (ENGINE.md,
+  forward pass against llama.cpp and a golden fingerprint, natively and in WASM (DESIGN-ENGINE.md,
   *Validation*). `bench` fed token ids up to 1,000 whatever the vocabulary; it now stays in it.
-- [ ] **Tests:** everything in ENGINE.md, *Validation*, *Correctness from Phase 2 on*, up to the
+- [ ] **Tests:** everything in DESIGN-ENGINE.md, *Validation*, *Correctness from Phase 2 on*, up to the
   browsers (Phase 3).
 
 ## 2.5. Cloudflare skeleton
@@ -218,7 +218,7 @@ on them.
 ## 3. WASM and worker
 
 - [ ] `wasm32` build with SIMD128; threads optional, splitting matmuls by output row.
-- [ ] **The worker** and its protocol (DESIGN-ENGINE.md, *Engine*).
+- [ ] **The worker** and its protocol (DESIGN-ENGINE.md, *Decisions*).
 - [ ] **Memory** as in DESIGN-ENGINE.md, *Memory*: one KV slot, retrieved text kept, everything allocated
   once at load, the download streamed into it; a device that can't afford it fails on the boot
   screen.

@@ -6,13 +6,12 @@ design is split by topic, so read only the file the work touches:
 | File | Covers |
 |---|---|
 | [DESIGN-MODEL.md](DESIGN-MODEL.md) | The model, tokenizer, weights and quantization, and how GGUFs are built |
-| [DESIGN-ENGINE.md](DESIGN-ENGINE.md) | Engine decisions (why our own, its API and worker) and the memory budget; how it computes is in [ENGINE.md](ENGINE.md) |
+| [DESIGN-ENGINE.md](DESIGN-ENGINE.md) | The engine: why our own, its API and worker, the memory budget, and how it computes (kernels, operation order, layouts, validation) |
 | [DESIGN-APP.md](DESIGN-APP.md) | The screen, pages and navigation, rolling context, stack and hosting |
 | [DESIGN-POC.md](DESIGN-POC.md) | The proof of concept: what it taught, its baseline, what it ruled out |
 
 The plan (phases, open questions, measurements still to make) is in [ROADMAP.md](ROADMAP.md); the
-engine's internals (kernels, operation order, layouts) in [ENGINE.md](ENGINE.md); the screen and
-every state in [design/UI.md](design/UI.md).
+screen and every state in [design/UI.md](design/UI.md).
 
 ## The idea
 
@@ -81,7 +80,7 @@ An arithmetic coder over exact integers, driven by the model's logits, in the Ru
 must be **consistent with itself on every platform**: the edition's test vectors define it, not
 the POC. It keeps **the POC's algorithm and constants** (`poc/coder.js`, `poc/library.js`) anyway,
 since nothing in them is slow or worth changing, so `coder.js` serves as an independent test
-oracle for the port. The procedure and its constants are in [ENGINE.md](ENGINE.md), *Coder*. What
+oracle for the port. The procedure and its constants are in [DESIGN-ENGINE.md](DESIGN-ENGINE.md), *Coder*. What
 it guarantees, and why:
 
 - **Our own `exp`, in f64,** from `+ − × ÷` and rounding only, since `Math.exp` may differ
@@ -101,7 +100,7 @@ it guarantees, and why:
   flops (49k `exp`s) against about 270M for the forward pass.
 - **Changed from the POC: the shortest address in one step.** It is the arithmetic coder's usual
   final output, the point with the fewest bits in the final interval: the bits both bounds
-  share, then a 1 (ENGINE.md, *Coder*). The coder keeps the interval exact rather than emitting
+  share, then a 1 (DESIGN-ENGINE.md, *Coder*). The coder keeps the interval exact rather than emitting
   bits as they settle, so it picks this once, after the last token. `coder.js` finds the same
   point by trying every length in turn, quadratic in the interval's bits (tens of kilobits at the
   cap). Rejected on the way: a binary search on the length, the same result in about 17 steps
@@ -123,14 +122,14 @@ end, in one Rust engine.
   (`relaxed_madd`, `relaxed_dot`), reductions split across threads, and libraries that pick code
   paths per CPU.
 - **Fixed operation order everywhere,** including softmax, RMSNorm and every dot product (the
-  order itself: ENGINE.md). Our own `exp`, `sin` and `cos`: no libm on the coding path.
+  order itself: DESIGN-ENGINE.md). Our own `exp`, `sin` and `cos`: no libm on the coding path.
 - **Threads are safe** only one way: split matrix multiplies by output row, so each dot product is
   still done by one thread in a fixed order. Results are then identical for any thread count.
 - **Batching is safe by construction,** so find runs batched. Nothing in the forward pass mixes
   tokens except attention: activations are quantized per row (DESIGN-MODEL.md), and RMSNorm,
   RoPE, SwiGLU and every dot product work on one token. A batched matrix multiply only reuses
   each weight row across the batch's tokens, with each dot product still `dot_row`'s
-  (ENGINE.md), in its order. Attention stores the batch's K and V in the cache first, then token
+  (DESIGN-ENGINE.md), in its order. Attention stores the batch's K and V in the cache first, then token
   i reads positions 0..=i, the same quantized bytes a one-token step reads. A test checks batched
   logits against one-token steps, bit for bit (the POC's per-batch quantization had made this
   impossible).

@@ -1,4 +1,4 @@
-// Test vectors for the engine's coder (docs/ENGINE.md, *Coder*), made by the POC's coder
+// Test vectors for the engine's coder (docs/DESIGN-ENGINE.md, *Coder*), made by the POC's coder
 // (`poc/coder.js`), which serves as an independent oracle. No model: the frequency tables come
 // from synthetic logits that `engine/likely-engine/tests/coder.rs` makes the same way.
 //

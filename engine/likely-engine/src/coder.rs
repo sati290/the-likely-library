@@ -1,4 +1,4 @@
-//! The arithmetic coder (ENGINE.md, *Coder*; why: DESIGN.md, *Coder*): logits → integer frequency
+//! The arithmetic coder (DESIGN-ENGINE.md, *Coder*; why: DESIGN.md, *Coder*): logits → integer frequency
 //! tables, an exact interval in arbitrary-precision integers, and addresses in base32. Model-free:
 //! the caller steps the forward pass and hands each step's logits to [`Freqs::quantize`].
 //!
