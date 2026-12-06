@@ -157,6 +157,7 @@ impl<'a> Array<'a> {
     }
 }
 
+#[cfg(feature = "validation")]
 pub fn type_name(ty: u32) -> &'static str {
     match ty {
         GGML_TYPE_F32 => "F32",

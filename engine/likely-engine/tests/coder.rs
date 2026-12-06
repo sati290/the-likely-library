@@ -3,7 +3,7 @@
 //! script's synthetic model, rebuilt here bit for bit.
 
 use likely_engine::Fnv;
-use likely_engine::coder::{Address, Decoder, Encoder, FREQ_TOTAL, Freqs};
+use likely_engine::coder::{Address, FREQ_TOTAL, Freqs, IntervalDecoder, IntervalEncoder};
 use serde_json::Value;
 
 const VECTORS: &str = include_str!("coder-vectors.json");
@@ -35,7 +35,7 @@ fn list(c: &Value, key: &str) -> Vec<u32> {
 }
 
 /// The synthetic model of `tools/coder-vectors.js`.
-struct Model {
+struct Toy {
     v: usize,
     spread: f64,
     bias0: f64,
@@ -49,11 +49,11 @@ fn xs32(mut s: u32) -> u32 {
     s ^ (s << 5)
 }
 
-impl Model {
-    fn new(c: &Value) -> Model {
+impl Toy {
+    fn new(c: &Value) -> Toy {
         let v = num(c, "v") as usize;
         let (spread, bias0) = (float(c, "spread"), float(c, "bias0"));
-        Model {
+        Toy {
             v,
             spread,
             bias0,
@@ -82,9 +82,9 @@ impl Model {
 /// Decodes as `poc/library.js` does: from token 0 to end-of-text or the cap. The tokens, whether
 /// it reached end-of-text, the shortest address and the fingerprint.
 fn decode(c: &Value, address: Address) -> (Vec<u32>, bool, Address, Fnv) {
-    let mut model = Model::new(c);
+    let mut model = Toy::new(c);
     let mut freqs = Freqs::new(model.v);
-    let mut dec = Decoder::new(address);
+    let mut dec = IntervalDecoder::new(address);
     let mut syms = Vec::new();
     let mut prev = 0;
     let mut eos = false;
@@ -102,9 +102,9 @@ fn decode(c: &Value, address: Address) -> (Vec<u32>, bool, Address, Fnv) {
 
 /// Encodes `syms`, followed by end-of-text unless they reach the cap.
 fn encode(c: &Value, syms: &[u32]) -> Address {
-    let mut model = Model::new(c);
+    let mut model = Toy::new(c);
     let mut freqs = Freqs::new(model.v);
-    let mut enc = Encoder::default();
+    let mut enc = IntervalEncoder::default();
     let eos = (syms.len() < num(c, "cap") as usize).then_some(0);
     let mut prev = 0;
     for &s in syms.iter().chain(&eos) {
@@ -118,7 +118,7 @@ fn encode(c: &Value, syms: &[u32]) -> Address {
 #[test]
 fn quantize_matches_the_vectors() {
     for c in vectors("quantize") {
-        let mut model = Model::new(&c);
+        let mut model = Toy::new(&c);
         let mut freqs = Freqs::new(model.v);
         freqs.quantize(model.fill());
         assert_eq!(freqs.total(), num(&c, "total"), "{c}");
@@ -190,7 +190,7 @@ fn round_trips() {
 fn top_of_the_interval_is_the_last_token() {
     let mut freqs = Freqs::new(3);
     freqs.quantize(&[0.0, 0.0, 0.0]);
-    let mut dec = Decoder::new(Address::parse(&"v".repeat(40)).unwrap());
+    let mut dec = IntervalDecoder::new(Address::parse(&"v".repeat(40)).unwrap());
     for _ in 0..20 {
         assert_eq!(dec.step(&freqs), 2);
     }

@@ -62,7 +62,7 @@ What follows from that:
 - **Layout:** sub-intervals in **token-id order**. There is no ordering of addresses to browse
   (no first page, no "next address"): see the rejected experiments at the end.
 - **Quirk:** end-of-text is token 0, so it owns the bottom of every interval. The empty address
-  decodes to the empty document, which costs 24 bits by probability but has a 0-character
+  decodes to the empty document, which costs about 14 bits by probability (135M) but has a 0-character
   address.
 - **Random document:** 2,048 random bits (`crypto.getRandomValues`), so a 410-character address.
   Past those bits the implicit zeros take over and the rest reads the same.
@@ -213,7 +213,7 @@ the tokenizer), engine commit (every kernel's operation order, `exp`), coder con
 - **Quantization scheme: ggml's, throughout:** activations are quantized to Q8_0 per row before each
   matrix multiply, as ggml does on CPU, so llama.cpp measures what the engine does and batch shape
   doesn't change the logits (Determinism and editions). KV cache in Q8_0. An
-  f32 reference path exists natively, for checks only. The kernels: ENGINE.md.
+  F32 path exists natively, for checks only. The kernels: ENGINE.md.
   - **Rejected: llama.cpp's KV rotation.** From the `v1.1.1` we pin, llama.cpp multiplies Q, K
     and V by a 64 × 64 Hadamard matrix before a quantized KV cache (and the attention output
     back), to spread outliers before rounding; it was on in Phase 0.5's Q8_0-KV measurements.
@@ -222,7 +222,7 @@ the tokenizer), engine commit (every kernel's operation order, `exp`), coder con
     multiplies per head per layer and a step outside ggml's plain scheme.
 - **Every GGUF is made by us,** from HuggingFaceTB's base safetensors at a pinned commit, with
   llama.cpp at a pinned release: `convert_hf_to_gguf.py --outtype f32` (lossless from bf16, and
-  the native f32 reference), then `llama-quantize` with the token embedding and output pinned to
+  the native F32 path's file), then `llama-quantize` with the token embedding and output pinned to
   Q8_0. Same recipe for every candidate, so they differ only in model and type. The build is
   reproducible (same SHA-256 on a rebuild), and our 135M Q8_0's tensors are byte-identical to
   ggml-org's file.
@@ -304,14 +304,41 @@ the operation order, is in [ENGINE.md](ENGINE.md).
     `random.Random` does, for `random()`.
   - **A golden fingerprint from llama.cpp:** its float order isn't ours, so its logits agree only
     to about 1e-6. The fingerprint is our engine's; llama.cpp's logits are checked to a tolerance.
-  - **An F32 copy for the f32 reference path:** that path only checks the engine, against the real
+  - **An F32 copy for the F32 path:** that path only checks the engine, against the real
     model; not worth a second file.
 - **Crates where they're as good:** our own code only where a crate can't give what an edition
   needs (`no_std`, fixed operation order, bits written down in our docs); each case and its
   reason is in ENGINE.md, *Our own code, and why*.
 - **GGUF loader:** ours or a light crate; parsing doesn't touch the numerics.
-- **API, deliberately thin:** `Document { open(address), step() -> (bytes, bits) }`,
-  `encode(text) -> address`, `fingerprint`. Pages are the app's business, not the engine's.
+- **API, deliberately thin:** `open` a GGUF as a `Model` (weights and tokenizer, never changed;
+  Q8_0 behind one trait, and F32 for the tools only), and make two kinds of slot from it: a
+  `Decoder` (`start(address)`, `next() -> token, probability`, `bytes(token)`) and an `Encoder` (`start(text)`,
+  `step()` until it gives the address), each owning its KV cache and a handle on the weights, so
+  nothing is ever passed alongside the wrong thing (ENGINE.md, *API*). The raw forward pass is
+  public only to the tools, behind a feature. Pages are the app's business, not the engine's.
+  - **Rejected: one document slot owned by the engine** (open, decode and find all sharing it,
+    as the POC's memory plan had it). A find would then close the open document, and decoding
+    would disturb a find under way. Separate slots make that impossible by construction, and any
+    number of them costs nothing until made: how many the app holds is a memory question
+    (*Memory*), not the API's.
+  - **Rejected: a `Document` value borrowing the model.** A borrow ties the slot's lifetime to
+    the weights', which a worker holding state between messages can't express, and a model and
+    its slots couldn't be stored side by side. Slots own a handle (an `Arc`) instead.
+  - **Rejected: slots taking the model on every call** (the first version of this API: `Library`
+    plus `dec.next(&lib)`). A slot could be stepped with another library than the one that made
+    it: a wrong vocabulary panics, other weights give a wrong document. Only a doc comment
+    prevented it.
+  - **Rejected: an enum over the paths** (`Model` / `ModelState`), stepping a state passed beside
+    its weights. Every call matched the pair and panicked on a mismatch the types could have ruled
+    out, and every new method needed an arm per path.
+  - **Rejected: public typed models** (`Q8Model`, `F32Model`) with an erased wrapper for a path
+    chosen at run time. Callers would be tied to a quantization, and the wrapper would be a second
+    way to do the same thing. The trait object is the only way.
+  - **Rejected: the cap fixed when the model is opened.** It doesn't stop a caller passing
+    another one, so it protects nothing; the edition's cap is the `CAP` constant, and each slot
+    takes its own.
+  - **Rejected: passing the GGUF parser's errors through.** The app can't act on which tensor is
+    missing; it gets `File` or `Unsupported`, and `likely info` shows the detail.
 - **Runs in a Web Worker** with a pull-based protocol: `load` (progress), `open(addr)`, `next`
   (streams `{bytes, bits}` per token), `stop`, `find(text)`, `selftest`. The UI thread never
   blocks.
@@ -333,9 +360,12 @@ the operation order, is in [ENGINE.md](ENGINE.md).
 the reader decides whether to keep pressing NEXT.
 
 - **Context 4,096 tokens** (the cap; after launch, also the rolling window); why, in Model and weights.
-- **One KV slot:** only the current document keeps decoder state; opening another document
-  reuses it, and so do find and self-test (the open document keeps its text). Caching other
-  documents' state would cost a full KV each for little gain.
+- **One KV slot in the budget:** the engine gives every decoder and encoder its own KV cache
+  (Engine, *API*), but 200 MB fits one at the full cap. Only the current document keeps decoder
+  state; opening another document reuses its decoder. Caching other documents' state would cost
+  a full KV each for little gain. A find running while a document stays open needs a second
+  slot, about 245 MB in all: whether the app does that, or the budget grows, is decided with the
+  app (ROADMAP, Phase 4).
 - **Retrieved text is kept** for documents visited this session (tiny). Going back shows it
   instantly; NEXT past it decodes that document again from the start.
 - **Allocated once at load:** weights plus the one KV slot. WASM memory never shrinks, so a fixed
