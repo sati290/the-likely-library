@@ -170,7 +170,8 @@ Builds on Phase 1's crates (ENGINE.md), following DESIGN.md (*Coder*, *Determini
     an indefinite lock on all of it.
   - [x] **Run it** on the real account (2026-12-06): both buckets created and locked (at first
     on `editions/` and `sources/` prefixes, redundant in buckets named for them: the first upload
-    was deleted and redone at the root, under whole-bucket locks).
+    was deleted and redone at the root, under whole-bucket locks; then once more, to add each
+    object's descriptive metadata, which a lock won't let change in place).
   - [x] **`weights.py upload`** over the S3 API (boto3, multipart), skipping keys already there,
     with a token scoped to object writes, and **`weights.py download`**, standard library only.
     The record marks what's published (`publish = true`); R2's URL and keys stay out of the repo
