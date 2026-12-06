@@ -174,7 +174,7 @@ Builds on Phase 1's crates (ENGINE.md), following DESIGN.md (*Coder*, *Determini
     The record marks what's published (`publish = true`); R2's URL and keys stay out of the repo
     (DESIGN.md, *Stack and hosting*). Tested against a local S3 mock and HTTP server only.
   - [ ] **Run the upload** with a real token, and check `download` against the r2.dev URL.
-  - [ ] **The URL as a CI secret** (`LIKELY_R2_URL`), with the drift check below.
+  - [ ] **The URL as a CI variable** (`LIKELY_R2_URL`, `vars.LIKELY_R2_URL`), with the drift check below.
 
   Without the Worker (2.5), CI reads the bucket's `r2.dev` URL
   (rate-limited, fine with CI's cache). ggml-org's file has the same tensors, but its metadata

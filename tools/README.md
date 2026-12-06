@@ -194,7 +194,7 @@ R2_SECRET_ACCESS_KEY=…                       #   Object Read & Write on the tw
 
 The token is made by hand in the dashboard (R2 → Manage API tokens → Object Read & Write, applied
 to `likely-editions` and `likely-sources`); it can't overwrite or delete what's under the locked
-prefixes. CI gets `LIKELY_R2_URL` as a repository secret.
+prefixes. CI gets `LIKELY_R2_URL` as a repository variable.
 
 ## The Python environment
 

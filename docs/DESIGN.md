@@ -465,11 +465,12 @@ editions) have no such case yet.
     `CLOUDFLARE_API_TOKEN` still works where there's no login.
   - The objects aren't infrastructure: the edition record already says what should exist and
     its hash, so the upload belongs to `weights.py`.
-  - **R2's URL and keys aren't in the repo.** The r2.dev URL isn't a secret (anyone downloading
-    sees it), but it's an unguessable, rate-limited development address, not one to publish;
-    the custom domain (Phase 2.5) is the public one, and goes in `wrangler.jsonc`. The tools read
-    `LIKELY_R2_URL` and the upload keys from the environment or a git-ignored `.env` at the root;
-    CI gets the URL as a repository secret (a secret rather than a variable, so the logs mask it).
+  - **R2's URL and keys aren't in the repo.** The keys are secrets. The r2.dev URL isn't (anyone
+    downloading sees it), but it's deployment-specific, not part of the project: the repo says
+    what the files are (the edition record's hashes), not where one deployment keeps them. The
+    custom domain (Phase 2.5) is different: it's the site itself, and goes in `wrangler.jsonc`.
+    The tools read `LIKELY_R2_URL` and the upload keys from the environment or a git-ignored
+    `.env` at the root; CI gets the URL as a repository variable (not a secret: nothing to hide).
     Rejected: the URL in the edition record or `tools/README.md` (public, and it would outlive
     the switch to the custom domain in the record's history); `.cache/` (a cache, wiped freely).
   - Adding the zone is a one-time step done by hand, since the registrar's nameservers change
