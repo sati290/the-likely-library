@@ -25,6 +25,8 @@ dependencies = [
     # To build llama.cpp's tools.
     "cmake",
     "ninja",
+    # `weights.py upload`: R2 over its S3 API (multipart).
+    "boto3>=1.44.19",
 ]
 
 [tool.uv]

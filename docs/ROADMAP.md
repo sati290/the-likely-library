@@ -169,8 +169,14 @@ Builds on Phase 1's crates (ENGINE.md), following DESIGN.md (*Coder*, *Determini
     setup run by hand: `likely-editions` public on r2.dev, `likely-sources` private, each with
     an indefinite lock on its prefix.
   - [x] **Run it** on the real account (2026-12-06): both buckets created and locked.
-  - [ ] **`weights.py upload`** over the S3 API (boto3, multipart), skipping keys already there,
-    with a token scoped to object writes; **fetch from R2**. Without the Worker (2.5), CI reads the bucket's `r2.dev` URL
+  - [x] **`weights.py upload`** over the S3 API (boto3, multipart), skipping keys already there,
+    with a token scoped to object writes, and **`weights.py download`**, standard library only.
+    The record marks what's published (`publish = true`); R2's URL and keys stay out of the repo
+    (DESIGN.md, *Stack and hosting*). Tested against a local S3 mock and HTTP server only.
+  - [ ] **Run the upload** with a real token, and check `download` against the r2.dev URL.
+  - [ ] **The URL as a CI secret** (`LIKELY_R2_URL`), with the drift check below.
+
+  Without the Worker (2.5), CI reads the bucket's `r2.dev` URL
   (rate-limited, fine with CI's cache). ggml-org's file has the same tensors, but its metadata
   differs (`tokenizer.ggml.clean_spaces`, `general.basename`), which matters for the tokenizer
   and round-trip tests below; it stays in the edition record as a cross-check only.
