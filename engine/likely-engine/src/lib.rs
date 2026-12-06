@@ -1,5 +1,9 @@
-//! The Likely Library's engine: the forward pass and the arithmetic coder (and, from Phase 2, the
-//! tokenizer), compiled natively and to WASM. How it computes: `docs/DESIGN-ENGINE.md`.
+//! The Likely Library's engine: the forward pass, the arithmetic coder and the tokenizer, compiled
+//! natively and to WASM. How it computes: `docs/DESIGN-ENGINE.md`.
+//!
+//! The API: [`open`] a GGUF as a [`Model`], then make [`Decoder`]s and [`Encoder`]s from it. With
+//! the `validation` feature (the CLI, the tests and the bench build; never the app), also the raw
+//! forward pass (`Model::state`, `State`), the logit fingerprint and the GGUF parser.
 
 #![no_std]
 // `chunks_exact` reads more plainly than `as_chunks` here.
@@ -7,45 +11,26 @@
 
 extern crate alloc;
 
-use alloc::boxed::Box;
-
+mod codec;
 pub mod coder;
+mod error;
 pub mod f16;
+#[cfg(feature = "validation")]
 pub mod gguf;
+#[cfg(not(feature = "validation"))]
+mod gguf;
 pub mod kernels;
 pub mod math;
-pub mod model;
+mod model;
 pub mod par;
-pub mod reference;
 pub mod tokenizer;
 
-pub use model::{Config, Engine};
+pub use codec::{CAP, Decoder, EOT, Encoder, End, Found, Token};
+pub use error::Error;
+#[cfg(feature = "validation")]
+pub use model::{Config, State};
+pub use model::{Model, open};
 pub use par::{Parallel, Serial};
-pub use reference::Reference;
-
-/// A forward pass, one token per call: the Q8_0 [`Engine`] or the f32 [`Reference`] path.
-pub trait Forward {
-    fn cfg(&self) -> &Config;
-    /// Which path, for reports.
-    fn name(&self) -> &'static str;
-    /// Runs `token` at the next position and returns the logits for the one after it.
-    fn step(&mut self, token: u32, par: &dyn Parallel) -> &[f32];
-    /// Forget the document: the next token is at position 0.
-    fn reset(&mut self);
-}
-
-/// The forward pass for a GGUF: the f32 [`Reference`] path if its token embedding is F32 (native
-/// only, for validation), otherwise the Q8_0 [`Engine`]; a KV cache for `max_ctx` positions.
-pub fn open<'a>(g: &gguf::Gguf<'a>, max_ctx: usize) -> Result<Box<dyn Forward + 'a>, gguf::Error> {
-    let embd = g
-        .tensor("token_embd.weight")
-        .ok_or(gguf::Error::Missing("token_embd.weight"))?;
-    Ok(if embd.ty == gguf::GGML_TYPE_F32 {
-        Box::new(Reference::new(g, max_ctx)?)
-    } else {
-        Box::new(Engine::new(g, max_ctx)?)
-    })
-}
 
 /// The engine's version, as recorded in an edition.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -90,15 +75,16 @@ pub fn argmax(x: &[f32]) -> usize {
     best
 }
 
-/// The logit fingerprint (DESIGN-ENGINE.md, *Validation*): from a reset, `steps` greedy steps from
+/// The logit fingerprint (DESIGN-ENGINE.md, *Validation*): from a reset of `st`, `steps` greedy steps from
 /// token 0 (argmax, lowest id on ties), FNV-1a over every logit's bits. Returns it and the last
 /// token chosen.
-pub fn fingerprint(m: &mut dyn Forward, steps: usize, par: &dyn Parallel) -> (Fnv, u32) {
-    m.reset();
+#[cfg(feature = "validation")]
+pub fn fingerprint(st: &mut dyn State, steps: usize, par: &dyn Parallel) -> (Fnv, u32) {
+    st.reset();
     let mut fp = Fnv::default();
     let mut t = 0u32;
     for _ in 0..steps {
-        let l = m.step(t, par);
+        let l = st.step(t, par);
         fp.floats(l);
         t = argmax(l) as u32;
     }

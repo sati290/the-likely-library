@@ -53,14 +53,41 @@ the operation order, is in the sections after *Memory*.
     `random.Random` does, for `random()`.
   - **A golden fingerprint from llama.cpp:** its float order isn't ours, so its logits agree only
     to about 1e-6. The fingerprint is our engine's; llama.cpp's logits are checked to a tolerance.
-  - **An F32 copy for the f32 reference path:** that path only checks the engine, against the real
+  - **An F32 copy for the F32 path:** that path only checks the engine, against the real
     model; not worth a second file.
 - **Crates where they're as good:** our own code only where a crate can't give what an edition
   needs (`no_std`, fixed operation order, bits written down in our docs); each case and its
   reason is in *Our own code, and why*.
 - **GGUF loader:** ours or a light crate; parsing doesn't touch the numerics.
-- **API, deliberately thin:** `Document { open(address), step() -> (bytes, bits) }`,
-  `encode(text) -> address`, `fingerprint`. Pages are the app's business, not the engine's.
+- **API, deliberately thin:** `open` a GGUF as a `Model` (weights and tokenizer, never changed;
+  Q8_0 behind one trait, and F32 for the tools only), and make two kinds of slot from it: a
+  `Decoder` (`start(address)`, `next() -> token, probability`, `bytes(token)`) and an `Encoder` (`start(text)`,
+  `step()` until it gives the address), each owning its KV cache and a handle on the weights, so
+  nothing is ever passed alongside the wrong thing (*API*). The raw forward pass is
+  public only to the tools, behind a feature. Pages are the app's business, not the engine's.
+  - **Rejected: one document slot owned by the engine** (open, decode and find all sharing it,
+    as the POC's memory plan had it). A find would then close the open document, and decoding
+    would disturb a find under way. Separate slots make that impossible by construction, and any
+    number of them costs nothing until made: how many the app holds is a memory question
+    (*Memory*), not the API's.
+  - **Rejected: a `Document` value borrowing the model.** A borrow ties the slot's lifetime to
+    the weights', which a worker holding state between messages can't express, and a model and
+    its slots couldn't be stored side by side. Slots own a handle (an `Arc`) instead.
+  - **Rejected: slots taking the model on every call** (the first version of this API: `Library`
+    plus `dec.next(&lib)`). A slot could be stepped with another library than the one that made
+    it: a wrong vocabulary panics, other weights give a wrong document. Only a doc comment
+    prevented it.
+  - **Rejected: an enum over the paths** (`Model` / `ModelState`), stepping a state passed beside
+    its weights. Every call matched the pair and panicked on a mismatch the types could have ruled
+    out, and every new method needed an arm per path.
+  - **Rejected: public typed models** (`Q8Model`, `F32Model`) with an erased wrapper for a path
+    chosen at run time. Callers would be tied to a quantization, and the wrapper would be a second
+    way to do the same thing. The trait object is the only way.
+  - **Rejected: the cap fixed when the model is opened.** It doesn't stop a caller passing
+    another one, so it protects nothing; the edition's cap is the `CAP` constant, and each slot
+    takes its own.
+  - **Rejected: passing the GGUF parser's errors through.** The app can't act on which tensor is
+    missing; it gets `File` or `Unsupported`, and `likely info` shows the detail.
 - **Runs in a Web Worker** with a pull-based protocol: `load` (progress), `open(addr)`, `next`
   (streams `{bytes, bits}` per token), `stop`, `find(text)`, `selftest`. The UI thread never
   blocks.
@@ -82,9 +109,12 @@ the operation order, is in the sections after *Memory*.
 the reader decides whether to keep pressing NEXT.
 
 - **Context 4,096 tokens** (the cap; after launch, also the rolling window); why, in DESIGN-MODEL.md.
-- **One KV slot:** only the current document keeps decoder state; opening another document
-  reuses it, and so do find and self-test (the open document keeps its text). Caching other
-  documents' state would cost a full KV each for little gain.
+- **One KV slot in the budget:** the engine gives every decoder and encoder its own KV cache
+  (Engine, *API*), but 200 MB fits one at the full cap. Only the current document keeps decoder
+  state; opening another document reuses its decoder. Caching other documents' state would cost
+  a full KV each for little gain. A find running while a document stays open needs a second
+  slot, about 245 MB in all: whether the app does that, or the budget grows, is decided with the
+  app (ROADMAP, Phase 4).
 - **Retrieved text is kept** for documents visited this session (tiny). Going back shows it
   instantly; NEXT past it decodes that document again from the start.
 - **Allocated once at load:** weights plus the one KV slot. WASM memory never shrinks, so a fixed
@@ -105,14 +135,20 @@ the reader decides whether to keep pressing NEXT.
 
 | Crate | Kind | What |
 |---|---|---|
-| `likely-engine` | `no_std` + `alloc` | GGUF parsing, kernels, forward pass, KV cache, tokenizer, coder. One dependency: `num-bigint` (with `num-integer` and `num-traits`), for the coder |
-| `likely-cli` | native binary (`likely`) | `info`, `logits`, `compare`, `ppl`, `bench`, `fingerprint`, `trace`; later `decode`, `encode`. Uses `rayon` and `lexopt` |
+| `likely-engine` | `no_std` + `alloc` | GGUF parsing, kernels, forward pass, KV cache, tokenizer, coder, the API (*API*). One dependency: `num-bigint` (with `num-integer` and `num-traits`), for the coder. Feature `validation`: the raw forward pass and the tools' hooks (*API*) |
+| `likely-cli` | native binary (`likely`) | `info`, `logits`, `compare`, `ppl`, `bench`, `fingerprint`, `trace`, `decode`, `encode`. Uses `rayon` and `lexopt` |
 | `likely-wasm` | `cdylib` | The WASM build: raw `extern "C"` exports for now, for the bench page; Phase 3 moves it to `wasm-bindgen` and adds the worker |
 
-Both paths, the Q8_0 `Engine` and the f32 `Reference`, implement one trait, `Forward` (`step`,
-`reset`, `cfg`, `name`); `open` picks one for a GGUF, and `fingerprint` and `argmax` work on
-either. Threads come from outside through
-`Parallel` (the CLI's is rayon), since the engine is `no_std`.
+Source layout (`likely-engine/src`), one file per struct or trait:
+
+- `model.rs`: the `Model` trait and `open`; `model/`: `state.rs` (the `State` trait),
+  `config.rs`, `weights.rs` (the layout and helpers both paths share), and each path as
+  `q8_model.rs` / `q8_state.rs` and `f32_model.rs` / `f32_state.rs`.
+- `codec.rs`: the document rules and their small types; `codec/`: `decoder.rs`, `encoder.rs`.
+- `error.rs`, `coder.rs` (the arithmetic coder), `tokenizer.rs` (+ `tokenizer/`), `gguf.rs`,
+  `kernels.rs`, `math.rs`, `f16.rs`, `par.rs`.
+
+Threads come from outside through `Parallel` (the CLI's is rayon), since the engine is `no_std`.
 
 ## Our own code, and why
 
@@ -165,7 +201,7 @@ The F32 file has the same tensors, all F32.
   tensors as slices into the buffer at `data_offset + offset` (alignment `general.alignment`,
   default 32). Nothing is copied, so the weights live once in memory. Native reads the file into
   one buffer; WASM gets the buffer written into its memory by JS (later: streamed, Phase 2).
-- GGUF v3 only. Tensor types: F32 and Q8_0 (the F32 file is native-only, for the reference path).
+- GGUF v3 only. Tensor types: F32 and Q8_0 (the F32 file is native-only, for the F32 path).
 - Q8_0 blocks are 34 bytes (fp16 scale `d`, then 32 × i8), so unaligned; read bytewise, and WASM
   loads need no alignment anyway.
 - Metadata is 1.8 MB of the file, nearly all the tokenizer (*Tokenizer*).
@@ -209,7 +245,7 @@ tokenizes; decoding only looks up each token's bytes (DESIGN.md, *Determinism an
 - **Bytes no token has** (DESIGN-MODEL.md, *Model and weights*) are dropped, as HF does: the
   pre-tokenizer still sees them, then BPE leaves them out of the piece before merging, so their
   neighbours in the piece can merge. llama.cpp drops them only after merging, so they keep their
-  neighbours apart (`==`, U+0004, `==`: one token `====` in HF, two `==` in llama.cpp).
+  neighbours apart (`==`, U+0004, `==`: one token `====` in HF, two `==` in llama.cpp). `encode` returns whether any were dropped, for find's warning.
 - **Decoding:** `token_bytes(id)` is the token's text with the byte map undone. A control token
   (ids 0–16, such as `<|endoftext|>`) gives its text; the decoder decides what token 0 does.
 - **Special-token strings in a text are plain text:** `<|endoftext|>` typed into find is
@@ -222,7 +258,8 @@ tokenizes; decoding only looks up each token's bytes (DESIGN.md, *Determinism an
   ids. llama.cpp agrees with HF on all but that one. The script also checks the class table
   against HF's on every code point. The tests that use the vectors need the GGUF, so they are
   `#[ignore]`d:
-  `cargo test --release -p likely-engine --test tokenizer -- --ignored` (the GGUF from
+  `cargo test --release -p likely-engine --features validation --test tokenizer -- --ignored`
+  (the GGUF from
   `$LIKELY_GGUF`, or `.cache/weights/` in the repo).
 
 ## Forward pass (one token)
@@ -243,8 +280,8 @@ is the token's position (token 0, `<|endoftext|>`, at position 0).
 3. `logits = token_embd · quantize_q8_0(rmsnorm(x) ⊙ output_norm)` (49,152 rows: the largest
    matvec, 28 MB of the 145).
 
-The **f32 reference path** (native only) is the same steps on the F32 GGUF with no quantization
-anywhere: plain f32 matvecs and an f32 KV cache.
+The **F32 path** (native only, for validation) is the same steps on the F32 GGUF with no
+quantization anywhere: plain f32 matvecs and an f32 KV cache.
 
 ## Kernels and operation order
 
@@ -305,8 +342,8 @@ Every float operation happens in one fixed order, the same natively and in WASM,
 Q8_0, allocated once for 4,096 positions: per layer, K and V, 3 KV heads × 64 values = 6 Q8_0
 blocks (204 bytes) each per position, so 30 × 2 × 204 = 12,240 bytes per token, 50.1 MB in all.
 Layout `[layer][K|V][kv head][position][2 blocks]`, so a head's keys are contiguous and
-attention streams through them. Written once per token (K after RoPE), then only read. The f32
-reference path has its own f32 cache.
+attention streams through them. Written once per token (K after RoPE), then only read. The F32
+path has its own f32 cache.
 
 ## Coder
 
@@ -338,6 +375,54 @@ interval uses `num-bigint` 0.5 (`no_std` + `alloc`, MIT/Apache):
   whitespace and `- . : /`, with `n` = 5 × the characters read.
 - **Fingerprint:** 32-bit FNV-1a (offset basis `0x811c9dc5`, prime `0x01000193`), XORing in each
   whole 32-bit frequency (not bytes), over every frequency table used, in order.
+
+## API
+
+Every object owns what it uses, so nothing can be paired with the wrong thing and no call checks
+that it matches: there is nothing to pass but the work. The document rules (DESIGN.md, *Mapping*)
+live in the engine, so the CLI and the app share them. Pages are the app's business, not the
+engine's.
+
+- **`open(bytes) -> Box<dyn Model>`**: the one place a path is chosen, from the GGUF's token
+  embedding: Q8_0, or F32 (the F32 path exists only with `validation`; without it an F32 file
+  is `Error::Unsupported`, since its addresses aren't the edition's). The paths themselves
+  (`Q8Model`, `F32Model`) are private; callers see the trait, so nothing is tied to a
+  quantization. The weights borrow the buffer (lifetime `'a`), never copied.
+- **`Model`**: the weights and the tokenizer, never changed after loading. A cheap handle (an
+  `Arc`) inside, so everything it makes holds the weights and stays valid after the model value
+  is dropped. `name()` (`Q8_0` or `F32`, for reports), and the two kinds of slot,
+  `decoder(cap)` and `encoder(cap)`: each with its own KV cache for `cap` tokens (allocated
+  then, once), frequency table and interval, so none affects another and any number can run,
+  interleaved or on several threads. `cap` is per slot (`CAP` = 4,096 for the edition); 0 or past
+  `llama.context_length` is `Error::Cap`. The trait is sealed: only the engine's paths implement
+  it. A slot gets the tokenizer through its own state, which holds the model's handle, so it
+  holds one handle, not a state and a tokenizer that would have to match.
+- **`Decoder`** (address → document): `start(address)`, then `next(par)` until it returns
+  `None`. Each call runs one token and returns it: id, and `freq` / `total` as the coder saw
+  them; `bytes(id)` gives its bytes (a plain value, so the decoder stays free to query while the
+  caller holds it) (bits = log₂(total / freq), left to the caller: display only, and `no_std` has no
+  `log2`). Token 0 is run first; the model choosing end-of-text ends the document, and it is
+  returned too (no bytes; its cost is part of the address); so does the cap's last token, so the
+  KV cache never needs more than cap positions. Then `end()` (`Eot` or `Cap`), `shortest()` and
+  `fingerprint()` (the coder fingerprint, as the self-test checks it). Control tokens other than
+  end-of-text (ids 1–16) give their text.
+- **`Encoder`** (text → address, find): `start(text)` tokenizes the text and appends
+  end-of-text unless it has cap tokens; more is `Error::TooLong { tokens }`. Then `step(par,
+  max)` codes up to `max` tokens per call, so the worker can report progress (`progress()`) and
+  stop between calls, and batched prefill can later take `max` as its batch. The last call
+  returns `Found`: the shortest address, the token count, and `dropped` if bytes no token has
+  were left out.
+- **`Error`**: `File` (not a GGUF we read), `Unsupported` (a model we can't run), `Cap`,
+  `TooLong { tokens }`. No parser detail: the app can't act on it, and `likely info` shows it.
+- **`validation` feature** (the CLI, the tests, today's bench build; never the app's WASM):
+  the F32 path; `Model::state(max_ctx)`, the raw forward pass as a `State` (`step(token, par)
+  -> logits`, `reset`, `step_traced` on the Q8_0 path for `likely trace`); `Model::cfg`;
+  `Model::tokenizer()`, `None` for a GGUF whose tokenizer we can't read (the tools still run its
+  forward pass; slots are then `Error::Unsupported`); `fingerprint`; and the `gguf` module. Decoders and encoders run on the same states inside, as `Box<dyn State>`:
+  one virtual call per token, nothing next to the forward pass, which stays monomorphized within
+  each path.
+- **The coder's own types** are `coder::{IntervalDecoder, IntervalEncoder}`: one step per
+  frequency table, model-free (*Coder*).
 
 ## Validation
 
@@ -417,6 +502,16 @@ Fast tests run on every change with no download; the rest need the real GGUF (ca
   (`likely-engine/tests/tiny.rs`); then *Tokenizer*'s vectors on the real vocabulary: pieces and
   ids against HF `tokenizers`, and detokenizing gives back the input bytes, less those no token
   has.
+- **API, on the tiny test model** (done; `likely-engine/tests/codec.rs`, without the
+  `validation` feature, natively and under wasmtime): golden coder fingerprints for two fixed addresses (one ends at end-of-text, one at a
+  cap of 256); a random address's shortest address, and the address with zeros appended, decode
+  to the same document; find then decode gives the text back, and find's address is the
+  document's shortest; any `step` chunk size gives the same address; the empty text and address;
+  the cap (a text of exactly cap tokens gets no end-of-text and decodes back, one more is
+  `TooLong`, random documents stop there); bad caps and bad files refused; idle slots; two
+  decoders and an encoder stepped in turn give what each gives alone, and (natively) a decoder
+  and an encoder moved to two threads after their model is dropped. The CLI's `decode` and `encode` (`likely-cli/tests/cli.rs`): round trip, stdin,
+  `--tokens`, `--cap`, and errors.
 - **Real model:** the spike's criteria 1–3 (ENGINE-SPIKE.md) stay as regression tests (on fewer tokens); golden
   logit and coder fingerprints at 256 / 1,024 / 4,096 tokens for fixed addresses; round trips
   (empty, Unicode, gibberish, cap-length): encode, decode, same text, and the shortest
@@ -451,14 +546,16 @@ one for branch protection to require, passes on pull requests that change neithe
 
 ```sh
 cargo fmt --check && cargo clippy --all-targets -- -D warnings
+cargo clippy -p likely-engine --all-targets -- -D warnings               # without `validation`
 cargo build --release                                                    # native, `likely`
 cargo build --release --target wasm32-unknown-unknown -p likely-wasm     # WASM, scalar
 RUSTFLAGS="-C target-feature=+simd128" cargo build --release \
     --target wasm32-unknown-unknown -p likely-wasm --target-dir target/simd
 cargo test --release                                                     # native
-cargo test --release -p likely-engine --target wasm32-wasip1             # WASM, scalar
+cargo test --release -p likely-engine --test codec                       # without `validation`
+cargo test --release -p likely-engine --features validation --target wasm32-wasip1   # WASM, scalar
 RUSTFLAGS="-C target-feature=+simd128" cargo test --release -p likely-engine \
-    --target wasm32-wasip1 --target-dir target/simd                       # WASM, SIMD128
+    --features validation --target wasm32-wasip1 --target-dir target/simd           # WASM, SIMD128
 ```
 
 Natively the kernel tests compare `scalar` with itself; built with SIMD128 they compare the real

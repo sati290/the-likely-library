@@ -11,3 +11,16 @@ num-bigint = { version = "0.5", default-features = false }
 
 [dev-dependencies]
 serde_json = "1"
+
+[features]
+# The raw forward pass (`Model::state`, `State`), the logit fingerprint, traces and the GGUF parser:
+# for the CLI, the tests and the bench build, never the app's WASM (DESIGN-ENGINE.md, *API*).
+validation = []
+
+[[test]]
+name = "tiny"
+required-features = ["validation"]
+
+[[test]]
+name = "tokenizer"
+required-features = ["validation"]

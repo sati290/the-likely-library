@@ -1,7 +1,7 @@
 //! The tokenizer on SmolLM2-135M's vocabulary against HF `tokenizers`: `tokenizer_vectors.txt`,
 //! from `tools/tokenizer_vectors.py` (docs/DESIGN-ENGINE.md, *Tokenizer*). Needs the dev edition's Q8_0
 //! GGUF, so the tests are ignored by default:
-//! `cargo test --release -p likely-engine --test tokenizer -- --ignored`. The GGUF is
+//! `cargo test --release -p likely-engine --features validation --test tokenizer -- --ignored`. The GGUF is
 //! `$LIKELY_GGUF`, or `.cache/weights/SmolLM2-135M-Q8_0.gguf` in the repo.
 
 use std::path::PathBuf;
@@ -107,7 +107,8 @@ fn control_and_byte_tokens() {
     // Each ASCII character is one token, which decodes to it, except those with none: dropped.
     for b in 0..0x80u8 {
         let mut ids = vec![];
-        t.encode(std::str::from_utf8(&[b]).unwrap(), &mut ids);
+        let dropped = t.encode(std::str::from_utf8(&[b]).unwrap(), &mut ids);
+        assert_eq!(dropped, missing.contains(&b));
         if missing.contains(&b) {
             assert!(ids.is_empty());
         } else {

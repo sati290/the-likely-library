@@ -74,7 +74,7 @@ engine, from the real hosting, end to end, before the CRT look is touched.
 ## 0.5. Model and quantization choice (llama.cpp's tools) ✅
 
 Decide the model and GGUF *before* the engine, so the engine implements only the ggml types that
-GGUF uses (plus an f32 reference path, native only). Each edition is pinned to its own engine
+GGUF uses (plus an F32 path, native only). Each edition is pinned to its own engine
 build, which implements only its own edition's ggml types (a Q5_0 or Q4_0 edition still needs
 Q8_0 for the embedding and the activations).
 
@@ -189,10 +189,9 @@ DESIGN-MODEL.md and DESIGN-ENGINE.md.
   against `coder.js` on synthetic frequency tables (DESIGN-ENGINE.md, *Coder*).
   - [x] **Reviewed:** the coder must be consistent with itself, not with the POC; it keeps the
     POC's algorithm since nothing in it needs changing (DESIGN.md, *Coder*).
-- [ ] **API and native CLI** (its commands: DESIGN-ENGINE.md, *Crates*); the CLI generates the test
-  vectors. The document rules join the coder in the engine, so the CLI and the app share them:
-  start at token 0, stop at end-of-text or the 4,096 cap; find appends end-of-text below the cap
-  (DESIGN.md, *Mapping*).
+- [x] **API and native CLI** (DESIGN-ENGINE.md, *API*, *Crates*): one `Model` trait over both paths,
+  decoders and encoders that own their state, the document rules in the engine, `likely decode`
+  and `likely encode`; tested on the tiny model. The real model's test vectors, which the CLI generates, are left to *Tests* (below).
 - [x] **Tiny test model in the repo,** written as a GGUF with `gguf-py` by a script
   (`tools/tiny.py`, 81 KB), with llama.cpp's logits on it. With it, tests for the `likely`
   commands that run a model: `logits`, `ppl`, `bench`, `fingerprint`, `trace`; and the engine's
@@ -218,7 +217,8 @@ on them.
 ## 3. WASM and worker
 
 - [ ] `wasm32` build with SIMD128; threads optional, splitting matmuls by output row.
-- [ ] **The worker** and its protocol (DESIGN-ENGINE.md, *Decisions*).
+- [ ] **The worker** and its protocol (DESIGN-ENGINE.md, *Decisions*), on the `wasm-bindgen` build of the
+  engine without the `validation` feature (DESIGN-ENGINE.md, *API*).
 - [ ] **Memory** as in DESIGN-ENGINE.md, *Memory*: one KV slot, retrieved text kept, everything allocated
   once at load, the download streamed into it; a device that can't afford it fails on the boot
   screen.
@@ -242,6 +242,8 @@ prove the engine, the worker, the hosting and the app logic together before any 
 - [ ] Pages and URL as in DESIGN-APP.md, *Pages and navigation*: no page in the URL,
   back/forward, keyboard keys, cuts on characters. Prefetch waits for Phase 5. The URL carries a
   development edition tag (`e=dev`); Phase 6 makes it `v1`.
+- [ ] **How many KV slots the app holds:** one decoder, and an encoder only for a find, or both
+  at once, over the memory budget (DESIGN-ENGINE.md, *Memory*).
 - [ ] Per-token bits available to the page (a plain number or `title` is enough here).
 - [ ] **App logic separate from the DOM:** a state machine (states as in design/UI.md) plus a thin
   view. Phase 5 swaps the view; the logic, tested with Vitest, stays.

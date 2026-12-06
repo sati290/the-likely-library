@@ -65,7 +65,7 @@ the measurements behind the choice are in [MODEL-CHOICE.md](MODEL-CHOICE.md).
 - **Quantization scheme: ggml's, throughout:** activations are quantized to Q8_0 per row before each
   matrix multiply, as ggml does on CPU, so llama.cpp measures what the engine does and batch shape
   doesn't change the logits (DESIGN.md, *Determinism and editions*). KV cache in Q8_0. An
-  f32 reference path exists natively, for checks only. The kernels: DESIGN-ENGINE.md.
+  F32 path exists natively, for checks only. The kernels: DESIGN-ENGINE.md.
   - **Rejected: llama.cpp's KV rotation.** From the `v1.1.1` we pin, llama.cpp multiplies Q, K
     and V by a 64 × 64 Hadamard matrix before a quantized KV cache (and the attention output
     back), to spread outliers before rounding; it was on in Phase 0.5's Q8_0-KV measurements.
@@ -74,7 +74,7 @@ the measurements behind the choice are in [MODEL-CHOICE.md](MODEL-CHOICE.md).
     multiplies per head per layer and a step outside ggml's plain scheme.
 - **Every GGUF is made by us,** from HuggingFaceTB's base safetensors at a pinned commit, with
   llama.cpp at a pinned release: `convert_hf_to_gguf.py --outtype f32` (lossless from bf16, and
-  the native f32 reference), then `llama-quantize` with the token embedding and output pinned to
+  the native F32 path's file), then `llama-quantize` with the token embedding and output pinned to
   Q8_0. Same recipe for every candidate, so they differ only in model and type. The build is
   reproducible (same SHA-256 on a rebuild), and our 135M Q8_0's tensors are byte-identical to
   ggml-org's file.

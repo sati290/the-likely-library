@@ -69,7 +69,7 @@ What follows from that:
 - **Layout:** sub-intervals in **token-id order**. There is no ordering of addresses to browse
   (no first page, no "next address"): see the rejected experiments in [DESIGN-POC.md](DESIGN-POC.md).
 - **Quirk:** end-of-text is token 0, so it owns the bottom of every interval. The empty address
-  decodes to the empty document, which costs 24 bits by probability but has a 0-character
+  decodes to the empty document, which costs about 14 bits by probability (135M) but has a 0-character
   address.
 - **Random document:** 2,048 random bits (`crypto.getRandomValues`), so a 410-character address.
   Past those bits the implicit zeros take over and the rest reads the same.

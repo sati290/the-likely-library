@@ -10,4 +10,4 @@ publish.workspace = true
 crate-type = ["cdylib"]
 
 [dependencies]
-likely-engine = { path = "../likely-engine" }
+likely-engine = { path = "../likely-engine", features = ["validation"] }

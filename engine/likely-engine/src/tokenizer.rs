@@ -131,9 +131,11 @@ impl Tokenizer {
 
     /// The standard tokenization of `text`, appended to `out`. Special-token strings are plain
     /// text here. Bytes no token has are dropped, as HF `tokenizers` does (DESIGN-MODEL.md, *Model and
-    /// weights*).
-    pub fn encode(&self, text: &str, out: &mut Vec<u32>) {
-        pre_tokenize(text, |piece| self.bpe(piece.as_bytes(), out));
+    /// weights*); returns whether any were.
+    pub fn encode(&self, text: &str, out: &mut Vec<u32>) -> bool {
+        let mut dropped = false;
+        pre_tokenize(text, |piece| dropped |= self.bpe(piece.as_bytes(), out));
+        dropped
     }
 
     /// The merge for a pair of tokens: its rank and the merged token.
@@ -147,20 +149,22 @@ impl Tokenizer {
 
     /// One pre-tokenizer piece: its bytes as single-byte tokens (bytes no token has dropped, so
     /// their neighbours can merge, as in HF), then the lowest-ranked adjacent pair merged, the
-    /// leftmost on ties, until no pair has a merge.
-    fn bpe(&self, word: &[u8], out: &mut Vec<u32>) {
+    /// leftmost on ties, until no pair has a merge. Returns whether any byte was dropped.
+    fn bpe(&self, word: &[u8], out: &mut Vec<u32>) -> bool {
         if let [b] = word {
-            out.extend(self.byte_token[*b as usize]);
-            return;
+            let t = self.byte_token[*b as usize];
+            out.extend(t);
+            return t.is_none();
         }
         let mut ids: Vec<u32> = word
             .iter()
             .filter_map(|&b| self.byte_token[b as usize])
             .collect();
         let n = ids.len();
+        let dropped = n < word.len();
         if n < 2 {
             out.extend_from_slice(&ids);
-            return;
+            return dropped;
         }
         // Live symbols form a linked list over positions; `n` ends it, `usize::MAX` starts it
         // (in `prev`) or marks a merged-away symbol (in `next`).
@@ -206,6 +210,7 @@ impl Tokenizer {
             out.push(ids[i]);
             i = next[i];
         }
+        dropped
     }
 }
 
@@ -362,6 +367,24 @@ mod tests {
         let mut v = vec![];
         t.encode(text, &mut v);
         v
+    }
+
+    /// `encode` says whether bytes no token has were dropped: alone in a piece, or in a longer one.
+    #[test]
+    fn reports_dropped_bytes() {
+        let bytes: Vec<String> = (0..=255)
+            .filter(|&b| b != 1)
+            .map(|b| String::from(byte_char(b)))
+            .collect();
+        let t = Tokenizer::new(bytes.iter().map(|s| s.as_str()), [].into_iter()).unwrap();
+        let mut v = vec![];
+        assert!(!t.encode("a b", &mut v));
+        assert!(t.encode("\x01", &mut v));
+        assert!(t.encode("a\x01\x01b", &mut v));
+        assert_eq!(
+            t.decode(&v),
+            b"a b".iter().chain(b"ab").copied().collect::<Vec<_>>()
+        );
     }
 
     #[test]
