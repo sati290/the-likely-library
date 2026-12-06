@@ -1,7 +1,6 @@
 //! [`Encoder`]: text → address.
 
 use alloc::boxed::Box;
-use alloc::sync::Arc;
 use alloc::vec::Vec;
 
 use super::{EOT, Found};
@@ -9,12 +8,11 @@ use crate::coder::{Freqs, IntervalEncoder};
 use crate::error::Error;
 use crate::model::State;
 use crate::par::Parallel;
-use crate::tokenizer::Tokenizer;
 
 /// Text → address, a few tokens per [`Encoder::step`]. Made by `Model::encoder`.
 pub struct Encoder<'a> {
+    /// Its model's tokenizer too (`SealedState::tokenizer`), checked present in [`Encoder::new`].
     st: Box<dyn State + 'a>,
-    tokenizer: Arc<Tokenizer>,
     freqs: Freqs,
     /// The cap `st`'s KV cache is sized for.
     cap: usize,
@@ -30,19 +28,19 @@ pub struct Encoder<'a> {
 }
 
 impl<'a> Encoder<'a> {
-    /// Idle. `st` comes from the same model as `tokenizer`, with a KV cache for `cap`.
-    pub(crate) fn new(st: Box<dyn State + 'a>, tokenizer: Arc<Tokenizer>, cap: usize) -> Self {
-        Encoder {
+    /// Idle. `st` has a KV cache for `cap`; `None` if its model has no tokenizer.
+    pub(crate) fn new(st: Box<dyn State + 'a>, cap: usize) -> Option<Self> {
+        let vocab = st.tokenizer()?.n_tokens();
+        Some(Encoder {
             st,
-            freqs: Freqs::new(tokenizer.n_tokens()),
-            tokenizer,
+            freqs: Freqs::new(vocab),
             cap,
             coder: IntervalEncoder::default(),
             syms: Vec::new(),
             done: 0,
             tokens: 0,
             dropped: false,
-        }
+        })
     }
 
     /// Starts finding `text`, dropping any find under way: tokenizes it, and appends end-of-text
@@ -52,7 +50,8 @@ impl<'a> Encoder<'a> {
         self.syms.clear();
         self.done = 0;
         self.syms.push(EOT);
-        self.dropped = self.tokenizer.encode(text, &mut self.syms);
+        let tokenizer = self.st.tokenizer().expect("checked in Encoder::new");
+        self.dropped = tokenizer.encode(text, &mut self.syms);
         self.tokens = self.syms.len() - 1;
         if self.tokens > self.cap {
             self.syms.clear();

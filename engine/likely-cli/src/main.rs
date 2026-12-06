@@ -447,9 +447,9 @@ fn cmd_decode(a: &Args) -> Result<(), String> {
         let b = bits(t.freq, t.total);
         total += b;
         let r = if a.tokens {
-            writeln!(out, "{}\t{b:.3}\t{}", t.id, t.bytes.escape_ascii())
+            writeln!(out, "{}\t{b:.3}\t{}", t.id, dec.bytes(t.id).escape_ascii())
         } else {
-            out.write_all(t.bytes)
+            out.write_all(dec.bytes(t.id))
         };
         match r {
             // A reader that stopped early (`| head`) wants no more.

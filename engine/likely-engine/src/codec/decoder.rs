@@ -1,7 +1,6 @@
 //! [`Decoder`]: address → document.
 
 use alloc::boxed::Box;
-use alloc::sync::Arc;
 
 use super::{EOT, End, Token};
 use crate::Fnv;
@@ -12,8 +11,8 @@ use crate::tokenizer::Tokenizer;
 
 /// Address → document, one token per [`Decoder::next`]. Made by `Model::decoder`.
 pub struct Decoder<'a> {
+    /// Its model's tokenizer too (`SealedState::tokenizer`), checked present in [`Decoder::new`].
     st: Box<dyn State + 'a>,
-    tokenizer: Arc<Tokenizer>,
     freqs: Freqs,
     /// The cap `st`'s KV cache is sized for.
     cap: usize,
@@ -27,18 +26,22 @@ pub struct Decoder<'a> {
 }
 
 impl<'a> Decoder<'a> {
-    /// No document yet. `st` comes from the same model as `tokenizer`, with a KV cache for `cap`.
-    pub(crate) fn new(st: Box<dyn State + 'a>, tokenizer: Arc<Tokenizer>, cap: usize) -> Self {
-        Decoder {
+    /// No document yet. `st` has a KV cache for `cap`; `None` if its model has no tokenizer.
+    pub(crate) fn new(st: Box<dyn State + 'a>, cap: usize) -> Option<Self> {
+        let vocab = st.tokenizer()?.n_tokens();
+        Some(Decoder {
             st,
-            freqs: Freqs::new(tokenizer.n_tokens()),
-            tokenizer,
+            freqs: Freqs::new(vocab),
             cap,
             coder: None,
             next: EOT,
             tokens: 0,
             end: None,
-        }
+        })
+    }
+
+    fn tokenizer(&self) -> &Tokenizer {
+        self.st.tokenizer().expect("checked in Decoder::new")
     }
 
     /// Starts the document at `address`, dropping any other.
@@ -53,7 +56,7 @@ impl<'a> Decoder<'a> {
     /// The document's next token; `None` if no document was started or it has ended. End-of-text
     /// is returned as a token (its cost is part of the address), and ends the document; so does
     /// the cap's last token.
-    pub fn next(&mut self, par: &dyn Parallel) -> Option<Token<'_>> {
+    pub fn next(&mut self, par: &dyn Parallel) -> Option<Token> {
         if self.end.is_some() {
             return None;
         }
@@ -71,14 +74,19 @@ impl<'a> Decoder<'a> {
         }
         Some(Token {
             id,
-            bytes: if id == EOT {
-                &[]
-            } else {
-                self.tokenizer.token_bytes(id)
-            },
             freq: self.freqs.freqs()[id as usize],
             total: self.freqs.total(),
         })
+    }
+
+    /// A token's bytes (part of a UTF-8 character, possibly); none for end-of-text. `id` is one
+    /// [`Decoder::next`] returned.
+    pub fn bytes(&self, id: u32) -> &[u8] {
+        if id == EOT {
+            &[]
+        } else {
+            self.tokenizer().token_bytes(id)
+        }
     }
 
     /// Tokens decoded so far, end-of-text not counted.

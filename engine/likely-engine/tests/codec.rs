@@ -35,7 +35,7 @@ fn decode(dec: &mut Decoder, address: &str) -> Doc {
     while let Some(t) = dec.next(&Serial) {
         assert!(t.freq >= 1 && (t.freq as u64) < t.total);
         ids.push(t.id);
-        bytes.extend(t.bytes);
+        bytes.extend(dec.bytes(t.id));
     }
     assert_eq!(dec.next(&Serial), None, "after the end");
     let end = dec.end().unwrap();
@@ -111,13 +111,12 @@ fn shortest_address_decodes_the_same() {
 fn find_then_open() {
     let m = model();
     let found = find(&*m, 256, TEXT, usize::MAX);
-    let mut ids = vec![];
-    m.tokenizer().encode(TEXT, &mut ids);
-    assert_eq!(found.tokens, ids.len());
     assert!(!found.dropped);
     let d = decode(&mut m.decoder(256).unwrap(), &found.address.to_string());
     assert_eq!(d.bytes, TEXT.as_bytes());
-    assert_eq!(d.ids[..ids.len()], ids);
+    // The merges were used, and end-of-text follows the text's tokens.
+    assert!(found.tokens < TEXT.len(), "{} tokens", found.tokens);
+    assert_eq!(d.ids.len(), found.tokens + 1);
     assert_eq!(d.end, End::Eot);
     // Find encodes what decoding walks: its address is the document's shortest.
     assert_eq!(d.shortest, found.address);
@@ -148,15 +147,14 @@ fn empty() {
 #[test]
 fn cap() {
     let m = model();
-    let mut ids = vec![];
-    m.tokenizer().encode(TEXT, &mut ids);
-    let n = ids.len();
+    // The text's tokens: what start counts, less the end-of-text below the cap.
+    let n = m.encoder(256).unwrap().start(TEXT).unwrap() - 1;
     // Exactly at the cap: no end-of-text, and the document stops there.
     let found = find(&*m, n, TEXT, 5);
     let d = decode(&mut m.decoder(n).unwrap(), &found.address.to_string());
     assert_eq!(
-        (d.ids, d.bytes, d.end),
-        (ids, TEXT.as_bytes().to_vec(), End::Cap)
+        (d.ids.len(), d.bytes, d.end),
+        (n, TEXT.as_bytes().to_vec(), End::Cap)
     );
     assert_eq!(d.shortest, found.address);
     // One token over.

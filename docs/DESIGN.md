@@ -311,8 +311,8 @@ the operation order, is in [ENGINE.md](ENGINE.md).
   reason is in ENGINE.md, *Our own code, and why*.
 - **GGUF loader:** ours or a light crate; parsing doesn't touch the numerics.
 - **API, deliberately thin:** `open` a GGUF as a `Model` (weights and tokenizer, never changed;
-  Q8_0 or F32 behind one trait), and make two kinds of slot from it: a `Decoder`
-  (`start(address)`, `next() -> token, bytes, probability`) and an `Encoder` (`start(text)`,
+  Q8_0 behind one trait, and F32 for the tools only), and make two kinds of slot from it: a
+  `Decoder` (`start(address)`, `next() -> token, probability`, `bytes(token)`) and an `Encoder` (`start(text)`,
   `step()` until it gives the address), each owning its KV cache and a handle on the weights, so
   nothing is ever passed alongside the wrong thing (ENGINE.md, *API*). The raw forward pass is
   public only to the tools, behind a feature. Pages are the app's business, not the engine's.

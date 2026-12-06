@@ -76,6 +76,9 @@ jobs:
       # Tests in release, reusing the builds above.
       - name: Test (native)
         run: cargo test --release
+      # The API as the app gets it: the workspace run above has `validation` on (the CLI needs it).
+      - name: Test (engine without validation)
+        run: cargo test --release -p likely-engine --test codec
       - name: Test (WASM, scalar)
         run: cargo test --release -p likely-engine --features validation --target wasm32-wasip1
       - name: Test (WASM, SIMD128)

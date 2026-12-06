@@ -141,7 +141,7 @@ fn golden_fingerprint() {
 #[test]
 fn tokenizer_matches_llama_cpp() {
     let m = model();
-    let t = m.tokenizer();
+    let t = m.tokenizer().unwrap();
     assert_eq!(t.n_tokens(), 300);
     assert_eq!(t.token_bytes(0), b"<|endoftext|>");
     let mut ids = Vec::new();

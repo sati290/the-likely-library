@@ -1,7 +1,7 @@
 //! The tokenizer on SmolLM2-135M's vocabulary against HF `tokenizers`: `tokenizer_vectors.txt`,
 //! from `tools/tokenizer_vectors.py` (docs/ENGINE.md, *Tokenizer*). Needs the dev edition's Q8_0
 //! GGUF, so the tests are ignored by default:
-//! `cargo test --release -p likely-engine --test tokenizer -- --ignored`. The GGUF is
+//! `cargo test --release -p likely-engine --features validation --test tokenizer -- --ignored`. The GGUF is
 //! `$LIKELY_GGUF`, or `.cache/weights/SmolLM2-135M-Q8_0.gguf` in the repo.
 
 use std::path::PathBuf;

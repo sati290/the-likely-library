@@ -5,12 +5,14 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use super::q8_model::{Q8Model, Q8Weights};
+use super::sealed::SealedState;
 use super::weights::{rope, rope_table};
 use super::{Config, State};
 use crate::gguf::{Q8_0_BYTES, QK};
 use crate::kernels::{self, Q8Vec};
 use crate::math;
 use crate::par::{Parallel, SyncPtr};
+use crate::tokenizer::Tokenizer;
 
 /// A Q8_0 state's buffers: a KV cache for `max_ctx` positions, the position, and scratch, allocated
 /// once.
@@ -208,6 +210,12 @@ impl<'a> Q8State<'a> {
             }
         };
         Q8State { model, buf }
+    }
+}
+
+impl SealedState for Q8State<'_> {
+    fn tokenizer(&self) -> Option<&Tokenizer> {
+        self.model.0.tokenizer.as_deref()
     }
 }
 

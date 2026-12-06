@@ -7,10 +7,12 @@ use alloc::vec::Vec;
 
 use super::State;
 use super::f32_model::{F32Model, F32Weights};
+use super::sealed::SealedState;
 use super::weights::{f32s_into, rope, rope_table};
 use crate::kernels;
 use crate::math;
 use crate::par::Parallel;
+use crate::tokenizer::Tokenizer;
 
 /// One document's F32 forward pass: its model, KV cache, position and scratch.
 pub(crate) struct F32State<'a> {
@@ -66,6 +68,12 @@ impl<'a> F32State<'a> {
             }
         };
         F32State { model, buf }
+    }
+}
+
+impl SealedState for F32State<'_> {
+    fn tokenizer(&self) -> Option<&Tokenizer> {
+        self.model.0.tokenizer.as_deref()
     }
 }
 

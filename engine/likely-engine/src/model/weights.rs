@@ -11,12 +11,21 @@ use crate::math;
 use crate::tokenizer::Tokenizer;
 
 /// The GGUF's tokenizer, checked to be the model's (one entry per row of the token embedding).
-pub(crate) fn tokenizer(g: &Gguf, cfg: &Config) -> Result<Arc<Tokenizer>, Error> {
-    let t = Tokenizer::from_gguf(g)?;
-    if t.n_tokens() != cfg.vocab {
-        return Err(Error::Wrong("tokenizer.ggml.tokens"));
+/// With the `validation` feature a tokenizer this engine can't read is `None`, so the tools can
+/// still run the forward pass; without it, the model can't be opened.
+pub(crate) fn tokenizer(g: &Gguf, cfg: &Config) -> Result<Option<Arc<Tokenizer>>, Error> {
+    let t = Tokenizer::from_gguf(g).and_then(|t| {
+        if t.n_tokens() == cfg.vocab {
+            Ok(t)
+        } else {
+            Err(Error::Wrong("tokenizer.ggml.tokens"))
+        }
+    });
+    match t {
+        Ok(t) => Ok(Some(Arc::new(t))),
+        Err(_) if cfg!(feature = "validation") => Ok(None),
+        Err(e) => Err(e),
     }
-    Ok(Arc::new(t))
 }
 
 /// A tensor's data, checked to be of type `ty` and shape `cols × rows` (ggml order).

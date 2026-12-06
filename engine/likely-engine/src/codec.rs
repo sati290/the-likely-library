@@ -27,13 +27,12 @@ pub enum End {
     Cap,
 }
 
-/// One decoded token: its id, its bytes (part of a UTF-8 character, possibly; none for
-/// end-of-text), and its probability as the coder saw it, `freq / total` (its cost in bits is
-/// `log2(total / freq)`: display only, so left to the caller).
+/// One decoded token: its id (its bytes: `Decoder::bytes`), and its probability as the coder saw
+/// it, `freq / total` (its cost in bits is `log2(total / freq)`: display only, so left to the
+/// caller).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Token<'d> {
+pub struct Token {
     pub id: u32,
-    pub bytes: &'d [u8],
     pub freq: u32,
     pub total: u64,
 }

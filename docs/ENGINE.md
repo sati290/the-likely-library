@@ -136,7 +136,8 @@ tokenizes; decoding only looks up each token's bytes (DESIGN.md, *Determinism an
   ids. llama.cpp agrees with HF on all but that one. The script also checks the class table
   against HF's on every code point. The tests that use the vectors need the GGUF, so they are
   `#[ignore]`d:
-  `cargo test --release -p likely-engine --test tokenizer -- --ignored` (the GGUF from
+  `cargo test --release -p likely-engine --features validation --test tokenizer -- --ignored`
+  (the GGUF from
   `$LIKELY_GGUF`, or `.cache/weights/` in the repo).
 
 ## Forward pass (one token)
@@ -261,20 +262,23 @@ live in the engine, so the CLI and the app share them. Pages are the app's busin
 engine's.
 
 - **`open(bytes) -> Box<dyn Model>`**: the one place a path is chosen, from the GGUF's token
-  embedding (F32: the F32 path, otherwise Q8_0). The paths themselves (`Q8Model`, `F32Model`)
-  are private; callers see the trait, so nothing is tied to a quantization. The weights borrow
-  the buffer (lifetime `'a`), never copied.
+  embedding: Q8_0, or F32 (the F32 path exists only with `validation`; without it an F32 file
+  is `Error::Unsupported`, since its addresses aren't the edition's). The paths themselves
+  (`Q8Model`, `F32Model`) are private; callers see the trait, so nothing is tied to a
+  quantization. The weights borrow the buffer (lifetime `'a`), never copied.
 - **`Model`**: the weights and the tokenizer, never changed after loading. A cheap handle (an
   `Arc`) inside, so everything it makes holds the weights and stays valid after the model value
-  is dropped. `name()` (`Q8_0` or `F32`), `tokenizer()`, and the two kinds of slot,
+  is dropped. `name()` (`Q8_0` or `F32`, for reports), and the two kinds of slot,
   `decoder(cap)` and `encoder(cap)`: each with its own KV cache for `cap` tokens (allocated
   then, once), frequency table and interval, so none affects another and any number can run,
   interleaved or on several threads. `cap` is per slot (`CAP` = 4,096 for the edition); 0 or past
   `llama.context_length` is `Error::Cap`. The trait is sealed: only the engine's paths implement
-  it.
+  it. A slot gets the tokenizer through its own state, which holds the model's handle, so it
+  holds one handle, not a state and a tokenizer that would have to match.
 - **`Decoder`** (address → document): `start(address)`, then `next(par)` until it returns
-  `None`. Each call runs one token and returns it: id, bytes, and `freq` / `total` as the coder
-  saw them (bits = log₂(total / freq), left to the caller: display only, and `no_std` has no
+  `None`. Each call runs one token and returns it: id, and `freq` / `total` as the coder saw
+  them; `bytes(id)` gives its bytes (a plain value, so the decoder stays free to query while the
+  caller holds it) (bits = log₂(total / freq), left to the caller: display only, and `no_std` has no
   `log2`). Token 0 is run first; the model choosing end-of-text ends the document, and it is
   returned too (no bytes; its cost is part of the address); so does the cap's last token, so the
   KV cache never needs more than cap positions. Then `end()` (`Eot` or `Cap`), `shortest()` and
@@ -289,9 +293,10 @@ engine's.
 - **`Error`**: `File` (not a GGUF we read), `Unsupported` (a model we can't run), `Cap`,
   `TooLong { tokens }`. No parser detail: the app can't act on it, and `likely info` shows it.
 - **`validation` feature** (the CLI, the tests, today's bench build; never the app's WASM):
-  `Model::state(max_ctx)`, the raw forward pass as a `State` (`step(token, par) -> logits`,
-  `reset`, `step_traced` on the Q8_0 path for `likely trace`), `Model::cfg`, `fingerprint`, and
-  the `gguf` module. Decoders and encoders run on the same states inside, as `Box<dyn State>`:
+  the F32 path; `Model::state(max_ctx)`, the raw forward pass as a `State` (`step(token, par)
+  -> logits`, `reset`, `step_traced` on the Q8_0 path for `likely trace`); `Model::cfg`;
+  `Model::tokenizer()`, `None` for a GGUF whose tokenizer we can't read (the tools still run its
+  forward pass; slots are then `Error::Unsupported`); `fingerprint`; and the `gguf` module. Decoders and encoders run on the same states inside, as `Box<dyn State>`:
   one virtual call per token, nothing next to the forward pass, which stays monomorphized within
   each path.
 - **The coder's own types** are `coder::{IntervalDecoder, IntervalEncoder}`: one step per
@@ -425,6 +430,7 @@ cargo build --release --target wasm32-unknown-unknown -p likely-wasm     # WASM,
 RUSTFLAGS="-C target-feature=+simd128" cargo build --release \
     --target wasm32-unknown-unknown -p likely-wasm --target-dir target/simd
 cargo test --release                                                     # native
+cargo test --release -p likely-engine --test codec                       # without `validation`
 cargo test --release -p likely-engine --features validation --target wasm32-wasip1   # WASM, scalar
 RUSTFLAGS="-C target-feature=+simd128" cargo test --release -p likely-engine \
     --features validation --target wasm32-wasip1 --target-dir target/simd           # WASM, SIMD128

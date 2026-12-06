@@ -40,14 +40,13 @@ pub unsafe extern "C" fn load(ptr: *const u8, len: usize, max_ctx: usize) -> u32
     // Safety: `ptr` came from `alloc(len)` and is never freed.
     let buf: &'static [u8] = unsafe { std::slice::from_raw_parts(ptr, len) };
     match likely_engine::open(buf) {
-        // The bench page and the Deno runner time the Q8_0 path (the F32 one is native-only).
-        Ok(m) if m.name() == "Q8_0" => {
+        Ok(m) => {
             let st = m.state(max_ctx);
             unsafe { *ENGINE.0.get() = Some((m, st)) };
             0
         }
         Err(Error::File) => 1,
-        _ => 2,
+        Err(_) => 2,
     }
 }
 
