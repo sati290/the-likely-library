@@ -41,13 +41,7 @@ cargo test --release -p likely-engine --features validation --test tokenizer -- 
 The spike's WASM build, run outside the browser (Deno) and in browsers (the bench page). Raw
 `extern "C"` exports from `likely-wasm`; Phase 3 moves to `wasm-bindgen` and a worker.
 
-Build both kernels' versions (from `engine/`):
-
-```sh
-cargo build --release --target wasm32-unknown-unknown -p likely-wasm                       # scalar
-RUSTFLAGS="-C target-feature=+simd128" cargo build --release --target wasm32-unknown-unknown \
-    -p likely-wasm --target-dir target/simd                                                 # SIMD128
-```
+Build both kernels' versions with the two `likely-wasm` lines in *Building and testing*.
 
 Deno (WASM outside a browser; `W` is `.cache/weights/SmolLM2-135M-Q8_0.gguf`):
 

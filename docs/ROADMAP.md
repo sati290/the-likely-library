@@ -58,13 +58,8 @@ engine, from the real hosting, end to end, before the CRT look is touched.
 - [x] **Weights source** (DESIGN.md, *Model and weights*): all the candidates (135M and
   360M, Q8_0, Q5_0 and Q4_0) made by us from HuggingFaceTB's base safetensors at pinned commits, with
   llama.cpp `v1.1.1`: f32 GGUF, then `llama-quantize` with the tied embedding pinned to Q8_0.
-  Rebuilds give the same SHA-256. The published GGUFs (checked 2026-12) were rejected as sources:
-
-  | Repo | Files | Notes |
-  |---|---|---|
-  | `ggml-org/SmolLM2-135M-GGUF` | BF16, Q8_0 (145 MB), Q4_K_M | The llama.cpp project's own. **135M only.** Kept as a cross-check. |
-  | `QuantFactory/SmolLM2-{135M,360M}-GGUF` | Q2_K…Q8_0, incl. Q4_0 | Third party (2024), sloppy metadata |
-  | `mradermacher/SmolLM2-{135M,360M}-GGUF` | Q8_0, K-quants, f16 | Third party (2025), no Q4_0 |
+  Rebuilds give the same SHA-256. The published GGUFs were rejected as sources
+  ([0015](decisions/0015-gguf-built-by-us.md)).
 
 - [x] **Edition record and fetch script**: `editions/dev.toml` and `tools/weights.py`
   (`tools/README.md`): `build [--edition E] [NAME…]` lazily sets up llama.cpp, the locked tools
@@ -94,18 +89,8 @@ Q8_0 for the embedding and the activations).
   - **K-quants** checked and dropped: Q4_K_M ends up mostly Q5_0 (DESIGN.md, *Model and
     weights*).
 - [x] **Candidates:** 135M and 360M, each Q8_0, Q5_0 and Q4_0 (Q5_0 added once Q4_0 measured that
-  costly), our own files (`editions/dev.toml`), the tied embedding Q8_0 in all of them. Peak is
-  before scratch buffers (DESIGN.md, *Memory*):
-
-  | Model / weights | Bits/token | Weights | KV | Peak |
-  |---|---:|---:|---:|---:|
-  | 135M Q8_0 | 3.216 | 145 MB | 50 MB | ~195 MB |
-  | 135M Q5_0 | 3.290 | 105 MB | 50 MB | ~155 MB |
-  | 135M Q4_0 | 3.543 | 92 MB | 50 MB | ~142 MB |
-  | 360M Q8_0 | 2.887 | 386 MB | 89 MB | ~476 MB |
-  | 360M Q5_0 | 2.934 | 268 MB | 89 MB | ~358 MB |
-  | 360M Q4_0 | 3.079 | 229 MB | 89 MB | ~318 MB |
-
+  costly), our own files (`editions/dev.toml`), the tied embedding Q8_0 in all of them. The
+  numbers: [archive/model-choice.md](archive/model-choice.md).
 - [x] **Pick** (2026-12-05): **135M Q8_0 at context 4,096**, chosen for size (145 MB download,
   ~195 MB peak) over 360M's 10% fewer bits per token. Memory budget set at **200 MB peak**,
   scratch included (DESIGN.md, *Memory*). The reasons and the rejected options are in

@@ -153,8 +153,7 @@ Sets up the two buckets: `likely-editions`, public on its r2.dev URL, and `likel
 private archive of the source safetensors. Each gets an indefinite lock on all of it, so nothing
 in it can be overwritten or deleted. Every step is
 idempotent, so it's safe to run again; it resets any setting changed in the dashboard. Run it by
-hand, once before the first upload. Why a script and not Terraform: DESIGN.md, *Stack and
-hosting*.
+hand, once before the first upload. Why a script: [0028](../docs/decisions/0028-cloudflare-py.md).
 
 ```sh
 npx wrangler login            # once
@@ -184,7 +183,7 @@ python tools/weights.py download                    # the published GGUFs, into 
 
 `download` needs only the standard library (no venv) and checks each file against the record.
 
-R2's addresses and keys aren't in the repo (why: DESIGN.md, *Stack and hosting*). They come from
+R2's addresses and keys aren't in the repo (why: [0029](../docs/decisions/0029-r2-url-out-of-repo.md)). They come from
 the environment or from a git-ignored `.env` at the root, `KEY=value` lines, the environment
 winning:
 
