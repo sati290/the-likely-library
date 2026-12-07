@@ -11,7 +11,7 @@ The design the real app should follow. The rules are written down here; the code
 | `snap.sh` | Regenerates `snaps/` with headless Edge or Chrome (`snaps/` isn't in git: run it to get the pictures named below) | No, a checking tool |
 
 Run the static server in the repo root (`python -m http.server 8765 --bind 127.0.0.1`) and open
-`http://localhost:8765/docs/design/reference.html`. The hash selects what's shown:
+`http://localhost:8765/docs/ui/reference.html`. The hash selects what's shown:
 `#state=page&phos=amber&font=vt&fx=glow,scan,curve,surprisal`, plus `&clean` to hide the ⚙ panel
 and `&sheet` to open the mobile sheet. Round 1 of the exploration (three layouts, the first layout
 mock) is at git tag `design-round-1`.

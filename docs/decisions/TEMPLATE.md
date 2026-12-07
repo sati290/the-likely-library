@@ -10,4 +10,4 @@ Status: proposed | accepted (YYYY-MM-DD) | superseded by NNNN · Topic: library 
 **Rejected:**
 - Alternative: why not.
 
-**Evidence:** [archive/…](../archive/…) (if any)
+**Evidence:** a link to the measurements in `../archive/`, if any.

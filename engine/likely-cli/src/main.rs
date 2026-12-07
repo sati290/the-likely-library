@@ -1,4 +1,4 @@
-//! `likely`: the engine's native command line (docs/ENGINE.md, *Crates*, *Validation*).
+//! `likely`: the engine's native command line (docs/spec/engine.md#crates, docs/spec/validation.md).
 
 // `chunks_exact` reads more plainly than `as_chunks` here.
 #![allow(clippy::chunks_exact_to_as_chunks)]

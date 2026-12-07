@@ -10,16 +10,16 @@ finish. Section references in them are to the docs as they were then.
   (MIT, needed if engine code is ported from it), the fonts (OFL 1.1, bundled unmodified; check
   the Reserved Font Name before subsetting) and the crates (generated with `cargo about` once
   there are any). No GPL dependencies; check the GGUF loader crate's license when picking it.
-- [x] **Repo layout** (DESIGN.md, *Stack and hosting*): `poc/`, `docs/` and `engine/` done. `app/`
+- [x] **Repo layout**: `poc/`, `docs/` and `engine/` done. `app/`
   waits for Phase 4: the first phases are engine-only.
 - [x] **Engine toolchain**: a Cargo workspace in `engine/` with one crate, `likely-engine`
   (`no_std`); Rust pinned in `engine/rust-toolchain.toml` with the `wasm32-unknown-unknown`
   target. `wasm-bindgen` joins in Phase 3.
-- [x] **Weights source** (DESIGN.md, *Model and weights*): all the candidates (135M and
+- [x] **Weights source** ([0015](../decisions/0015-gguf-built-by-us.md)): all the candidates (135M and
   360M, Q8_0, Q5_0 and Q4_0) made by us from HuggingFaceTB's base safetensors at pinned commits, with
   llama.cpp `v1.1.1`: f32 GGUF, then `llama-quantize` with the tied embedding pinned to Q8_0.
   Rebuilds give the same SHA-256. The published GGUFs were rejected as sources
-  ([0015](decisions/0015-gguf-built-by-us.md)).
+  ([0015](../decisions/0015-gguf-built-by-us.md)).
 
 - [x] **Edition record and fetch script**: `editions/dev.toml` and `tools/weights.py`
   (`tools/README.md`): `build [--edition E] [NAME…]` lazily sets up llama.cpp, the locked tools
@@ -37,7 +37,7 @@ Q8_0 for the embedding and the activations).
   adopts ggml's whole quantization scheme (weights, activations, KV), so llama.cpp measures what
   the engine will do, up to float summation order.
 - [x] **Measurements** (`tools/measure.py`, results and reading in
-  [MODEL-CHOICE.md](MODEL-CHOICE.md)):
+  [model-choice.md](model-choice.md)):
   - **Bits per token on a varied text corpus** (wiki, fiction, code): `llama-perplexity` at
     context 4,096, bits/token = log₂(perplexity). Not just a quality proxy: it *is* the library's
     measure, the average address length per token. Again at context 512, for first pages, and
@@ -46,15 +46,14 @@ Q8_0 for the embedding and the activations).
   - **Random samples at temperature 1** from token 0, read by eye, and whole random documents to
     the cap (sampled through llama.cpp's C API: `llama-completion` can't start at token 0).
   - Peak memory: GGUF size + one KV slot at 4,096.
-  - **K-quants** checked and dropped: Q4_K_M ends up mostly Q5_0 (DESIGN.md, *Model and
-    weights*).
+  - **K-quants** checked and dropped: Q4_K_M ends up mostly Q5_0 ([0014](../decisions/0014-smollm2-135m-q8-0.md)).
 - [x] **Candidates:** 135M and 360M, each Q8_0, Q5_0 and Q4_0 (Q5_0 added once Q4_0 measured that
   costly), our own files (`editions/dev.toml`), the tied embedding Q8_0 in all of them. The
-  numbers: [archive/model-choice.md](archive/model-choice.md).
+  numbers: [model-choice.md](model-choice.md).
 - [x] **Pick** (2026-12-05): **135M Q8_0 at context 4,096**, chosen for size (145 MB download,
   ~195 MB peak) over 360M's 10% fewer bits per token. Memory budget set at **200 MB peak**,
-  scratch included (DESIGN.md, *Memory*). The reasons and the rejected options are in
-  DESIGN.md, *Model and weights*. `editions/dev.toml` still lists every candidate, so the
+  scratch included ([0026](../decisions/0026-memory-budget.md)). The reasons and the rejected options are in
+  [0014](../decisions/0014-smollm2-135m-q8-0.md). `editions/dev.toml` still lists every candidate, so the
   measurements can be rerun.
 **Speed** isn't part of this choice: it needs the real engine, and the spike measures it (its
 go/no-go is about the engine, at the model chosen here).
@@ -63,7 +62,7 @@ go/no-go is about the engine, at the model chosen here).
 
 A `runq.c`-style forward pass for SmolLM2-135M Q8_0 in Rust, checked against llama.cpp and timed in
 browsers. The engine details (crates, kernels, operation order, KV layout) and the tools are in
-[ENGINE.md](ENGINE.md); the go/no-go criteria, results and decision in [ENGINE-SPIKE.md](ENGINE-SPIKE.md). Parser,
+[spec/engine.md](../spec/engine.md); the go/no-go criteria, results and decision in [engine-spike.md](engine-spike.md). Parser,
 kernels and forward pass, the native CLI and the WASM crate are the start of the real engine, which
 later phases extend. Tokenizer and coder wait for Phase 2: the spike feeds token ids tokenized by
 llama.cpp.
@@ -78,16 +77,16 @@ llama.cpp.
 4. [x] **f32 reference path** (native only, F32 GGUF, scalar, f32 KV), meeting criterion 1: proves
    the architecture (RoPE mode, GQA mapping, norms) before quantization enters.
 5. [x] **Q8_0 path:** activation quantization, Q8_0 matvec, Q8_0 KV cache appended in place, in
-   ENGINE.md's operation order, meeting criterion 2.
+   [spec/engine.md](../spec/engine.md#kernels-and-operation-order)'s operation order, meeting criterion 2.
 6. [x] **Bits per token** on the corpus, meeting criterion 3.
 7. [x] **WASM:** SIMD128 kernels (a scalar path in the same order) and the bench page
    `engine/web/`, meeting criterion 4 except for Firefox, which wasn't available: still to check.
 8. [x] **Speed and memory** (criteria 5 and 6): native 1 and 4 threads, WASM 1 thread (it stays one: 4 if
-   `-Zbuild-std` threads work, ENGINE.md, *WASM build*), against the POC baseline (DESIGN.md,
-   *Baseline measurements*).
-9. [x] **Decide** go/no-go: results and the decision in [ENGINE-SPIKE.md](ENGINE-SPIKE.md), and the
+   `-Zbuild-std` threads work, [0020](../decisions/0020-wasm-single-thread.md)), against the POC baseline
+   ([poc.md](poc.md#baseline-measurements)).
+9. [x] **Decide** go/no-go: results and the decision in [engine-spike.md](engine-spike.md), and the
    spike's open choices (`exp` precision, RoPE angles, block order, WASM threads) settled.
 
-**Go** when ENGINE-SPIKE.md's six criteria hold. **No-go** falls back to llama.cpp/ggml in
-WASM (DESIGN.md, *Engine*). **Decided: go** (2026-12-05; ENGINE-SPIKE.md). Left over: the
+**Go** when [engine-spike.md](engine-spike.md)'s six criteria hold. **No-go** falls back to llama.cpp/ggml in
+WASM ([0019](../decisions/0019-own-rust-engine.md)). **Decided: go** (2026-12-05; [engine-spike.md](engine-spike.md)). Left over: the
 Firefox fingerprint (criterion 4), at the latest with Phase 3's cross-browser CI.

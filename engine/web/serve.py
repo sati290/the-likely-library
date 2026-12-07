@@ -3,7 +3,7 @@
     python engine/web/serve.py [port]
 
 Serves engine/web/ at /, the GGUFs from .cache/weights/ at /weights/, and the two WASM builds at
-/wasm/likely-simd.wasm and /wasm/likely-scalar.wasm (build them first: engine/web/README.md).
+/wasm/likely-simd.wasm and /wasm/likely-scalar.wasm (build them first: engine/README.md).
 """
 import sys
 from functools import partial

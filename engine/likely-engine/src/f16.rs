@@ -1,6 +1,5 @@
 //! IEEE half precision ↔ f32, by bits (Rust's `f16` isn't stable). Round to nearest even. The
-//! same bits as the `half` crate on every f32, NaN payloads aside (ENGINE.md, *Our own code, and
-//! why*).
+//! same bits as the `half` crate on every f32, NaN payloads aside (docs/decisions/0025-own-code-vs-crates.md).
 
 /// f16 bits → f32. Exact (every f16 is an f32).
 pub fn to_f32(h: u16) -> f32 {

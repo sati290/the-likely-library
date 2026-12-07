@@ -1,7 +1,7 @@
 # Rolling context
 
-The parked design for the optional Phase 10 (ROADMAP.md), moved as is from the old DESIGN.md.
-Section references in it are to that file's old sections.
+The parked design for the optional Phase 10 ([ROADMAP.md](../ROADMAP.md)), moved as is from the design notes that
+preceded [spec/](../spec/README.md). Section references in it are to those notes' old sections.
 
 Lifts the link between context and document length: keep decoding past 4,096 tokens with a
 fixed-size context. Deterministic as long as the window rule is part of the edition.

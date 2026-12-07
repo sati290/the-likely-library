@@ -1,4 +1,4 @@
-//! A zero-copy GGUF v3 parser over one byte buffer (ENGINE.md, *GGUF*). Metadata values and
+//! A zero-copy GGUF v3 parser over one byte buffer (docs/spec/model.md#gguf). Metadata values and
 //! tensor data are slices into the buffer; nothing is copied.
 
 use alloc::string::String;

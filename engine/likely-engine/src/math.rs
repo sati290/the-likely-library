@@ -135,7 +135,7 @@ const DLN2_HI: f64 = 0.693_147_180_369_123_8;
 const DLN2_LO: f64 = 1.908_214_929_270_587_7e-10;
 const DINV_LN2: f64 = 1.0 / 0.693_147_180_559_945_3;
 
-/// The coder's `exp` for x ≤ 0 (ENGINE.md, *Coder*): bit for bit `poc/coder.js`'s `dexp`.
+/// The coder's `exp` for x ≤ 0 (docs/spec/coder.md#procedure): bit for bit `poc/coder.js`'s `dexp`.
 pub fn dexp(x: f64) -> f64 {
     if x < -50.0 {
         return 0.0;
@@ -307,7 +307,7 @@ mod tests {
     }
 
     /// Golden values for `dexp`, computed once by `poc/coder.js`'s `dexp`: a regression check of
-    /// ours, not a promise to match the POC (ROADMAP, *Coder*). Bit patterns (x, dexp(x)): edges,
+    /// ours, not a promise to match the POC (docs/decisions/0006-exact-bigint-coder.md). Bit patterns (x, dexp(x)): edges,
     /// both sides of k's rounding boundaries (x = −(k − ½)·ln 2), and pseudo-random x in
     /// (−50, 0]. Made with Deno:
     ///

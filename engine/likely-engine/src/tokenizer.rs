@@ -1,5 +1,5 @@
 //! The tokenizer: byte-level BPE (`gpt2` model, `smollm` pre-tokenizer) from the GGUF's metadata
-//! (ENGINE.md, *Tokenizer*). Only find tokenizes; decoding only turns token ids into bytes.
+//! (docs/spec/model.md#tokenizer). Only find tokenizes; decoding only turns token ids into bytes.
 
 use alloc::collections::BinaryHeap;
 use alloc::string::String;
@@ -130,8 +130,8 @@ impl Tokenizer {
     }
 
     /// The standard tokenization of `text`, appended to `out`. Special-token strings are plain
-    /// text here. Bytes no token has are dropped, as HF `tokenizers` does (DESIGN.md, *Model and
-    /// weights*); returns whether any were.
+    /// text here. Bytes no token has are dropped, as HF `tokenizers` does (docs/spec/model.md#tokenizer);
+    /// returns whether any were.
     pub fn encode(&self, text: &str, out: &mut Vec<u32>) -> bool {
         let mut dropped = false;
         pre_tokenize(text, |piece| dropped |= self.bpe(piece.as_bytes(), out));
