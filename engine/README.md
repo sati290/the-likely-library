@@ -9,12 +9,9 @@ From `engine/`. Development tools, pinned: the Rust toolchain in `rust-toolchain
 installs it with its targets), and **wasmtime** at the version CI pins (`WASMTIME_VERSION` in
 `.github/workflows/engine.yml`; `cargo install wasmtime-cli --locked --version <that>`), the
 runner for the WASM tests (`.cargo/config.toml`). CI (`.github/workflows/engine.yml`) runs all of
-the following on pull requests that change `engine/`, `editions/`, `tools/weights.py` or the
-workflow, nightly on main (23:00 UTC), and by hand. A run is skipped when those paths' exact
-content already passed (a marker cache keyed on their git tree ids), so a push of docs only, or a
-night with nothing new, costs seconds; once a marker expires (7 days unused), the next nightly run
-tests again, and refreshes main's caches on the way. Its `engine` job, the one for branch
-protection to require, passes when nothing ran:
+the following on every pull request that changes `engine/`, `editions/`, `tools/weights.py` or
+the workflow, and nightly on main (23:00 UTC) when those changed since the last successful nightly
+run; its `engine` job, the one for branch protection to require, passes when nothing changed:
 
 ```sh
 cargo fmt --check && cargo clippy --all-targets -- -D warnings
