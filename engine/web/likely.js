@@ -5,6 +5,7 @@
 export async function loadEngine(wasmBytes, gguf, maxCtx, batch = 1) {
   const { instance } = await WebAssembly.instantiate(wasmBytes, {});
   const x = instance.exports;
+  batch = Math.max(1, batch | 0); // as `load` takes it
   const ptr = x.alloc(gguf.byteLength);
   new Uint8Array(x.memory.buffer, ptr, gguf.byteLength).set(new Uint8Array(gguf));
   const r = x.load(ptr, gguf.byteLength, maxCtx, batch);

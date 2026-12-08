@@ -52,11 +52,11 @@ deno run --allow-read web/run.js target/simd/wasm32-unknown-unknown/release/like
 ```
 
 `prefill DEPTHS BATCHES` times find's batched prefill: 128 tokens after each depth, in batches of
-each size. Natively, `likely bench GGUF --batch 1,4,16` does the same.
+each size. Natively, `likely bench GGUF --depth 16,1024 --steps 128 --batch 1,4,16` does the same.
 
 Browsers: `python engine/web/serve.py`, then <http://127.0.0.1:8766/>. It serves this folder, the
 GGUFs from `.cache/weights/` and both WASM builds, cross-origin isolated (COOP/COEP). The page runs
-the same fingerprint and bench as `run.js` and shows WASM memory.
+the same fingerprint and bench as `run.js` (not `prefill`) and shows WASM memory.
 
 The fingerprint is greedy from token 0 (argmax, lowest id on ties), FNV-1a over every logit's bits:
 the same as `likely fingerprint` natively, so the three must print the same value.

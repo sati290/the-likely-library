@@ -75,7 +75,7 @@ pub extern "C" fn fingerprint(steps: u32) -> u32 {
 }
 
 /// Runs `n` more tokens (any: speed doesn't depend on them) in batches of `batch`, up to `load`'s.
-/// 0 on success, 1 for a bad batch.
+/// 0 on success, 1 for a bad batch; traps if the KV cache fills, as `step` does.
 #[unsafe(no_mangle)]
 pub extern "C" fn prefill(n: u32, batch: u32) -> u32 {
     let st = &mut engine().1;

@@ -374,6 +374,9 @@ fn cmd_bench(a: &Args) -> Result<(), String> {
     let buf = read(&a.pos[1])?;
     let par = pool(a.threads);
     let steps = a.steps.unwrap_or(20);
+    if steps == 0 {
+        return Err("--steps: at least 1".into());
+    }
     let batch = a.batches.iter().max().copied().unwrap_or(1);
     let max = a.depths.iter().max().copied().unwrap_or(0) + steps;
     let m = open(&buf)?;
