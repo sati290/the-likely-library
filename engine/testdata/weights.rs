@@ -1,18 +1,35 @@
 //! The dev edition's 135M Q8_0 GGUF, for the ignored tests that need it (`#[path]`-included): where
 //! to get it and how CI does, engine/README.md. Golden values are for the hash pinned in
-//! `editions/dev.toml`.
+//! `editions/dev.toml`, which loading checks.
 
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-/// The file's bytes, read once for all tests.
+/// `SmolLM2-135M-Q8_0`'s `sha256` in `editions/dev.toml`: the first after its name.
+fn pinned_sha256() -> &'static str {
+    let toml = include_str!("../../editions/dev.toml");
+    let gguf = &toml[toml
+        .find("name = \"SmolLM2-135M-Q8_0\"")
+        .expect("in dev.toml")..];
+    let at = gguf.find("sha256 = \"").expect("a sha256") + 10;
+    &gguf[at..at + 64]
+}
+
+/// The file's bytes, streamed in once for all tests, its hash checked.
 pub fn gguf() -> &'static [u8] {
     static B: OnceLock<Vec<u8>> = OnceLock::new();
     B.get_or_init(|| {
         let path = std::env::var_os("LIKELY_GGUF")
             .map(PathBuf::from)
             .unwrap_or_else(default_path);
-        read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+        let l = load(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        assert_eq!(
+            l.sha256_hex(),
+            pinned_sha256(),
+            "{}: not the dev edition's GGUF",
+            path.display()
+        );
+        l.bytes
     })
 }
 
@@ -27,13 +44,18 @@ fn default_path() -> PathBuf {
     root.join(".cache/weights/SmolLM2-135M-Q8_0.gguf")
 }
 
-/// In 1 MiB reads: wasmtime 51 fails one read of the whole file (WASI errno 48, `Out of memory`).
-fn read(path: &std::path::Path) -> std::io::Result<Vec<u8>> {
+/// Streamed in (docs/spec/model.md#gguf), in 1 MiB reads: wasmtime 51 fails one read of
+/// the whole file (WASI errno 48, `Out of memory`).
+fn load(path: &std::path::Path) -> Result<likely_engine::Loaded, String> {
     use std::io::Read;
-    let mut f = std::fs::File::open(path)?;
-    let mut buf = vec![0; f.metadata()?.len() as usize];
-    for chunk in buf.chunks_mut(1 << 20) {
-        f.read_exact(chunk)?;
+    let mut f = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    let len = f.metadata().map_err(|e| e.to_string())?.len() as usize;
+    let mut l = likely_engine::Load::new(len).map_err(|e| e.to_string())?;
+    while !l.spare().is_empty() {
+        let n = l.spare().len().min(1 << 20);
+        f.read_exact(&mut l.spare()[..n])
+            .map_err(|e| e.to_string())?;
+        l.filled(n);
     }
-    Ok(buf)
+    l.finish().map_err(|e| e.to_string())
 }

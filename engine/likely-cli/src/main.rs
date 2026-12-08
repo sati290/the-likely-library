@@ -9,7 +9,7 @@ use std::fs;
 use std::process::ExitCode;
 use std::time::Instant;
 
-use files::{check_tokens, read, read_dump, read_tokens};
+use files::{check_tokens, load, read_dump, read_tokens};
 use likely_engine::coder::Address;
 use likely_engine::gguf::{Gguf, Value, type_name};
 use likely_engine::{CAP, End, Error, Fnv, Model, Parallel, Serial};
@@ -17,7 +17,7 @@ use likely_engine::{CAP, End, Error, Fnv, Model, Parallel, Serial};
 const USAGE: &str = "\
 likely: the Likely Library's engine, natively
 
-  likely info GGUF                      metadata and tensors
+  likely info GGUF                      SHA-256, metadata and tensors
   likely logits GGUF X.logits.npy...    run the reference dumps' tokens, compare with llama.cpp
   likely compare A.logits.npy B.logits.npy
                                         compare two dumps (e.g. llama.cpp's Q8_0 and F32 runs)
@@ -215,7 +215,9 @@ fn gguf(buf: &[u8]) -> Result<Gguf<'_>, String> {
 }
 
 fn cmd_info(a: &Args) -> Result<(), String> {
-    let buf = read(&a.pos[1])?;
+    let l = load(&a.pos[1])?;
+    println!("SHA-256 {}", l.sha256_hex());
+    let buf = l.bytes;
     let g = gguf(&buf)?;
     println!(
         "GGUF v{}, {} metadata keys, {} tensors, alignment {}, data at {}",
@@ -258,7 +260,7 @@ fn cmd_info(a: &Args) -> Result<(), String> {
 }
 
 fn cmd_logits(a: &Args) -> Result<(), String> {
-    let buf = read(&a.pos[1])?;
+    let buf = load(&a.pos[1])?.bytes;
     let par = pool(a.threads);
     let dumps = a.pos[2..]
         .iter()
@@ -308,7 +310,7 @@ fn cmd_compare(a: &Args) -> Result<(), String> {
 /// tokenizer adds one (`tokenizer.ggml.add_bos_token`; required, since llama.cpp's default
 /// depends on the tokenizer), the second half of each chunk scored.
 fn cmd_ppl(a: &Args) -> Result<(), String> {
-    let buf = read(&a.pos[1])?;
+    let buf = load(&a.pos[1])?.bytes;
     let g = gguf(&buf)?;
     let tokens = read_tokens(&a.pos[2])?;
     let add_bos =
@@ -371,7 +373,7 @@ fn cmd_bench(a: &Args) -> Result<(), String> {
     if a.batches.contains(&0) {
         return Err("--batch: at least 1".into());
     }
-    let buf = read(&a.pos[1])?;
+    let buf = load(&a.pos[1])?.bytes;
     let par = pool(a.threads);
     let steps = a.steps.unwrap_or(20);
     if steps == 0 {
@@ -411,7 +413,7 @@ fn cmd_bench(a: &Args) -> Result<(), String> {
 /// name length, the name (`attn_norm-0`, llama.cpp's), u32 count, the f32s (`tools/reference.py
 /// trace` reads it).
 fn cmd_trace(a: &Args) -> Result<(), String> {
-    let buf = read(&a.pos[1])?;
+    let buf = load(&a.pos[1])?.bytes;
     let m = open(&buf)?;
     let mut st = m.state(1);
     let mut out = Vec::new();
@@ -429,7 +431,7 @@ fn cmd_trace(a: &Args) -> Result<(), String> {
 }
 
 fn cmd_fingerprint(a: &Args) -> Result<(), String> {
-    let buf = read(&a.pos[1])?;
+    let buf = load(&a.pos[1])?.bytes;
     let par = pool(a.threads);
     let steps = a.steps.unwrap_or(4096);
     let m = open(&buf)?;
@@ -446,7 +448,7 @@ fn bits(freq: u32, total: u64) -> f64 {
 
 fn cmd_decode(a: &Args) -> Result<(), String> {
     use std::io::Write;
-    let buf = read(&a.pos[1])?;
+    let buf = load(&a.pos[1])?.bytes;
     let address = Address::parse(&a.pos[2]).map_err(|e| e.to_string())?;
     let m = open(&buf)?;
     let mut dec = m.decoder(a.cap).map_err(|e| e.to_string())?;
@@ -483,7 +485,7 @@ fn cmd_decode(a: &Args) -> Result<(), String> {
 }
 
 fn cmd_encode(a: &Args) -> Result<(), String> {
-    let buf = read(&a.pos[1])?;
+    let buf = load(&a.pos[1])?.bytes;
     let text = match a.pos.get(2) {
         Some(t) => t.clone(),
         None => {

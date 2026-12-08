@@ -39,7 +39,8 @@ or the weights: then update them in `tests/real.rs`, in the same commit.
 ## Bench page and WASM runner
 
 The spike's WASM build, run outside the browser (Deno) and in browsers (the bench page). Raw
-`extern "C"` exports from `likely-wasm`; Phase 3 moves to `wasm-bindgen` and a worker.
+`extern "C"` exports from `likely-wasm`; Phase 3 moves to `wasm-bindgen` and a worker. Both stream
+the GGUF into WASM memory and print its SHA-256 (`likely info` prints it natively).
 
 Build both kernels' versions with the two `likely-wasm` lines in *Building and testing*.
 

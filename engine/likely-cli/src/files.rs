@@ -4,10 +4,41 @@
 //! order (why not a crate: docs/decisions/0025-own-code-vs-crates.md).
 
 use std::fs;
+use std::io::Read;
+
+use likely_engine::{Load, Loaded};
 
 /// Reads a whole file, its path in the error.
-pub fn read(path: &str) -> Result<Vec<u8>, String> {
+fn read(path: &str) -> Result<Vec<u8>, String> {
     fs::read(path).map_err(|e| format!("{path}: {e}"))
+}
+
+/// Streams a GGUF into one buffer, hashing it on the way (docs/spec/model.md#gguf), in 1 MiB reads
+/// (as `testdata/weights.rs` does), each hashed while still in cache. A pipe or a device has no
+/// length up front, so it is read whole first and loaded in one chunk.
+pub fn load(path: &str) -> Result<Loaded, String> {
+    let err = |e: &dyn std::fmt::Display| format!("{path}: {e}");
+    let mut f = fs::File::open(path).map_err(|e| err(&e))?;
+    let meta = f.metadata().map_err(|e| err(&e))?;
+    if !meta.is_file() {
+        let mut bytes = Vec::new();
+        f.read_to_end(&mut bytes).map_err(|e| err(&e))?;
+        let mut l = Load::new(bytes.len()).map_err(|e| err(&e))?;
+        l.spare().copy_from_slice(&bytes);
+        l.filled(bytes.len());
+        return l.finish().map_err(|e| err(&e));
+    }
+    let len = usize::try_from(meta.len()).map_err(|e| err(&e))?;
+    let mut l = Load::new(len).map_err(|e| err(&e))?;
+    while !l.spare().is_empty() {
+        let n = l.spare().len().min(1 << 20);
+        f.read_exact(&mut l.spare()[..n]).map_err(|e| err(&e))?;
+        l.filled(n);
+    }
+    if f.read(&mut [0]).map_err(|e| err(&e))? != 0 {
+        return Err(err(&"grew while being read"));
+    }
+    l.finish().map_err(|e| err(&e))
 }
 
 /// A reference dump: the input tokens and llama.cpp's logits after each.

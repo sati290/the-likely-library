@@ -68,8 +68,8 @@ Builds on Phase 1's crates ([spec/engine.md](spec/engine.md)), following [spec/c
 - [x] **Batched prefill** for find: [spec/engine.md#forward-pass](spec/engine.md#forward-pass),
   [0010](decisions/0010-batching-safe.md); 16 tokens per batch, from
   [records/batched-prefill.md](records/batched-prefill.md).
-- [ ] **Streaming load:** the GGUF streamed into pre-allocated memory, hashed with a streaming
-  SHA-256 on the way.
+- [x] **Streaming load:** [spec/model.md#gguf](spec/model.md#gguf),
+  [0034](decisions/0034-streaming-load-sha2.md).
 - [x] **Tokenizer:** [spec/model.md#tokenizer](spec/model.md#tokenizer),
   [0017](decisions/0017-own-tokenizer.md).
 - [x] **Coder:** [spec/coder.md](spec/coder.md), reviewed and kept as the POC's algorithm
@@ -77,6 +77,13 @@ Builds on Phase 1's crates ([spec/engine.md](spec/engine.md)), following [spec/c
 - [x] **API and native CLI:** [spec/engine.md#api](spec/engine.md#api). The real model's test
   vectors, which the CLI generates, are left to *Tests* (below).
 - [x] **Tiny test model** and the tests that run it: [spec/validation.md#tiny-test-model](spec/validation.md#tiny-test-model).
+- [ ] **No `unsafe` in `likely-engine`,** then `#![forbid(unsafe_code)]` in its `lib.rs`, so
+  clippy in CI refuses any that comes back. Today it has three kinds: `SyncPtr` for parallel jobs
+  writing disjoint rows and heads (`par.rs`, `kernels.rs`, `model/q8_state.rs`: `Parallel` could
+  hand out disjoint `&mut` chunks instead), the SIMD128 kernels' loads and stores (`kernels.rs`:
+  safe loads from arrays, kept only if the bench shows no loss), and `load.rs`'s zeroed allocation
+  (`try_reserve_exact` and `resize` instead, paying for the memset). The kernels' bits stay as
+  they are: the tests and the golden fingerprints must pass unchanged.
 - [ ] **Tests:** everything in [spec/validation.md#tests](spec/validation.md#tests), up to the
   browsers (Phase 3). Left: *Real model, more*.
 
@@ -97,6 +104,12 @@ on them.
 - [ ] `wasm32` build with SIMD128; threads optional, splitting matmuls by output row.
 - [ ] **The worker** and its protocol ([spec/engine.md#worker](spec/engine.md#worker)), on the `wasm-bindgen` build of the
   engine without the `validation` feature ([spec/engine.md#api](spec/engine.md#api)).
+- [ ] **The WASM API finalized:** `likely-wasm`'s raw `extern "C"` exports (the spike's, for the
+  bench page and `engine/web/run.js`) replaced or retired. **Decide first:** who owns the
+  weights' buffer (today it's leaked, so a load that fails to parse keeps it and leaves the
+  instance able to load again: a terminal failed state, freeing it on failure, or a model that
+  owns its bytes); whether a failed load retries in the same instance or a new one; and whether
+  the bench page and `run.js` move to a `validation` build of the `wasm-bindgen` API or go.
 - [ ] **Memory** as in [spec/engine.md#memory](spec/engine.md#memory): one KV slot, retrieved text kept, everything allocated
   once at load, the download streamed into it; a device that can't afford it fails on the boot
   screen.

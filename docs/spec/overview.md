@@ -19,7 +19,7 @@ on. Boundaries only: each topic spec holds the internals.
 
 ## Contracts
 
-- **Engine API:** `open(bytes) → Model`, which makes `Decoder` and `Encoder` slots: [engine.md#api](engine.md#api).
+- **Engine API:** `Load` (streams the GGUF in, hashing it), `open(bytes) → Model`, which makes `Decoder` and `Encoder` slots: [engine.md#api](engine.md#api).
 - **Worker protocol:** `load`, `open`, `next`, `stop`, `find`, `selftest`: [engine.md#worker](engine.md#worker).
 - **URL:** `#e=<edition>&a=<address>`: [library.md#url](library.md#url).
 - **Address:** base32, implicit trailing zeros: [library.md#address](library.md#address).
