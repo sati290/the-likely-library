@@ -24,3 +24,7 @@ required-features = ["validation"]
 [[test]]
 name = "tokenizer"
 required-features = ["validation"]
+
+[[test]]
+name = "real"
+required-features = ["validation"]

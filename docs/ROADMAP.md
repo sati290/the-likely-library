@@ -50,19 +50,18 @@ Builds on Phase 1's crates ([spec/engine.md](spec/engine.md)), following [spec/c
 
 - [x] **The spike's code cleaned up** before building on it, with tests for what it only checked
   by hand, crates where they're as good ([0025](decisions/0025-own-code-vs-crates.md)), and CI
-  for build, lints and tests ([engine/README.md](../engine/README.md#building-and-testing)).
-- [ ] **R2 upload** (moved here from Phase 2.5, so CI tests the file the app will serve):
+  for build, lints and tests ([engine.yml](../.github/workflows/engine.yml)).
+- [x] **R2 upload** (moved here from Phase 2.5, so CI tests the file the app will serve):
   [spec/hosting.md#r2](spec/hosting.md#r2).
   - [x] **The buckets** set up with `tools/cloudflare.py` on the real account (2026-12-06).
   - [x] **`weights.py upload` and `download`,** run (2026-12-06): a second run skips all 11 files,
     and a delete or an overwrite with the upload token is refused.
-  - [ ] **The URL as a CI variable** (`LIKELY_R2_URL`, `vars.LIKELY_R2_URL`), with the drift check
-    below. Until the Worker (2.5), CI reads the bucket's r2.dev URL. ggml-org's file stays a
-    cross-check only ([0015](decisions/0015-gguf-built-by-us.md)).
-- [ ] **Drift check in CI** (a job added to `.github/workflows/engine.yml`), with the real-model
-  tests on the same cached GGUF: what it checks is in
-  [spec/validation.md#tests](spec/validation.md#tests). Optional: a 4,096-step run weekly or by
-  hand, and a macOS ARM runner.
+  - [x] **The URL as a CI variable** (`LIKELY_R2_URL`, set 2026-12-08). Until the Worker (2.5), CI
+    reads the bucket's r2.dev URL. ggml-org's file stays a cross-check only
+    ([0015](decisions/0015-gguf-built-by-us.md)).
+- [x] **Drift check in CI,** in the `check` job's test steps
+  ([0033](decisions/0033-drift-check-in-test-steps.md)): what it runs is in
+  [spec/validation.md#tests](spec/validation.md#tests).
 - [x] **Numerics:** [spec/editions.md#determinism-rules](spec/editions.md#determinism-rules), and
   the coder's f64 `exp` ported from `coder.js`.
 - [x] **GGUF loader:** Phase 1's own parser kept ([0025](decisions/0025-own-code-vs-crates.md)).
@@ -81,7 +80,7 @@ Builds on Phase 1's crates ([spec/engine.md](spec/engine.md)), following [spec/c
   vectors, which the CLI generates, are left to *Tests* (below).
 - [x] **Tiny test model** and the tests that run it: [spec/validation.md#tiny-test-model](spec/validation.md#tiny-test-model).
 - [ ] **Tests:** everything in [spec/validation.md#tests](spec/validation.md#tests), up to the
-  browsers (Phase 3).
+  browsers (Phase 3). Left: *Real model, more*.
 
 ## 2.5. Cloudflare skeleton
 

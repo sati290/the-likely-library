@@ -397,12 +397,13 @@ def public_key(edition: str, g: dict, ext: str) -> str:
 
 def cmd_download(rec: dict, args) -> None:
     """Each published GGUF from the public bucket, unless already in the cache and matching."""
-    base = config("LIKELY_R2_URL").rstrip("/")
+    base = None  # read only when something is downloaded: a cache hit needs no URL
     for g in published(rec, args.names, args.edition):
         out = gguf_path(g["name"])
         if out.exists() and sha256(out) == g["sha256"]:
             print(f"  {out.name}: ok")
             continue
+        base = base or config("LIKELY_R2_URL").rstrip("/")
         out.parent.mkdir(parents=True, exist_ok=True)
         tmp = out.with_name(out.name + ".tmp")
         print(f"  {out.name}: downloading")

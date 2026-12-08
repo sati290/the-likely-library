@@ -1,19 +1,28 @@
-# The engine's build, lints and tests (engine/README.md#building-and-testing). No weights:
-# the fingerprint drift check (docs/ROADMAP.md, Phase 2) extends this workflow.
+# The engine's build, lints and tests (engine/README.md#building-and-testing), including the drift
+# check: the real-model tests, on the dev edition's 135M Q8_0 GGUF from R2, cached
+# (docs/spec/validation.md#tests).
 name: engine
 
-# Pull requests only: a push to main would rerun what its PR ran, if the PR was up to date with main
-# before merging. Every pull request starts it, so that the `engine` job (the one to require in
-# branch protection) always reports; the build and tests run only when the PR touches the engine.
+# It builds and tests on pull requests that change engine/, editions/, tools/weights.py or this
+# workflow; nightly on main (23:00 UTC) when those changed since the last successful nightly run;
+# and by hand, always. Every pull request starts it, so that the `engine` job (the one to require
+# in branch protection) always reports, passing when nothing needed to run. Nightly rather
+# than on each push to main, which would mostly rerun what the PR ran; the nightly run also saves
+# on main the caches every pull request can read (a pull request's own are its alone).
 on:
   pull_request:
+  schedule:
+    # 23:00 UTC: midnight in Central Europe in winter, 01:00 in summer (cron has no time zones).
+    - cron: "0 23 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+# A newer push cancels a pull request's run; on main, a run by hand waits for the nightly one.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
@@ -25,10 +34,15 @@ env:
   WASMTIME_VERSION: "51.0.0"
 
 jobs:
-  # Whether the PR touches engine/ or this workflow. The checkout is the PR merged into its base, so
-  # its first parent is the base.
+  # Whether engine/, editions/, tools/weights.py or this workflow changed. On a pull request, the
+  # checkout is the PR merged into its base, so its first parent is the base. Nightly, since the
+  # last successful nightly run, from the compare API (no history to fetch). Run when there's no
+  # such run, main no longer contains it, the API fails, or it lists 300 files (its limit).
   changes:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     outputs:
       engine: ${{ steps.diff.outputs.engine }}
     steps:
@@ -37,8 +51,25 @@ jobs:
           fetch-depth: 2
       - id: diff
         working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
         run: |
-          if git diff --name-only HEAD^1 HEAD | grep -qE '^(engine/|\.github/workflows/engine\.yml$)'; then
+          # Unknown (and by hand): run.
+          known=false
+          case "$EVENT" in
+            pull_request) files=$(git diff --name-only HEAD^1 HEAD) && known=true ;;
+            schedule)
+              base=$(gh run list -R "$GITHUB_REPOSITORY" --workflow engine.yml --event schedule \
+                --branch main --status success --limit 1 --json headSha --jq '.[0].headSha // empty')
+              echo "last successful nightly run: ${base:-none}"
+              if [ -n "$base" ] && files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$base...$GITHUB_SHA" --jq '
+                  if (.status == "ahead" or .status == "identical") and (.files | length) < 300
+                  then .files[].filename else error("cannot tell what changed") end'); then
+                known=true
+              fi ;;
+          esac
+          if [ $known = false ] || grep -qE '^(engine/|editions/|tools/weights\.py$|\.github/workflows/engine\.yml$)' <<< "$files"; then
             echo engine=true >> "$GITHUB_OUTPUT"
           else
             echo engine=false >> "$GITHUB_OUTPUT"
@@ -58,6 +89,17 @@ jobs:
       - uses: bytecodealliance/actions/wasmtime/setup@v1
         with:
           version: v${{ env.WASMTIME_VERSION }}
+      # The real-model tests' GGUF (engine/testdata/weights.rs), cached with the edition record: R2
+      # is read only when the record changes. `download` checks the pinned hash, of a cached file too.
+      - uses: actions/cache@v6
+        with:
+          path: .cache/weights/SmolLM2-135M-Q8_0.gguf
+          key: gguf-${{ hashFiles('editions/dev.toml') }}
+      - name: Weights (download)
+        working-directory: .
+        run: python3 tools/weights.py download SmolLM2-135M-Q8_0
+        env:
+          LIKELY_R2_URL: ${{ vars.LIKELY_R2_URL }}
       - name: Format
         run: cargo fmt --check
       - name: Clippy
@@ -73,18 +115,26 @@ jobs:
         run: cargo build --release --target wasm32-unknown-unknown -p likely-wasm --target-dir target/simd
         env:
           RUSTFLAGS: -C target-feature=+simd128
-      # Tests in release, reusing the builds above.
+      # Tests in release, reusing the builds above; with the ignored ones, which need the GGUF.
       - name: Test (native)
-        run: cargo test --release
+        run: cargo test --release -- --include-ignored
       # The API as the app gets it: the workspace run above has `validation` on (the CLI needs it).
       - name: Test (engine without validation)
         run: cargo test --release -p likely-engine --test codec
-      - name: Test (WASM, scalar)
-        run: cargo test --release -p likely-engine --features validation --target wasm32-wasip1
-      - name: Test (WASM, SIMD128)
-        run: cargo test --release -p likely-engine --features validation --target wasm32-wasip1 --target-dir target/simd
-        env:
-          RUSTFLAGS: -C target-feature=+simd128
+      # Both at once: wasmtime runs one test at a time, so each run alone keeps one core busy.
+      - name: Test (WASM, scalar and SIMD128)
+        run: |
+          test="cargo test --release -p likely-engine --features validation --target wasm32-wasip1"
+          $test -- --include-ignored > "$RUNNER_TEMP/scalar.log" 2>&1 & scalar=$!
+          RUSTFLAGS="-C target-feature=+simd128" $test --target-dir target/simd -- --include-ignored \
+            > "$RUNNER_TEMP/simd.log" 2>&1 & simd=$!
+          wait $scalar && s=0 || s=$?
+          wait $simd && d=0 || d=$?
+          for run in scalar simd; do
+            echo "::group::WASM, $run"; cat "$RUNNER_TEMP/$run.log"; echo "::endgroup::"
+          done
+          echo "scalar: exit $s, SIMD128: exit $d"
+          [ $s = 0 ] && [ $d = 0 ]
 
   # The check to require: passes when `check` passed or was skipped (no engine changes), fails
   # otherwise. Branch protection can't require `check` itself, since a skipped job never passes.

@@ -1,28 +1,19 @@
 //! The tokenizer on SmolLM2-135M's vocabulary against HF `tokenizers`: `tokenizer_vectors.txt`,
 //! from `tools/tokenizer_vectors.py` (docs/spec/validation.md#tokenizer-vectors). Needs the dev edition's Q8_0
-//! GGUF, so the tests are ignored by default:
-//! `cargo test --release -p likely-engine --features validation --test tokenizer -- --ignored`. The GGUF is
-//! `$LIKELY_GGUF`, or `.cache/weights/SmolLM2-135M-Q8_0.gguf` in the repo.
+//! GGUF (`testdata/weights.rs`), so the tests are ignored by default (engine/README.md).
 
-use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use likely_engine::gguf::Gguf;
 use likely_engine::tokenizer::{Tokenizer, pre_tokenize};
 
+#[path = "../../testdata/weights.rs"]
+mod weights;
+
 /// The tokenizer, read once for all tests.
 fn tokenizer() -> &'static Tokenizer {
     static T: OnceLock<Tokenizer> = OnceLock::new();
-    T.get_or_init(|| {
-        let path = std::env::var_os("LIKELY_GGUF")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| {
-                PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                    .join("../../.cache/weights/SmolLM2-135M-Q8_0.gguf")
-            });
-        let buf = std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-        Tokenizer::from_gguf(&Gguf::parse(&buf).unwrap()).unwrap()
-    })
+    T.get_or_init(|| Tokenizer::from_gguf(&Gguf::parse(weights::gguf()).unwrap()).unwrap())
 }
 
 const VECTORS: &str = include_str!("tokenizer_vectors.txt");
