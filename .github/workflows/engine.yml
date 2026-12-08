@@ -3,12 +3,19 @@
 # (docs/spec/validation.md#tests).
 name: engine
 
-# Pull requests only: a push to main would rerun what its PR ran, if the PR was up to date with main
-# before merging. Every pull request starts it, so that the `engine` job (the one to require in
-# branch protection) always reports; the build and tests run only when the PR touches the engine,
-# the edition records or the download.
+# On pull requests, and nightly on main. Not on each push to main: that would rerun what its PR ran,
+# if the PR was up to date with main before merging. Every pull request starts it, so that the
+# `engine` job (the one to require in branch protection) always reports; the build and tests run
+# only when the PR touches the engine, the edition records or the download. The nightly run checks
+# main as merged, and saves on main the caches every pull request can then read (the Rust build's
+# and the GGUF; a pull request's own caches are its alone). It builds and tests only when those
+# paths changed since the last successful nightly run; by hand (workflow_dispatch), always.
 on:
   pull_request:
+  schedule:
+    # 23:00 UTC: midnight in Central Europe in winter, 01:00 in summer (cron has no time zones).
+    - cron: "0 23 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -27,20 +34,37 @@ env:
   WASMTIME_VERSION: "51.0.0"
 
 jobs:
-  # Whether the PR touches engine/, editions/, tools/weights.py or this workflow. The checkout is the PR merged into its base, so
-  # its first parent is the base.
+  # Whether engine/, editions/, tools/weights.py or this workflow changed. On a pull request, the
+  # checkout is the PR merged into its base, so its first parent is the base. Nightly, against the
+  # commit of the last successful nightly run (none, or not in main's history: run).
   changes:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     outputs:
       engine: ${{ steps.diff.outputs.engine }}
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 2
+          fetch-depth: ${{ github.event_name == 'schedule' && '0' || '2' }}
       - id: diff
         working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
         run: |
-          if git diff --name-only HEAD^1 HEAD | grep -qE '^(engine/|editions/|tools/weights\.py$|\.github/workflows/engine\.yml$)'; then
+          case "$EVENT" in
+            pull_request) base=HEAD^1 ;;
+            schedule)
+              base=$(gh run list --workflow engine.yml --event schedule --branch main --status success \
+                --limit 1 --json headSha --jq '.[0].headSha // empty')
+              echo "last successful nightly run: ${base:-none}"
+              git cat-file -e "${base:-none}^{commit}" 2>/dev/null || base= ;;
+            *) base= ;;
+          esac
+          if [ -z "$base" ] || git diff --name-only "$base" HEAD |
+              grep -qE '^(engine/|editions/|tools/weights\.py$|\.github/workflows/engine\.yml$)'; then
             echo engine=true >> "$GITHUB_OUTPUT"
           else
             echo engine=false >> "$GITHUB_OUTPUT"

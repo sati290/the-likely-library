@@ -100,7 +100,9 @@ Fast tests run on every change with no download; the rest need the real GGUF.
   4,096 tokens.
 - **Drift check in CI:** the `check` job runs the ignored tests too (the real model's and the
   tokenizer vectors), natively and under wasmtime, on the 135M Q8_0 GGUF from R2
-  (`LIKELY_R2_URL`, a repository variable), cached under its pinned hash. An intended change to
+  (`LIKELY_R2_URL`, a repository variable), cached under its pinned hash; on pull requests, and
+  nightly on main when the engine changed (which also saves the caches on main, for every pull
+  request to read). An intended change to
   the numerics updates the golden values in the same commit. Why: [0033](../decisions/0033-drift-check-in-test-steps.md).
 - **Everywhere the same** (Status: planned (Phase 3)): the golden fingerprints natively, in Node
   and in headless Chrome and Firefox in CI (Safari by hand; Playwright's WebKit helps but isn't
