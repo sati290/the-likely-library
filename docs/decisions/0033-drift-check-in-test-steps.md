@@ -19,3 +19,6 @@ its hash. The golden values are constants in the test, as the tiny model's are.
   checked in Phase 3.
 - **A golden file shared by shell steps and tests:** only needed while a non-Rust runner reads the
   values.
+- **A 4,096-step run (weekly or by hand) and a macOS ARM runner** (skipped, 2026-12-08): more
+  runner time for little more coverage; the 256-step check runs natively and in WASM on every
+  engine change, and the browsers come in Phase 3.

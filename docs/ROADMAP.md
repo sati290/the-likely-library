@@ -62,7 +62,6 @@ Builds on Phase 1's crates ([spec/engine.md](spec/engine.md)), following [spec/c
 - [x] **Drift check in CI,** in the `check` job's test steps
   ([0033](decisions/0033-drift-check-in-test-steps.md)): what it runs is in
   [spec/validation.md#tests](spec/validation.md#tests).
-- [ ] Optional: a 4,096-step run weekly or by hand, and a macOS ARM runner.
 - [x] **Numerics:** [spec/editions.md#determinism-rules](spec/editions.md#determinism-rules), and
   the coder's f64 `exp` ported from `coder.js`.
 - [x] **GGUF loader:** Phase 1's own parser kept ([0025](decisions/0025-own-code-vs-crates.md)).
