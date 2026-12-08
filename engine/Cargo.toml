@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["likely-engine", "likely-cli", "likely-wasm"]
+members = ["likely-engine", "likely-engine-validation", "likely-cli", "likely-wasm"]
 
 [workspace.package]
 version = "0.0.0"

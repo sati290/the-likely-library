@@ -1,7 +1,6 @@
 //! The weights both paths share the layout of, borrowed from the GGUF buffer, and the helpers both
 //! forward passes use.
 
-use alloc::sync::Arc;
 use alloc::vec;
 use alloc::vec::Vec;
 
@@ -10,21 +9,14 @@ use crate::gguf::{Error, GGML_TYPE_F32, Gguf};
 use crate::math;
 use crate::tokenizer::Tokenizer;
 
-/// The GGUF's tokenizer, checked to be the model's (one entry per row of the token embedding).
-/// With the `validation` feature a tokenizer this engine can't read is `None`, so the tools can
-/// still run the forward pass; without it, the model can't be opened.
-pub(crate) fn tokenizer(g: &Gguf, cfg: &Config) -> Result<Option<Arc<Tokenizer>>, Error> {
-    let t = Tokenizer::from_gguf(g).and_then(|t| {
-        if t.n_tokens() == cfg.vocab {
-            Ok(t)
-        } else {
-            Err(Error::Wrong("tokenizer.ggml.tokens"))
-        }
-    });
-    match t {
-        Ok(t) => Ok(Some(Arc::new(t))),
-        Err(_) if cfg!(feature = "validation") => Ok(None),
-        Err(e) => Err(e),
+/// The GGUF's tokenizer, checked to be the model's (one entry per row of the token embedding): a
+/// model whose tokenizer this engine can't read doesn't open.
+pub(crate) fn tokenizer(g: &Gguf, cfg: &Config) -> Result<Tokenizer, Error> {
+    let t = Tokenizer::from_gguf(g)?;
+    if t.n_tokens() == cfg.vocab {
+        Ok(t)
+    } else {
+        Err(Error::Wrong("tokenizer.ggml.tokens"))
     }
 }
 

@@ -1,8 +1,10 @@
-//! The dev edition's 135M Q8_0 GGUF (`testdata/weights.rs`): golden logit and coder fingerprints,
-//! and round trips through find and decode (docs/spec/validation.md#tests). Ignored by default, as
-//! they need the download; CI runs them natively and under wasmtime, as the drift check.
+//! The API on the dev edition's 135M Q8_0 GGUF (`testdata/weights.rs`): golden coder
+//! fingerprints, round trips through find and decode, and batched logits
+//! (docs/spec/validation.md#tests); the logit fingerprints are likely-engine-validation's. Ignored
+//! by default, as they need the download; CI runs them natively and under wasmtime, as the drift
+//! check.
 
-use likely_engine::{End, Model, fingerprint, open};
+use likely_engine::{End, Model, open};
 
 #[path = "../../testdata/batched.rs"]
 mod batched;
@@ -12,13 +14,9 @@ mod codec;
 mod weights;
 use codec::{TEXT, decode, find};
 
-/// The logit fingerprint over 256 greedy steps from token 0, and the last token: changes only with
-/// the engine's numerics (then it's a new edition, docs/spec/editions.md#what-an-edition-is) or the
-/// weights.
-const LOGITS_256: (u32, u32) = (0x0ba8_bea3, 260);
-
-/// Two fixed addresses decoded at a cap: tokens, end and coder fingerprint. They change as
-/// [`LOGITS_256`] does, or with the coder. The first is a text's (`likely encode`); random
+/// Two fixed addresses decoded at a cap: tokens, end and coder fingerprint. They change only with
+/// the engine's numerics (then it's a new edition, docs/spec/editions.md#what-an-edition-is), the
+/// coder or the weights. The first is a text's (`likely encode`); random
 /// addresses run to the cap, as the second does.
 const CODER: [(&str, usize, usize, End, u32); 2] = [
     ("1fgprejcsiirv", 256, 8, End::Eot, 0xb891_4866),
@@ -27,15 +25,6 @@ const CODER: [(&str, usize, usize, End, u32); 2] = [
 
 fn model() -> Box<dyn Model<'static>> {
     open(weights::gguf()).unwrap()
-}
-
-#[test]
-#[ignore = "needs the 135M Q8_0 GGUF"]
-fn logit_fingerprint() {
-    let m = model();
-    let mut st = m.state(256);
-    let (fp, last) = fingerprint(&mut *st, 256);
-    assert_eq!((fp.0, last), LOGITS_256, "{fp}, last {last}");
 }
 
 #[test]
@@ -101,7 +90,7 @@ fn round_trips() {
 fn batched_matches_steps() {
     let m = model();
     let mut tokens = vec![0];
-    m.tokenizer().unwrap().encode(TEXT, &mut tokens);
+    m.tokenizer().encode(TEXT, &mut tokens);
     tokens.truncate(40);
     let full = likely_engine::Encoder::BATCH;
     batched::assert_batched_matches(&*m, &tokens, &[1, 2, 7, full]);

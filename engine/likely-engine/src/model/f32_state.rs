@@ -74,8 +74,8 @@ impl<'a> F32State<'a> {
 }
 
 impl SealedState for F32State<'_> {
-    fn tokenizer(&self) -> Option<&Tokenizer> {
-        self.model.0.tokenizer.as_deref()
+    fn tokenizer(&self) -> &Tokenizer {
+        &self.model.0.tokenizer
     }
 }
 

@@ -6,11 +6,10 @@ use super::{EOT, End, Token};
 use crate::Fnv;
 use crate::coder::{Address, Freqs, IntervalDecoder};
 use crate::model::State;
-use crate::tokenizer::Tokenizer;
 
 /// Address → document, one token per `next` (it is an [`Iterator`]). Made by `Model::decoder`.
 pub struct Decoder<'a> {
-    /// Its model's tokenizer too (`SealedState::tokenizer`), checked present in [`Decoder::new`].
+    /// Its model's tokenizer too (`SealedState::tokenizer`).
     st: Box<dyn State + 'a>,
     freqs: Freqs,
     /// The cap `st`'s KV cache is sized for.
@@ -25,10 +24,10 @@ pub struct Decoder<'a> {
 }
 
 impl<'a> Decoder<'a> {
-    /// No document yet. `st` has a KV cache for `cap`; `None` if its model has no tokenizer.
-    pub(crate) fn new(st: Box<dyn State + 'a>, cap: usize) -> Option<Self> {
-        let vocab = st.tokenizer()?.n_tokens();
-        Some(Decoder {
+    /// No document yet. `st` has a KV cache for `cap`.
+    pub(crate) fn new(st: Box<dyn State + 'a>, cap: usize) -> Self {
+        let vocab = st.tokenizer().n_tokens();
+        Decoder {
             st,
             freqs: Freqs::new(vocab),
             cap,
@@ -36,11 +35,7 @@ impl<'a> Decoder<'a> {
             input: EOT,
             tokens: 0,
             end: None,
-        })
-    }
-
-    fn tokenizer(&self) -> &Tokenizer {
-        self.st.tokenizer().expect("checked in Decoder::new")
+        }
     }
 
     /// Starts the document at `address`, dropping any other.
@@ -58,7 +53,7 @@ impl<'a> Decoder<'a> {
         if id == EOT {
             &[]
         } else {
-            self.tokenizer().token_bytes(id)
+            self.st.tokenizer().token_bytes(id)
         }
     }
 

@@ -245,8 +245,8 @@ impl<'a> Q8State<'a> {
 }
 
 impl SealedState for Q8State<'_> {
-    fn tokenizer(&self) -> Option<&Tokenizer> {
-        self.model.0.tokenizer.as_deref()
+    fn tokenizer(&self) -> &Tokenizer {
+        &self.model.0.tokenizer
     }
 }
 

@@ -1,0 +1,16 @@
+[package]
+name = "likely-engine-validation"
+description = "The Likely Library's engine checked against llama.cpp: reference files, logit comparison, bits per token, traces."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+likely-engine = { path = "../likely-engine", features = ["validation"] }
+
+# Against llama.cpp's dumps and the F32 GGUF, which only exist locally: not in a plain `cargo test`
+# (CI's); `cargo test --release -p likely-engine-validation --test reference` (engine/README.md).
+[[test]]
+name = "reference"
+test = false

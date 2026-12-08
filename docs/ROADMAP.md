@@ -87,8 +87,13 @@ Builds on Phase 1's crates ([spec/engine.md](spec/engine.md)), following [spec/c
 - [x] **The f16 table as `[f32; 65536]`,** a static built at compile time
   ([0038](decisions/0038-f16-table-static.md)):
   [spec/engine.md#kernels-and-operation-order](spec/engine.md#kernels-and-operation-order).
-- [ ] **Tests:** everything in [spec/validation.md#tests](spec/validation.md#tests), up to the
-  browsers (Phase 3). Left: *Real model, more*.
+- [x] **Tests:** everything in [spec/validation.md#tests](spec/validation.md#tests), up to the
+  browsers (Phase 3). The spike's criteria and the logit fingerprints in a crate of their own,
+  `likely-engine-validation`, where the CLI's comparison code moved; the `validation` feature only
+  gates ([0039](decisions/0039-validation-crate.md)).
+- [ ] **Final review of the engine,** focused on its APIs (the engine's, the validation crate's,
+  the CLI's) and on validation: what's tested where, and what's still missing before Phase 3
+  builds on it.
 
 ## 2.5. Cloudflare skeleton
 
