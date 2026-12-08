@@ -108,6 +108,21 @@ Layout `[layer][K|V][kv head][position][2 blocks]`, so a head's keys are contigu
 streams through them. Written once per token (K after RoPE), then only read, in place. The F32
 path has its own f32 cache. Why: [0021](../decisions/0021-kv-cache-in-place.md).
 
+### Rolling KV cache
+
+Status: planned (Phase 10). Why: [0032](../decisions/0032-rolling-context.md).
+
+- **One attention sink plus a window** (StreamingLLM style): keep the first token (token 0 at
+  position 0) plus the last W tokens, W + 1 entries in all, and evict the oldest window entry each
+  step with no recomputation. Cost per token stays at the cost at context W. A document is
+  unchanged until its context passes W + 1 entries.
+- **W = 4,096,** set by memory ([#memory](#memory)).
+- **RoPE:** window keys keep their absolute positions (rotated once). Sink keys are stored
+  unrotated and rotated each step as if just before the window, so their distance never exceeds
+  W. Positions grow without bound, so `sin`/`cos` are our own (f64, fixed range reduction)
+  rather than a table.
+- **Editions:** W and the sink rule are part of the edition.
+
 ## Memory
 
 Status: planned (Phase 3). Why: [0026](../decisions/0026-memory-budget.md).

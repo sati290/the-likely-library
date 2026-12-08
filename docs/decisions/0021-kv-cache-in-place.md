@@ -10,4 +10,4 @@ K and V are written in place; attention only reads it.
   memory and back every token (a 142 MB copy took 14–18 ms; three of them explain most of the
   +50 ms at 3,072).
 
-**Evidence:** [archive/poc.md](../archive/poc.md)
+**Evidence:** [records/poc.md](../records/poc.md)

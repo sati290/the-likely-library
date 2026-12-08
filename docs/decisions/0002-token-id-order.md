@@ -27,4 +27,4 @@ to browse (no first page, no "next address").
   ranking: a fallback if cross-browser determinism had proved fragile); exact likelihood order (no
   random access).
 
-**Evidence:** [archive/poc.md](../archive/poc.md)
+**Evidence:** [records/poc.md](../records/poc.md)

@@ -12,5 +12,5 @@ no page, so shared links and reloads open page 1.
 **Rejected:**
 - **Deep links (`&p=<page>`) for `v1`.** A link to page 8 (about 2,000 tokens) would spin the CPU
   for most of a minute before showing anything. Maybe later, with a loading bar, at very low
-  priority ([ROADMAP.md](../ROADMAP.md), Phase 9); at most up to the cap, since past it (rolling context) page 1,000
+  priority ([ROADMAP.md](../ROADMAP.md), Phase 9); at most up to the cap, since past it ([rolling context](../spec/library.md#rolling-context)) page 1,000
   would mean about 1¾ hours of decoding.

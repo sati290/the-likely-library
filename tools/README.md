@@ -74,7 +74,7 @@ each file pinned by an immutable URL and its SHA-256, downloaded once into `.cac
     unrelated document, which a library document never does.
 
   Large steps between contexts are real; differences of a few hundredths of a bit per token are
-  within these effects ([model-choice.md](../docs/archive/model-choice.md#bits-per-token-by-context)). Cost by position from
+  within these effects ([model-choice.md](../docs/records/model-choice.md#bits-per-token-by-context)). Cost by position from
   token 0, within each document, would need a measurement of its own.
 - **Samples** start from token 0, as every document does, and draw at temperature 1 with nothing
   else (no top-k, top-p or penalties). `llama-completion` can't do that (it stops at once on a

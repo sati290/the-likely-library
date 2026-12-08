@@ -6,7 +6,7 @@ first edition that never changes once published.
 
 This file is the plan and its status: phases, tasks, gates and open questions. How things work
 is in [spec/](spec/README.md), why in [decisions/](decisions/README.md), finished phases in
-[archive/phases.md](archive/phases.md).
+[records/phases.md](records/phases.md).
 
 ## The rules that shape the plan
 
@@ -29,9 +29,9 @@ engine, from the real hosting, end to end, before the CRT look is touched.
 
 | # | Phase | Ends with | Gate | |
 |---|---|---|---|---|
-| 0 | [Decisions and setup](archive/phases.md#0-decisions-and-setup-) | Licenses, engine workspace, weights source | — | ✅ |
-| 0.5 | [Model and quantization](archive/phases.md#05-model-and-quantization-choice-llamacpps-tools-) | Model + GGUF chosen with llama.cpp's tools: 135M Q8_0, context 4,096 | **Choice made** | ✅ |
-| 1 | [Engine spike](archive/phases.md#1-engine-spike-gono-go-) | Go / no-go on our own Rust engine: **go** | **Go/no-go** | ✅ |
+| 0 | [Decisions and setup](records/phases.md#0-decisions-and-setup-) | Licenses, engine workspace, weights source | — | ✅ |
+| 0.5 | [Model and quantization](records/phases.md#05-model-and-quantization-choice-llamacpps-tools-) | Model + GGUF chosen with llama.cpp's tools: 135M Q8_0, context 4,096 | **Choice made** | ✅ |
+| 1 | [Engine spike](records/phases.md#1-engine-spike-gono-go-) | Go / no-go on our own Rust engine: **go** | **Go/no-go** | ✅ |
 | 2 | Engine core | Native CLI that decodes and encodes, test vectors | Tests green natively | |
 | 2.5 | Cloudflare skeleton | Worker + R2 serving the 145 MB GGUF with the right headers | — | |
 | 3 | WASM and worker | Engine in a Web Worker, bit-identical to native | **Cross-browser identical** | |
@@ -223,8 +223,9 @@ before it first. Possibly added after launch if that wait can be made bearable.
 ## 10. Rolling context (after launch)
 
 Documents that reach the 4,096 cap continue instead of stopping, and find takes texts of any
-length. Moved here from Phase 1b, since it keeps `v1`'s pages. The parked design, and what changes at
-the cap: [archive/rolling-context.md](archive/rolling-context.md).
+length. Moved here from Phase 1b, since it keeps `v1`'s pages. The design, and what changes at the
+cap: [spec/library.md#rolling-context](spec/library.md#rolling-context),
+[spec/engine.md#rolling-kv-cache](spec/engine.md#rolling-kv-cache).
 
 - [ ] Build the rolling KV cache with an attention sink, and the sink re-rotation with our own
   `sin`/`cos`. The engine's numerics up to the cap stay exactly `v1`'s.

@@ -29,7 +29,7 @@ What follows from that:
   steady few bits per token. Fluent text dominates because there is so much of it, not because
   any one page is likely.
 - **Random documents often end on their own, but not always:** most end before the 4,096-token
-  cap and the rest run to it ([archive/model-choice.md](../archive/model-choice.md)). So the
+  cap and the rest run to it ([records/model-choice.md](../records/model-choice.md)). So the
   end-of-text page is a common sight, and so is the cap.
 - **Random pages cost far more than ordinary text,** about twice as much per token: temperature-1
   samples drift into high-entropy text (names, lists, code, other scripts), and that costs what it
@@ -80,6 +80,24 @@ Status: planned (Phase 4). Why: [0004](../decisions/0004-pages-and-url.md), [000
   the reader reads the current one. It never runs further.
 - **Retrieved text is kept** for documents visited this session. Going back shows it instantly;
   NEXT past it decodes that document again from the start.
+
+## Rolling context
+
+Status: planned (Phase 10). Why: [0032](../decisions/0032-rolling-context.md).
+
+Documents keep decoding past 4,096 tokens with a fixed-size context (the engine side:
+[engine.md#rolling-kv-cache](engine.md#rolling-kv-cache)).
+
+- **`v1` addresses unchanged:** a document's first 4,096 tokens don't change, so every `v1`
+  address shows the same pages. Two differences, both at the cap: a document that ran to the cap
+  continues past it; and a found text that reaches the cap, which `v1` encodes without
+  end-of-text, decodes to that text plus a continuation, while finding it again appends
+  end-of-text and gives a new address. Texts below the cap find the same address.
+- **No token cap:** documents run until end-of-text or until the reader stops pressing NEXT. Pages
+  show no total (`PAGE 12`, not `12/16`), and the `limit` state goes away. Find uses the same
+  window rule, so texts of any length can be found.
+- **Deep links, if Phase 9 adds them, stop at the old cap:** page 1,000 would mean about 1¾ hours
+  of decoding.
 
 ## URL
 

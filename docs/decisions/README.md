@@ -12,7 +12,7 @@ the topic you're changing; the specs link each from the section it shapes.
 - An accepted ADR isn't rewritten. A change of mind gets a new ADR that supersedes it, and the old
   one changes only its status line. Before `v1`, small corrections may still be made in place.
 - A rejected idea with no ADR of its own goes under the closest ADR's **Rejected** list.
-- Measurements stay in [archive/](../archive/README.md); an ADR states the decided value and links
+- Measurements stay in [records/](../records/README.md); an ADR states the decided value and links
   the evidence.
 
 ## Index
@@ -50,3 +50,4 @@ the topic you're changing; the specs link each from the section it shapes.
 | [0029](0029-r2-url-out-of-repo.md) | R2's URL and keys kept out of the repo | hosting | accepted |
 | [0030](0030-typescript-vite.md) | TypeScript + Vite, no UI framework | hosting | proposed |
 | [0031](0031-no-prettier.md) | No Prettier for now | hosting | accepted |
+| [0032](0032-rolling-context.md) | Rolling context: a rolling KV cache with one attention sink | engine | proposed |

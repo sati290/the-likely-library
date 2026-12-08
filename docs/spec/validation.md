@@ -89,7 +89,7 @@ Fast tests run on every change with no download; the rest need the real GGUF.
   turn give what each gives alone, and (natively) slots moved to two threads after their model is
   dropped. The CLI's `decode` and `encode`: round trip, stdin, `--tokens`, `--cap`, and errors.
 - **Real model** (Status: planned (Phase 2)): the spike's criteria 1–3
-  ([archive/engine-spike.md](../archive/engine-spike.md)) as regression tests on fewer tokens;
+  ([records/engine-spike.md](../records/engine-spike.md)) as regression tests on fewer tokens;
   golden logit and coder fingerprints at 256 / 1,024 / 4,096 tokens for fixed addresses; round
   trips (empty, Unicode, gibberish, cap-length).
 - **Drift check in CI** (Status: planned (Phase 2)): the logit fingerprint over 256 steps natively

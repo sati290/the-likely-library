@@ -10,4 +10,4 @@ with every token given at least 1 and totals of up to 2²⁴.
 - A floor of 1 makes every sequence reachable. At 2²⁴ the floor reserves V / 2²⁴ ≈ 0.3% of the
   space; 16-bit totals would give ~75% of it to the floor with a 49k vocabulary.
 
-**Evidence:** [archive/poc.md](../archive/poc.md)
+**Evidence:** [records/poc.md](../records/poc.md)

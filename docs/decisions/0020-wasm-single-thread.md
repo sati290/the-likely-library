@@ -11,4 +11,4 @@ Status: accepted (2026-12-05) · Topic: engine · Supersedes: — · Superseded 
   every edition.
 - The POC's 4 threads gave no real gain (48.6 vs 43.7 tok/s on page 1).
 
-**Evidence:** [archive/engine-spike.md](../archive/engine-spike.md), [archive/poc.md](../archive/poc.md)
+**Evidence:** [records/engine-spike.md](../records/engine-spike.md), [records/poc.md](../records/poc.md)

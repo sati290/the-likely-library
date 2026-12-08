@@ -15,7 +15,7 @@ on. Boundaries only: each topic spec holds the internals.
 | Worker (Web Worker) | Status: planned (Phase 3) | [engine.md#worker](engine.md#worker) |
 | App | `app/`, Status: planned (Phase 4) | [library.md](library.md), [../ui/README.md](../ui/README.md) |
 | Cloudflare Worker | Status: planned (Phase 2.5) | [hosting.md](hosting.md) |
-| Proof of concept | `poc/` | [../archive/poc.md](../archive/poc.md) |
+| Proof of concept | `poc/` | [../records/poc.md](../records/poc.md) |
 
 ## Contracts
 

@@ -29,4 +29,4 @@ and to WASM, with quantization, coder and tokenizer in the same crate. The Phase
   POC's KV copy that slowdown goes, but attention still reads every cached position, about as much
   work as the weights at 4,096. Replaced by ≤ 30 ms/token at 4,096, growing through attention only.
 
-**Evidence:** [archive/engine-spike.md](../archive/engine-spike.md)
+**Evidence:** [records/engine-spike.md](../records/engine-spike.md)

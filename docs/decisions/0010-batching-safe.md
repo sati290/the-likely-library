@@ -11,4 +11,4 @@ quantized per row, and every other operation except attention works on one token
 - With per-row quantization a batched matrix multiply only reuses each weight row, and attention
   reads the same quantized bytes a one-token step reads. A test checks it bit for bit.
 
-**Evidence:** [archive/poc.md](../archive/poc.md)
+**Evidence:** [records/poc.md](../records/poc.md)
