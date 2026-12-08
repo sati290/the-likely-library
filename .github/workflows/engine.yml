@@ -107,6 +107,11 @@ jobs:
       # The engine as the app gets it: no `validation` feature (the CLI turns it on above).
       - name: Clippy (engine without validation)
         run: cargo clippy -p likely-engine --all-targets -- -D warnings
+      # The SIMD128 kernels exist only in this build.
+      - name: Clippy (WASM, SIMD128)
+        run: cargo clippy -p likely-engine --features validation --all-targets --target wasm32-wasip1 --target-dir target/simd -- -D warnings
+        env:
+          RUSTFLAGS: -C target-feature=+simd128
       - name: Build (native)
         run: cargo build --release
       - name: Build (WASM, scalar)

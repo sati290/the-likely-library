@@ -11,7 +11,7 @@ use super::{Config, State};
 use crate::gguf::{Q8_0_BYTES, QK};
 use crate::kernels::{self, Q8Vec};
 use crate::math;
-use crate::par::{Parallel, SyncPtr};
+use crate::par::{Jobs, Parallel};
 use crate::tokenizer::Tokenizer;
 
 /// A Q8_0 state's buffers: a KV cache for `max_ctx` positions, the position, and scratch for
@@ -162,18 +162,17 @@ impl Q8Weights<'_> {
         let rep = c.n_head / c.n_kv_head;
         let scale = 1.0 / math::sqrt(hd as f32);
         let kbytes = bph * Q8_0_BYTES;
-        let (att, o) = (SyncPtr(st.att.as_mut_ptr()), SyncPtr(st.o.as_mut_ptr()));
         let (pos, qq, kv, f16) = (st.pos, &st.qq, &st.kv, &self.f16);
+        // Head h's job: its scores att[h·max_ctx..][..max_ctx], then each token's o[h·hd..][..hd].
+        let mut jobs = Jobs::columns(&mut st.o, n, dim, hd).after(st.att.chunks_exact_mut(max_ctx));
         // Each head runs the batch's tokens in turn, its keys and values staying in cache.
-        par.for_each(c.n_head, &|h| {
+        jobs.run(par, &|h, p| {
             let g = h / rep;
             let (kbase, vbase) = (kv_at(c, max_ctx, l, 0, g, 0), kv_at(c, max_ctx, l, 1, g, 0));
-            for i in 0..n {
+            let (att, os) = p.split_first_mut().unwrap();
+            for (i, oh) in os.iter_mut().enumerate() {
                 let len = pos + i + 1;
-                // Safety: head h owns att[h·max_ctx..][..max_ctx] and each token's o[h·hd..][..hd].
-                let s = unsafe { core::slice::from_raw_parts_mut(att.get().add(h * max_ctx), len) };
-                let oh =
-                    unsafe { core::slice::from_raw_parts_mut(o.get().add(i * dim + h * hd), hd) };
+                let s = &mut att[..len];
                 let q = i * dim + h * hd;
                 let (hq, hdq) = (&qq.q[q..q + hd], &qq.d[q / QK..q / QK + bph]);
                 // A head's keys are a Q8_0 matrix with one row per position.

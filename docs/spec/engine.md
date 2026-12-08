@@ -12,7 +12,7 @@ which crates: [0025](../decisions/0025-own-code-vs-crates.md).
 
 | Crate | Kind | What |
 |---|---|---|
-| `likely-engine` | `no_std` + `alloc` | GGUF parsing, kernels, forward pass, KV cache, tokenizer, coder, the API. Two dependencies: `num-bigint` (with `num-integer` and `num-traits`), for the coder, and `sha2`, for the [streaming load](model.md#gguf). Feature `validation`: the raw forward pass and the tools' hooks |
+| `likely-engine` | `no_std` + `alloc` | GGUF parsing, kernels, forward pass, KV cache, tokenizer, coder, the API. Two dependencies: `num-bigint` (with `num-integer` and `num-traits`), for the coder, and `sha2`, for the [streaming load](model.md#gguf); in WASM a third, `bytemuck`, for the SIMD128 kernels' loads and stores ([WASM build](#wasm-build)). Feature `validation`: the raw forward pass and the tools' hooks |
 | `likely-cli` | native binary (`likely`) | `info`, `logits`, `compare`, `ppl`, `bench`, `fingerprint`, `trace`, `decode`, `encode`. Uses `rayon` and `lexopt` |
 | `likely-wasm` | `cdylib` | The WASM build: raw `extern "C"` exports for the bench page and the Deno runner (one-token steps, the fingerprint, a batched prefill). Status: planned (Phase 3): `wasm-bindgen` and the worker |
 
@@ -26,8 +26,9 @@ Source layout (`likely-engine/src`), one file per struct or trait:
   [model.md#tokenizer](model.md#tokenizer)), `gguf.rs` ([model.md#gguf](model.md#gguf)),
   `kernels.rs`, `math.rs`, `f16.rs`, `par.rs`.
 
-The engine is `no_std`; threads come from outside through `Parallel` (the CLI's is rayon). Why:
-[0025](../decisions/0025-own-code-vs-crates.md). Rust is pinned in `engine/rust-toolchain.toml`,
+The engine is `no_std`; threads come from outside through `Parallel` (the CLI's is rayon), which
+hands each job the `&mut` slices it writes. The engine and the CLI are `#![forbid(unsafe_code)]`.
+Why: [0025](../decisions/0025-own-code-vs-crates.md), [0035](../decisions/0035-no-unsafe-engine.md). Rust is pinned in `engine/rust-toolchain.toml`,
 part of the engine commit an edition pins ([editions.md#what-an-edition-is](editions.md#what-an-edition-is)).
 
 ## Forward pass
@@ -154,7 +155,8 @@ so the CLI and the app share them. Pages are the app's business, not the engine'
 [0022](../decisions/0022-thin-api-owned-slots.md).
 
 - **`Load`**: the GGUF streamed in ([model.md#gguf](model.md#gguf), streaming load).
-  `Load::new(len)` allocates the file's buffer once (`Error::Memory` if it can't); each chunk is
+  `Load::new(buf)` takes the file's buffer, allocated once by the caller (`buf.len()` is the
+  file's length); each chunk is
   written into `spare()` (the part not loaded yet) and marked with `filled(n)`; `finish()` returns
   them as `Loaded` (`bytes`, `sha256`, `sha256_hex()`), or `Error::File` if fewer came than `len`. The caller compares the hash
   and passes `bytes` to `open`.
@@ -184,7 +186,7 @@ so the CLI and the app share them. Pages are the app's business, not the engine'
   The last call returns `Found`: the shortest address, the token count, and `dropped` if bytes no
   token has were left out.
 - **`Error`**: `File` (not a GGUF we read, or a short load),
-  `Unsupported` (a model we can't run), `Memory` (no room for the file), `Cap`, `TooLong { tokens }`. No parser detail; `likely info` shows it.
+  `Unsupported` (a model we can't run), `Cap`, `TooLong { tokens }`. No parser detail; `likely info` shows it.
 - **`validation` feature** (the CLI, the tests, the bench build; never the app's WASM): the F32
   path; `Model::state(max_ctx)`, the raw forward pass as a `State` (`step(token, par) -> logits`,
   `reset`, `step_traced` on the Q8_0 path for `likely trace`), and `Model::batched_state(max_ctx,
@@ -205,8 +207,8 @@ a pull-based protocol: `load` (progress), `open(addr)`, `next` (streams `{bytes,
 ## WASM build
 
 - `wasm32-unknown-unknown` with `-C target-feature=+simd128`; kernels use `core::arch::wasm32`
-  SIMD128 intrinsics behind `cfg(target_feature = "simd128")`, with a scalar path in the same
-  order (tests check both agree).
+  SIMD128 intrinsics behind `cfg(target_feature = "simd128")`, loading and storing through
+  `bytemuck`, with a scalar path in the same order (tests check both agree).
 - **One thread.** Threads remain a native-only option (the CLI's `--threads`), checked to give the
   same bits. Why: [0020](../decisions/0020-wasm-single-thread.md).
 - **Runs in:** a WASM runtime outside the browser (wasmtime in tests, Deno for the bench), and

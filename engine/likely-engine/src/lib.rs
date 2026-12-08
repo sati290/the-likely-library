@@ -6,6 +6,7 @@
 //! forward pass (`Model::state`, `State`), the logit fingerprint and the GGUF parser.
 
 #![no_std]
+#![forbid(unsafe_code)]
 // `chunks_exact` reads more plainly than `as_chunks` here.
 #![allow(clippy::chunks_exact_to_as_chunks)]
 

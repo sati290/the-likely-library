@@ -23,13 +23,13 @@ pub fn load(path: &str) -> Result<Loaded, String> {
     if !meta.is_file() {
         let mut bytes = Vec::new();
         f.read_to_end(&mut bytes).map_err(|e| err(&e))?;
-        let mut l = Load::new(bytes.len()).map_err(|e| err(&e))?;
-        l.spare().copy_from_slice(&bytes);
-        l.filled(bytes.len());
+        let n = bytes.len();
+        let mut l = Load::new(bytes);
+        l.filled(n);
         return l.finish().map_err(|e| err(&e));
     }
     let len = usize::try_from(meta.len()).map_err(|e| err(&e))?;
-    let mut l = Load::new(len).map_err(|e| err(&e))?;
+    let mut l = Load::new(vec![0; len]);
     while !l.spare().is_empty() {
         let n = l.spare().len().min(1 << 20);
         f.read_exact(&mut l.spare()[..n]).map_err(|e| err(&e))?;

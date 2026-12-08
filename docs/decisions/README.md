@@ -52,4 +52,6 @@ the topic you're changing; the specs link each from the section it shapes.
 | [0031](0031-no-prettier.md) | No Prettier for now | hosting | accepted |
 | [0032](0032-rolling-context.md) | Rolling context: a rolling KV cache with one attention sink | engine | proposed |
 | [0033](0033-drift-check-in-test-steps.md) | The drift check runs in CI's existing test steps | engine | accepted |
-| [0034](0034-streaming-load-sha2.md) | Streaming load in the engine, hashed with the `sha2` crate | engine | accepted |
+| [0034](0034-streaming-load-sha2.md) | Streaming load in the engine, hashed with the `sha2` crate | engine | superseded by 0036 |
+| [0035](0035-no-unsafe-engine.md) | No `unsafe` in the engine | engine | accepted |
+| [0036](0036-load-caller-buffer.md) | Streaming load into the caller's buffer, hashed with the `sha2` crate | engine | accepted |

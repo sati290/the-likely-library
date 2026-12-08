@@ -4,7 +4,7 @@
 
 use crate::gguf::{Q8_0_BYTES, QK};
 use crate::math;
-use crate::par::{Parallel, SyncPtr};
+use crate::par::{Jobs, Parallel};
 
 /// A vector quantized to Q8_0, kept unpacked: the values and each block's scale (the f16 scale,
 /// as f32).
@@ -61,7 +61,14 @@ fn block_scale(x: &[f32]) -> (u16, f32) {
 
 #[inline(always)]
 pub fn scale_of(block: &[u8], f16: &[f32]) -> f32 {
-    f16[u16::from_le_bytes([block[0], block[1]]) as usize]
+    f16[scale_bits(block) as usize]
+}
+
+/// A Q8_0 block's f16 scale: its first two bytes, little-endian. Read as one array, so it compiles
+/// to one 16-bit load; from two indexed bytes it's two loads in WASM.
+#[inline(always)]
+fn scale_bits(block: &[u8]) -> u16 {
+    u16::from_le_bytes(*block.first_chunk::<2>().unwrap())
 }
 
 /// One Q8_0 row (packed 34-byte blocks) · a quantized vector (`xq`, its block scales `xd`): per
@@ -132,19 +139,16 @@ pub(crate) fn matmul_tiled(
     assert!(x.d.len() >= n * nb && out.len() >= n * rows);
     let chunks = par.threads().min(rows.div_ceil(64)).max(1);
     let per = rows.div_ceil(chunks).next_multiple_of(4);
-    let out_ptr = SyncPtr(out.as_mut_ptr());
-    par.for_each(chunks, &|c| {
-        let (start, end) = ((c * per).min(rows), ((c + 1) * per).min(rows));
-        for r0 in (start..end).step_by(tile) {
-            let r1 = (r0 + tile).min(end);
+    // Job j: rows j·per.. of every token.
+    Jobs::columns(out, n, rows, per).run(par, &|j, outs| {
+        let w = &w[j * per * row_bytes..];
+        let len = outs[0].len();
+        for r0 in (0..len).step_by(tile) {
+            let r1 = (r0 + tile).min(len);
             let wt = &w[r0 * row_bytes..r1 * row_bytes];
-            for t in 0..n {
-                // Safety: each chunk writes only its own rows, of every token.
-                let o = unsafe {
-                    core::slice::from_raw_parts_mut(out_ptr.get().add(t * rows + r0), r1 - r0)
-                };
+            for (t, o) in outs.iter_mut().enumerate() {
                 let q = &x.q[t * nb * QK..(t + 1) * nb * QK];
-                matvec_rows(wt, q, &x.d[t * nb..(t + 1) * nb], o, f16);
+                matvec_rows(wt, q, &x.d[t * nb..(t + 1) * nb], &mut o[r0..r1], f16);
             }
         }
     });
@@ -178,18 +182,15 @@ pub fn matvec_f32(w: &[u8], x: &[f32], out: &mut [f32], par: &dyn Parallel) {
     let rows = out.len();
     let chunks = par.threads().min(rows.div_ceil(64)).max(1);
     let per = rows.div_ceil(chunks);
-    let out_ptr = SyncPtr(out.as_mut_ptr());
-    par.for_each(chunks, &|c| {
-        let start = (c * per).min(rows);
-        let end = ((c + 1) * per).min(rows);
-        for r in start..end {
+    Jobs::columns(out, 1, rows, per).run(par, &|j, outs| {
+        for (i, o) in outs[0].iter_mut().enumerate() {
+            let r = j * per + i;
             let row = &w[r * n * 4..(r + 1) * n * 4];
             let mut sum = 0.0f32;
-            for (j, b) in row.chunks_exact(4).enumerate() {
-                sum += f32::from_le_bytes([b[0], b[1], b[2], b[3]]) * x[j];
+            for (k, b) in row.chunks_exact(4).enumerate() {
+                sum += f32::from_le_bytes([b[0], b[1], b[2], b[3]]) * x[k];
             }
-            // Safety: each chunk writes only its own rows.
-            unsafe { *out_ptr.get().add(r) = sum };
+            *o = sum;
         }
     });
 }
@@ -269,20 +270,33 @@ mod simd {
     use super::*;
     use core::arch::wasm32::*;
 
+    /// The f16 → f32 table, as an array: indexing it with a `u16` needs no bounds check.
+    type F16 = [f32; 1 << 16];
+
+    /// One packed Q8_0 block: the f16 scale, then 32 values.
+    type Block = [u8; Q8_0_BYTES];
+
     #[inline(always)]
-    unsafe fn scale(p: *const u8, f16: *const f32) -> f32 {
-        unsafe { *f16.add((p as *const u16).read_unaligned() as usize) }
+    fn load(b: &[u8; 16]) -> v128 {
+        bytemuck::cast(*b)
     }
 
-    /// The integer sums of one 32-value block (4 lanes to add up), against `x` widened to i16.
     #[inline(always)]
-    unsafe fn block_sums(qs: *const u8, x: &[v128; 4]) -> v128 {
-        let (w0, w1) = unsafe {
-            (
-                v128_load(qs as *const v128),
-                v128_load(qs.add(16) as *const v128),
-            )
-        };
+    fn scale(blk: &Block, f16: &F16) -> f32 {
+        f16[scale_bits(blk) as usize]
+    }
+
+    /// The block's values `16·h..16·h + 16`.
+    #[inline(always)]
+    fn half(blk: &Block, h: usize) -> v128 {
+        let (q, _) = blk[2 + 16 * h..].split_first_chunk::<16>().unwrap();
+        load(q)
+    }
+
+    /// The integer sums of one block (4 lanes to add up), against `x` widened to i16.
+    #[inline(always)]
+    fn block_sums(blk: &Block, x: &[v128; 4]) -> v128 {
+        let (w0, w1) = (half(blk, 0), half(blk, 1));
         let p0 = i32x4_dot_i16x8(i16x8_extend_low_i8x16(w0), x[0]);
         let p1 = i32x4_dot_i16x8(i16x8_extend_high_i8x16(w0), x[1]);
         let p2 = i32x4_dot_i16x8(i16x8_extend_low_i8x16(w1), x[2]);
@@ -297,109 +311,106 @@ mod simd {
     /// `acc += f32(sumi) × (dw × dx)` lane-wise, the scalar kernel's operations.
     pub fn matvec_rows(w: &[u8], xq: &[i8], xd: &[f32], out: &mut [f32], f16: &[f32]) {
         let nb = xd.len();
-        let rb = nb * Q8_0_BYTES;
-        let rows = out.len();
-        if nb * QK > MAX_X {
+        // No blocks (`nb` 0): `chunks_exact(4 * nb)` below can't take it; every row is 0.
+        if nb == 0 || nb * QK > MAX_X {
             return scalar::matvec_rows(w, xq, xd, out, f16);
         }
+        let f16: &F16 = f16.try_into().unwrap();
         // x widened to i16 once, four vectors per block.
         let mut x16 = [[i16x8_splat(0); 4]; MAX_X / QK];
-        let mut r = 0;
-        // Safety: the caller checked the slices' lengths; WASM loads need no alignment.
-        unsafe {
-            let (xp, fp) = (xq.as_ptr() as *const u8, f16.as_ptr());
-            for (b, xb) in x16.iter_mut().enumerate().take(nb) {
-                let x0 = v128_load(xp.add(b * QK) as *const v128);
-                let x1 = v128_load(xp.add(b * QK + 16) as *const v128);
-                *xb = [
-                    i16x8_extend_low_i8x16(x0),
-                    i16x8_extend_high_i8x16(x0),
-                    i16x8_extend_low_i8x16(x1),
-                    i16x8_extend_high_i8x16(x1),
-                ];
-            }
-            while r + 4 <= rows {
-                let p0 = w.as_ptr().add(r * rb);
-                let (p1, p2, p3) = (p0.add(rb), p0.add(2 * rb), p0.add(3 * rb));
-                let mut acc = f32x4_splat(0.0);
-                for b in 0..nb {
-                    let x = x16.get_unchecked(b);
-                    let o = b * Q8_0_BYTES;
-                    let s0 = block_sums(p0.add(o + 2), x);
-                    let s1 = block_sums(p1.add(o + 2), x);
-                    let s2 = block_sums(p2.add(o + 2), x);
-                    let s3 = block_sums(p3.add(o + 2), x);
-                    // Transpose-add: lane k = the sum of s_k's lanes.
-                    let t0 = i32x4_add(
-                        i32x4_shuffle::<0, 4, 1, 5>(s0, s1),
-                        i32x4_shuffle::<2, 6, 3, 7>(s0, s1),
-                    );
-                    let t1 = i32x4_add(
-                        i32x4_shuffle::<0, 4, 1, 5>(s2, s3),
-                        i32x4_shuffle::<2, 6, 3, 7>(s2, s3),
-                    );
-                    let sumi = i32x4_add(
-                        i32x4_shuffle::<0, 1, 4, 5>(t0, t1),
-                        i32x4_shuffle::<2, 3, 6, 7>(t0, t1),
-                    );
-                    let dw = f32x4(
-                        scale(p0.add(o), fp),
-                        scale(p1.add(o), fp),
-                        scale(p2.add(o), fp),
-                        scale(p3.add(o), fp),
-                    );
-                    let d = f32x4_mul(dw, f32x4_splat(*xd.get_unchecked(b)));
-                    acc = f32x4_add(acc, f32x4_mul(f32x4_convert_i32x4(sumi), d));
-                }
-                v128_store(out.as_mut_ptr().add(r) as *mut v128, acc);
-                r += 4;
-            }
+        let x16 = &mut x16[..nb];
+        let (xb, _) = bytemuck::cast_slice::<i8, u8>(xq).as_chunks::<16>();
+        for (b, x) in x16.iter_mut().enumerate() {
+            let (x0, x1) = (load(&xb[2 * b]), load(&xb[2 * b + 1]));
+            *x = [
+                i16x8_extend_low_i8x16(x0),
+                i16x8_extend_high_i8x16(x0),
+                i16x8_extend_low_i8x16(x1),
+                i16x8_extend_high_i8x16(x1),
+            ];
         }
-        if r < rows {
-            scalar::matvec_rows(&w[r * rb..rows * rb], xq, xd, &mut out[r..], f16);
+        let (x16, xd) = (&*x16, &xd[..nb]);
+        let (wb, _) = w.as_chunks::<Q8_0_BYTES>();
+        let (o4, tail) = out.as_chunks_mut::<4>();
+        for (o, four) in o4.iter_mut().zip(wb.chunks_exact(4 * nb)) {
+            // The four rows' blocks, `nb` each, so the loop below needs no checks.
+            let (b0, rest) = four.split_at(nb);
+            let (b1, rest) = rest.split_at(nb);
+            let (b2, b3) = rest.split_at(nb);
+            let mut acc = f32x4_splat(0.0);
+            for b in 0..nb {
+                let x = &x16[b];
+                let s0 = block_sums(&b0[b], x);
+                let s1 = block_sums(&b1[b], x);
+                let s2 = block_sums(&b2[b], x);
+                let s3 = block_sums(&b3[b], x);
+                // Transpose-add: lane k = the sum of s_k's lanes.
+                let t0 = i32x4_add(
+                    i32x4_shuffle::<0, 4, 1, 5>(s0, s1),
+                    i32x4_shuffle::<2, 6, 3, 7>(s0, s1),
+                );
+                let t1 = i32x4_add(
+                    i32x4_shuffle::<0, 4, 1, 5>(s2, s3),
+                    i32x4_shuffle::<2, 6, 3, 7>(s2, s3),
+                );
+                let sumi = i32x4_add(
+                    i32x4_shuffle::<0, 1, 4, 5>(t0, t1),
+                    i32x4_shuffle::<2, 3, 6, 7>(t0, t1),
+                );
+                let dw = f32x4(
+                    scale(&b0[b], f16),
+                    scale(&b1[b], f16),
+                    scale(&b2[b], f16),
+                    scale(&b3[b], f16),
+                );
+                let d = f32x4_mul(dw, f32x4_splat(xd[b]));
+                acc = f32x4_add(acc, f32x4_mul(f32x4_convert_i32x4(sumi), d));
+            }
+            *o = bytemuck::cast(acc);
+        }
+        if !tail.is_empty() {
+            let done = o4.len() * 4 * nb * Q8_0_BYTES;
+            scalar::matvec_rows(&w[done..], xq, xd, tail, f16);
         }
     }
 
     /// `weighted_sum_q8` for 64-value heads, the 64 sums held in 16 vectors across positions.
     pub fn weighted_sum_64(o: &mut [f32], w: &[f32], v: &[u8], f16: &[f32]) {
+        let f16: &F16 = f16.try_into().unwrap();
         let mut acc = [f32x4_splat(0.0); 16];
-        // Safety: the caller checked the slices' lengths.
-        unsafe {
-            let fp = f16.as_ptr();
-            for (t, &wt) in w.iter().enumerate() {
-                let p = v.as_ptr().add(t * 2 * Q8_0_BYTES);
-                let wv = f32x4_splat(wt);
-                for blk in 0..2 {
-                    let bp = p.add(blk * Q8_0_BYTES);
-                    let d = f32x4_splat(scale(bp, fp));
-                    for h in 0..2 {
-                        let q = v128_load(bp.add(2 + 16 * h) as *const v128);
-                        let lo = i16x8_extend_low_i8x16(q);
-                        let hi = i16x8_extend_high_i8x16(q);
-                        let parts = [
-                            i32x4_extend_low_i16x8(lo),
-                            i32x4_extend_high_i16x8(lo),
-                            i32x4_extend_low_i16x8(hi),
-                            i32x4_extend_high_i16x8(hi),
-                        ];
-                        for (k, part) in parts.into_iter().enumerate() {
-                            let i = blk * 8 + h * 4 + k;
-                            let val = f32x4_mul(f32x4_convert_i32x4(part), d);
-                            acc[i] = f32x4_add(acc[i], f32x4_mul(wv, val));
-                        }
+        let (vb, _) = v.as_chunks::<Q8_0_BYTES>();
+        let (positions, _) = vb.as_chunks::<2>();
+        for (&wt, p) in w.iter().zip(positions) {
+            let wv = f32x4_splat(wt);
+            for (blk, bp) in p.iter().enumerate() {
+                let d = f32x4_splat(scale(bp, f16));
+                for h in 0..2 {
+                    let q = half(bp, h);
+                    let lo = i16x8_extend_low_i8x16(q);
+                    let hi = i16x8_extend_high_i8x16(q);
+                    let parts = [
+                        i32x4_extend_low_i16x8(lo),
+                        i32x4_extend_high_i16x8(lo),
+                        i32x4_extend_low_i16x8(hi),
+                        i32x4_extend_high_i16x8(hi),
+                    ];
+                    for (k, part) in parts.into_iter().enumerate() {
+                        let i = blk * 8 + h * 4 + k;
+                        let val = f32x4_mul(f32x4_convert_i32x4(part), d);
+                        acc[i] = f32x4_add(acc[i], f32x4_mul(wv, val));
                     }
                 }
             }
-            for (i, a) in acc.iter().enumerate() {
-                v128_store(o.as_mut_ptr().add(4 * i) as *mut v128, *a);
-            }
+        }
+        let (o4, _) = o.as_chunks_mut::<4>();
+        for (oc, a) in o4.iter_mut().zip(acc) {
+            *oc = bytemuck::cast(a);
         }
     }
 
     /// `exp(x − m)` lane-wise, the scalar `math::exp`'s operations.
     pub fn exp_sub(x: &mut [f32], m: f32) {
         let (inv_ln2, hi, lo) = math::EXP_CONSTS;
-        let n4 = x.len() / 4 * 4;
         let mv = f32x4_splat(m);
         let magic = f32x4_splat(12_582_912.0);
         let c = [
@@ -411,10 +422,9 @@ mod simd {
             0.5f32,
         ];
         let one = f32x4_splat(1.0);
-        let mut i = 0;
-        while i < n4 {
-            let p = unsafe { x.as_mut_ptr().add(i) as *mut v128 };
-            let v = f32x4_sub(unsafe { v128_load(p) }, mv);
+        let (fours, rest) = x.as_chunks_mut::<4>();
+        for xc in fours {
+            let v = f32x4_sub(bytemuck::cast(*xc), mv);
             let small = f32x4_lt(v, f32x4_splat(-87.0));
             let big = f32x4_gt(v, f32x4_splat(88.0));
             let vc = f32x4_max(f32x4_min(v, f32x4_splat(88.0)), f32x4_splat(-87.0));
@@ -434,19 +444,16 @@ mod simd {
             let res = f32x4_mul(q, scale);
             let res = v128_bitselect(f32x4_splat(0.0), res, small);
             let res = v128_bitselect(f32x4_splat(f32::INFINITY), res, big);
-            unsafe { v128_store(p, res) };
-            i += 4;
+            *xc = bytemuck::cast(res);
         }
-        for v in x[n4..].iter_mut() {
-            *v = math::exp(*v - m);
-        }
+        scalar::exp_sub(rest, m);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::par::Serial;
+    use crate::par::{Reversed, Serial};
     use alloc::vec;
     use alloc::vec::Vec;
 
@@ -519,19 +526,6 @@ mod tests {
                         );
                     }
                 }
-            }
-        }
-    }
-
-    /// `n` threads' worth of jobs, run in reverse order: the bits must not change.
-    struct Reversed(usize);
-    impl Parallel for Reversed {
-        fn threads(&self) -> usize {
-            self.0
-        }
-        fn for_each(&self, n: usize, f: &(dyn Fn(usize) + Sync)) {
-            for i in (0..n).rev() {
-                f(i);
             }
         }
     }
