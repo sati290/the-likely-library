@@ -1,6 +1,6 @@
 # 0034. Streaming load in the engine, hashed with the `sha2` crate
 
-Status: accepted (2026-12-08) · Topic: engine · Supersedes: — · Superseded by: —
+Status: superseded by [0036](0036-load-caller-buffer.md) · Topic: engine · Supersedes: — · Superseded by: [0036](0036-load-caller-buffer.md)
 
 **Decision:** the engine owns the load (`Load`): it allocates the GGUF's buffer once, takes the
 bytes in chunks written straight into that buffer, and hashes each chunk with SHA-256 from

@@ -50,7 +50,7 @@ fn load(path: &std::path::Path) -> Result<likely_engine::Loaded, String> {
     use std::io::Read;
     let mut f = std::fs::File::open(path).map_err(|e| e.to_string())?;
     let len = f.metadata().map_err(|e| e.to_string())?.len() as usize;
-    let mut l = likely_engine::Load::new(len).map_err(|e| e.to_string())?;
+    let mut l = likely_engine::Load::new(vec![0; len]);
     while !l.spare().is_empty() {
         let n = l.spare().len().min(1 << 20);
         f.read_exact(&mut l.spare()[..n])

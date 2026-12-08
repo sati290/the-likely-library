@@ -29,8 +29,9 @@ Deno, `web/run.js … prefill 16,1024 1,16` (128 tokens after each depth; 4 runs
 The first safe version read each block's f16 scale with `u16::from_le_bytes([b[0], b[1]])`,
 which compiled to two byte loads where the unsafe kernel had one 16-bit load. That version was
 slower: depth 16, batch 16, 5.58 → 5.87 (5 runs), and 4–6% across the matvec-bound cases. A
-hybrid with only the old matvec matched *before*, which isolated it. `bytemuck::pod_read_unaligned`
-gives the single load back.
+hybrid with only the old matvec matched *before*, which isolated it. Reading the two bytes as one
+array, `u16::from_le_bytes(*b.first_chunk::<2>().unwrap())`, gives the single load back, in the
+scalar kernel too.
 
 ## Native, 4 threads
 
@@ -45,7 +46,9 @@ gives the single load back.
 
 ## Load
 
-Zeroing the 145 MB buffer before the bytes arrive, where `alloc_zeroed` got zeroed pages free:
-`likely info` (native, whole process) took 109 ms before and 112 ms after (medians of 5). Deno,
-`run.js … fingerprint 1` (load and one step, whole process), took 440 ms and 439 ms. Both
-differences are within run-to-run noise.
+A first version zeroed the 145 MB buffer in the engine (`try_reserve_exact`, then `resize`), where
+`alloc_zeroed` gets zeroed pages free. `likely info` (native, whole process) took 109 ms before and
+112 ms after (medians of 5). Deno, `run.js … fingerprint 1` (load and one step, whole process),
+took 440 ms and 439 ms. Both differences are within run-to-run noise. The buffer now comes from the
+caller ([0036](../decisions/0036-load-caller-buffer.md)), allocated with `alloc_zeroed` in WASM as
+before, so the load is as it was.

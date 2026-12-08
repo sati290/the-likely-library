@@ -54,13 +54,29 @@ fn engine() -> &'static mut Loaded {
 #[unsafe(no_mangle)]
 pub extern "C" fn begin(len: usize) -> *mut u8 {
     assert!(matches!(global(), Engine::None), "one load per instance");
-    match Load::new(len) {
-        Ok(l) => {
-            *global() = Engine::Loading(l);
-            loading().spare().as_mut_ptr()
-        }
-        Err(_) => std::ptr::null_mut(),
+    let Some(buf) = zeroed(len) else {
+        return std::ptr::null_mut();
+    };
+    *global() = Engine::Loading(Load::new(buf));
+    loading().spare().as_mut_ptr()
+}
+
+/// `len` zero bytes, or `None` if there isn't the memory. Zeroed by the allocator, which skips the
+/// work on fresh pages (WASM's grown memory), where `vec![0; len]` would abort and a resize would
+/// write every byte.
+fn zeroed(len: usize) -> Option<Vec<u8>> {
+    if len == 0 {
+        return Some(Vec::new());
     }
+    let layout = std::alloc::Layout::array::<u8>(len).ok()?;
+    // Safety: `layout` isn't zero-sized.
+    let p = unsafe { std::alloc::alloc_zeroed(layout) };
+    if p.is_null() {
+        return None;
+    }
+    // Safety: `p` was allocated by the global allocator with this layout, and its `len` bytes are
+    // initialized (zero).
+    Some(unsafe { Vec::from_raw_parts(p, len, len) })
 }
 
 /// The next `n` bytes of the buffer are written: hashes them.

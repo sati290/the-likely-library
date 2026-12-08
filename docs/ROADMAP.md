@@ -69,7 +69,7 @@ Builds on Phase 1's crates ([spec/engine.md](spec/engine.md)), following [spec/c
   [0010](decisions/0010-batching-safe.md); 16 tokens per batch, from
   [records/batched-prefill.md](records/batched-prefill.md).
 - [x] **Streaming load:** [spec/model.md#gguf](spec/model.md#gguf),
-  [0034](decisions/0034-streaming-load-sha2.md).
+  [0036](decisions/0036-load-caller-buffer.md).
 - [x] **Tokenizer:** [spec/model.md#tokenizer](spec/model.md#tokenizer),
   [0017](decisions/0017-own-tokenizer.md).
 - [x] **Coder:** [spec/coder.md](spec/coder.md), reviewed and kept as the POC's algorithm
@@ -81,6 +81,15 @@ Builds on Phase 1's crates ([spec/engine.md](spec/engine.md)), following [spec/c
   both: [0035](decisions/0035-no-unsafe-engine.md), no loss in
   [records/no-unsafe.md](records/no-unsafe.md). `likely-wasm`'s goes with its raw exports
   (Phase 3).
+- [ ] **No threads:** the app is one thread ([0020](decisions/0020-wasm-single-thread.md)), and
+  native threads only speed up offline tools (1.5–2×). Remove `Parallel`, `par::Jobs`, the CLI's
+  `--threads` and rayon, and the tests' thread variants; the kernels become plain loops. This also
+  ends `par::Jobs`'s small allocations on every matmul and attention call, which break "allocated
+  once at load" ([spec/engine.md#memory](spec/engine.md#memory)). Keep the rule that threads split
+  by output row only ([spec/editions.md](spec/editions.md#determinism-rules)), so they can come
+  back without changing any bits. With an ADR.
+- [ ] **The f16 table as `[f32; 65536]`:** from `f16::table()` through every kernel, in place of a
+  `Vec<f32>` whose length the kernels check on every call (`assert`s, `try_into`).
 - [ ] **Tests:** everything in [spec/validation.md#tests](spec/validation.md#tests), up to the
   browsers (Phase 3). Left: *Real model, more*.
 
@@ -109,8 +118,7 @@ on them.
   the bench page and `run.js` move to a `validation` build of the `wasm-bindgen` API or go.
 - [ ] **Memory** as in [spec/engine.md#memory](spec/engine.md#memory): one KV slot, retrieved text kept, everything allocated
   once at load, the download streamed into it; a device that can't afford it fails on the boot
-  screen. Left from Phase 2: `par::Jobs` allocates its small slice lists on every matmul and
-  attention call; keep them in the state's buffers instead (or give one thread a path without them).
+  screen.
 - [ ] **Cross-platform check in CI:** native vs Node (WASM) vs headless Chrome and Firefox, same
   fingerprints. Safari checked by hand: Playwright's WebKit is a useful extra, but it isn't
   Safari.

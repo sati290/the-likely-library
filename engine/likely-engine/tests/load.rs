@@ -10,7 +10,7 @@ const TINY_SHA256: &str = "bc15ff1db532f867f1874c0d0461c26108e90b9e07cfb7ddbaf3b
 
 /// `bytes` loaded `chunk` bytes at a time.
 fn load(bytes: &[u8], chunk: usize) -> Loaded {
-    let mut l = Load::new(bytes.len()).unwrap();
+    let mut l = Load::new(vec![0; bytes.len()]);
     for c in bytes.chunks(chunk) {
         l.spare()[..c.len()].copy_from_slice(c);
         l.filled(c.len());
@@ -41,8 +41,7 @@ fn sha256_vector() {
 
 #[test]
 fn errors() {
-    assert_eq!(Load::new(usize::MAX).err(), Some(Error::Memory));
-    let mut l = Load::new(4).unwrap();
+    let mut l = Load::new(vec![0; 4]);
     l.spare()[..3].copy_from_slice(b"abc");
     l.filled(3);
     assert_eq!(l.spare().len(), 1);

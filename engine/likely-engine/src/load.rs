@@ -36,17 +36,14 @@ impl Loaded {
 }
 
 impl Load {
-    /// Allocates the buffer for a file of `len` bytes, once: `Error::Memory` if it can't.
-    pub fn new(len: usize) -> Result<Load, Error> {
-        // `try_reserve_exact` where `vec![0; len]` would abort.
-        let mut buf = Vec::new();
-        buf.try_reserve_exact(len).map_err(|_| Error::Memory)?;
-        buf.resize(len, 0);
-        Ok(Load {
+    /// A load of a file of `buf.len()` bytes into `buf`, allocated once by the caller (zeroed by
+    /// the allocator, which is free on fresh pages); its bytes are overwritten as the file comes.
+    pub fn new(buf: Vec<u8>) -> Load {
+        Load {
             buf,
             at: 0,
             sha: Sha256::new(),
-        })
+        }
     }
 
     /// The part not loaded yet, to write the next bytes into; then [`Load::filled`].

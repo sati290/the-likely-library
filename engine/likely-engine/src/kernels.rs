@@ -61,7 +61,14 @@ fn block_scale(x: &[f32]) -> (u16, f32) {
 
 #[inline(always)]
 pub fn scale_of(block: &[u8], f16: &[f32]) -> f32 {
-    f16[u16::from_le_bytes([block[0], block[1]]) as usize]
+    f16[scale_bits(block) as usize]
+}
+
+/// A Q8_0 block's f16 scale: its first two bytes, little-endian. Read as one array, so it compiles
+/// to one 16-bit load; from two indexed bytes it's two loads in WASM.
+#[inline(always)]
+fn scale_bits(block: &[u8]) -> u16 {
+    u16::from_le_bytes(*block.first_chunk::<2>().unwrap())
 }
 
 /// One Q8_0 row (packed 34-byte blocks) · a quantized vector (`xq`, its block scales `xd`): per
@@ -274,10 +281,9 @@ mod simd {
         bytemuck::cast(*b)
     }
 
-    /// The block's scale. One 16-bit load (WASM is little-endian): `from_le_bytes` would be two.
     #[inline(always)]
     fn scale(blk: &Block, f16: &F16) -> f32 {
-        f16[bytemuck::pod_read_unaligned::<u16>(&blk[..2]) as usize]
+        f16[scale_bits(blk) as usize]
     }
 
     /// The block's values `16·h..16·h + 16`.
