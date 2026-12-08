@@ -22,7 +22,7 @@ likely: the Likely Library's engine, natively
   likely compare A.logits.npy B.logits.npy
                                         compare two dumps (e.g. llama.cpp's Q8_0 and F32 runs)
   likely ppl GGUF SLICE.tokens.npy      bits per token as llama-perplexity computes them
-  likely bench GGUF                     ms/token at depths 16, 1024 and 4076
+  likely bench GGUF                     ms/token at depths 16, 1024 and 4076 (--batch: batched)
   likely fingerprint GGUF               logit fingerprint over greedy steps from token 0
   likely trace GGUF OUT                 token 0's intermediate tensors, for reference.py trace
   likely decode GGUF ADDRESS            the document at an address, to stdout
@@ -30,6 +30,7 @@ likely: the Likely Library's engine, natively
 
 Options: --threads N (default 1), --chunks N (ppl, default 4), --ctx N (ppl, default 4096),
 --steps N (fingerprint: default 4096; bench: default 20), --depth A,B,... (bench),
+--batch A,B,... (bench: tokens per forward pass, default 1),
 --cap N (decode, encode: the token cap, default 4096), --tokens (decode: one line per token).
 decode and encode report tokens, bits, the shortest address and the fingerprint on stderr.
 A GGUF whose token_embd is F32 runs on the F32 path, otherwise on the Q8_0 path.";
@@ -41,6 +42,7 @@ struct Args {
     ctx: usize,
     steps: Option<usize>,
     depths: Vec<usize>,
+    batches: Vec<usize>,
     cap: usize,
     tokens: bool,
 }
@@ -55,6 +57,7 @@ fn parse() -> Result<Option<Args>, lexopt::Error> {
         ctx: 4096,
         steps: None,
         depths: vec![16, 1024, 4076],
+        batches: vec![1],
         cap: CAP,
         tokens: false,
     };
@@ -67,20 +70,21 @@ fn parse() -> Result<Option<Args>, lexopt::Error> {
             Long("steps") => a.steps = Some(p.value()?.parse()?),
             Long("cap") => a.cap = p.value()?.parse()?,
             Long("tokens") => a.tokens = true,
-            Long("depth") => {
-                a.depths = p
-                    .value()?
-                    .string()?
-                    .split(',')
-                    .map(|v| v.parse().map_err(|e| format!("{v}: {e}")))
-                    .collect::<Result<_, _>>()?
-            }
+            Long("depth") => a.depths = list(p.value()?.string()?)?,
+            Long("batch") => a.batches = list(p.value()?.string()?)?,
             Short('h') | Long("help") => return Ok(None),
             Value(v) => a.pos.push(v.string()?),
             _ => return Err(arg.unexpected()),
         }
     }
     Ok(Some(a))
+}
+
+/// A comma-separated list of numbers.
+fn list(s: String) -> Result<Vec<usize>, String> {
+    s.split(',')
+        .map(|v| v.parse().map_err(|e| format!("{v}: {e}")))
+        .collect()
 }
 
 /// Threads through rayon. Any count gives the same bits (the engine splits only by rows/heads).
@@ -364,12 +368,19 @@ fn cmd_ppl(a: &Args) -> Result<(), String> {
 }
 
 fn cmd_bench(a: &Args) -> Result<(), String> {
+    if a.batches.contains(&0) {
+        return Err("--batch: at least 1".into());
+    }
     let buf = read(&a.pos[1])?;
     let par = pool(a.threads);
     let steps = a.steps.unwrap_or(20);
+    if steps == 0 {
+        return Err("--steps: at least 1".into());
+    }
+    let batch = a.batches.iter().max().copied().unwrap_or(1);
     let max = a.depths.iter().max().copied().unwrap_or(0) + steps;
     let m = open(&buf)?;
-    let mut st = m.state(max);
+    let mut st = m.batched_state(max, batch);
     println!(
         "{} path, {} thread(s), {steps} steps after each depth",
         m.name(),
@@ -377,21 +388,21 @@ fn cmd_bench(a: &Args) -> Result<(), String> {
     );
     // Any tokens in the vocabulary: speed doesn't depend on them.
     let vocab = m.cfg().vocab as u32;
-    let next = |t: u32| (t + 1) % vocab;
+    let tokens: Vec<u32> = (0..max as u32).map(|t| t % vocab).collect();
+    // Each batch size from the same depth, refilled each time: the cost per token grows with it.
     for &depth in &a.depths {
-        st.reset();
-        let mut t = 0u32;
-        for _ in 0..depth {
-            st.step(t, &*par);
-            t = next(t);
+        for &b in &a.batches {
+            st.reset();
+            for chunk in tokens[..depth].chunks(batch) {
+                st.step_batch(chunk, &*par);
+            }
+            let t0 = Instant::now();
+            for chunk in tokens[depth..depth + steps].chunks(b) {
+                st.step_batch(chunk, &*par);
+            }
+            let ms = t0.elapsed().as_secs_f64() * 1e3 / steps as f64;
+            println!("  depth {depth}, batch {b}: {ms:.2} ms/token");
         }
-        let t0 = Instant::now();
-        for _ in 0..steps {
-            st.step(t, &*par);
-            t = next(t);
-        }
-        let ms = t0.elapsed().as_secs_f64() * 1e3 / steps as f64;
-        println!("  depth {depth}: {ms:.2} ms/token");
     }
     Ok(())
 }

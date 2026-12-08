@@ -15,6 +15,8 @@ const TEXT: &str = "The library holds every text there is, and each one has an a
 /// numerics (then it's a new edition, docs/spec/editions.md#what-an-edition-is) or the tiny model.
 const FINGERPRINT: (u32, u32) = (0x45f8_9c1e, 102);
 
+#[path = "../../testdata/batched.rs"]
+mod batched;
 #[path = "../../testdata/npy.rs"]
 mod npy;
 
@@ -152,4 +154,15 @@ fn tokenizer_matches_llama_cpp() {
     // The merges were used, and the bytes come back.
     assert!(ids.len() < TEXT.len(), "{} tokens", ids.len());
     assert_eq!(t.decode(&ids), TEXT.as_bytes());
+}
+
+/// Batched logits equal one-token steps bit for bit (docs/spec/editions.md#determinism-rules), at
+/// batch sizes 1, 2, odd and full, each run over 40 tokens so batches start mid-document and cross
+/// one another's boundaries; also with the work split and run out of order.
+#[test]
+fn batched_matches_steps() {
+    let m = model();
+    let tokens = &forced(m.cfg().vocab)[..40];
+    let full = likely_engine::Encoder::BATCH;
+    batched::assert_batched_matches(&*m, tokens, &[1, 2, 5, full], &[&Serial, &Reversed]);
 }

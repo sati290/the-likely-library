@@ -65,11 +65,9 @@ Builds on Phase 1's crates ([spec/engine.md](spec/engine.md)), following [spec/c
 - [x] **Numerics:** [spec/editions.md#determinism-rules](spec/editions.md#determinism-rules), and
   the coder's f64 `exp` ported from `coder.js`.
 - [x] **GGUF loader:** Phase 1's own parser kept ([0025](decisions/0025-own-code-vs-crates.md)).
-- [ ] **Batched prefill** for find, safe by construction ([spec/editions.md](spec/editions.md#determinism-rules)):
-  matrix multiplies reuse each weight row across the batch, each dot product still `dot_row`'s
-  (SIMD included). **Test:** batched logits equal one-token steps bit for bit, at batch sizes 1,
-  2, odd and full, and across a batch boundary. **Measure:** ms/token against batch size, to pick
-  the batch size within the scratch budget ([spec/engine.md#memory](spec/engine.md#memory)).
+- [x] **Batched prefill** for find: [spec/engine.md#forward-pass](spec/engine.md#forward-pass),
+  [0010](decisions/0010-batching-safe.md); 16 tokens per batch, from
+  [records/batched-prefill.md](records/batched-prefill.md).
 - [ ] **Streaming load:** the GGUF streamed into pre-allocated memory, hashed with a streaming
   SHA-256 on the way.
 - [x] **Tokenizer:** [spec/model.md#tokenizer](spec/model.md#tokenizer),

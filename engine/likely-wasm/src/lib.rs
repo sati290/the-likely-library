@@ -2,10 +2,11 @@
 //! (`engine/web/`). One model and one state per instance, single-threaded. Phase 3 replaces this with
 //! `wasm-bindgen` and the worker.
 //!
-//! Protocol: `alloc(len)` returns where to write the GGUF; `load(ptr, len, max_ctx)` parses it and
-//! allocates the KV cache (0 on success); then `step(token)` returns a pointer to the logits
-//! (`vocab()` f32s), `reset()` starts a new document, `fingerprint(steps)` runs the greedy logit
-//! fingerprint from token 0 (the CLI's `likely fingerprint`).
+//! Protocol: `alloc(len)` returns where to write the GGUF; `load(ptr, len, max_ctx, batch)` parses
+//! it and allocates the KV cache and scratch for `batch` tokens at once (0 on success); then
+//! `step(token)` returns a pointer to the logits (`vocab()` f32s), `reset()` starts a new document,
+//! `fingerprint(steps)` runs the greedy logit fingerprint from token 0 (the CLI's `likely
+//! fingerprint`), and `prefill(n, batch)` runs `n` tokens in batches (find's batched prefill).
 
 use std::cell::UnsafeCell;
 
@@ -30,18 +31,19 @@ pub extern "C" fn alloc(len: usize) -> *mut u8 {
     vec![0u8; len].leak().as_mut_ptr()
 }
 
-/// Parses the GGUF at `ptr` and opens its model. 0 on success, 1 for a bad file, 2 for a model
-/// the engine can't run.
+/// Parses the GGUF at `ptr` and opens its model, with a state for `max_ctx` positions taking up
+/// to `batch` tokens at once (at least 1). 0 on success, 1 for a bad file, 2 for a model the
+/// engine can't run.
 ///
 /// # Safety
 /// `ptr` and `len` must come from one `alloc(len)` call.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn load(ptr: *const u8, len: usize, max_ctx: usize) -> u32 {
+pub unsafe extern "C" fn load(ptr: *const u8, len: usize, max_ctx: usize, batch: usize) -> u32 {
     // Safety: `ptr` came from `alloc(len)` and is never freed.
     let buf: &'static [u8] = unsafe { std::slice::from_raw_parts(ptr, len) };
     match likely_engine::open(buf) {
         Ok(m) => {
-            let st = m.state(max_ctx);
+            let st = m.batched_state(max_ctx, batch.max(1));
             unsafe { *ENGINE.0.get() = Some((m, st)) };
             0
         }
@@ -70,6 +72,28 @@ pub extern "C" fn step(token: u32) -> *const f32 {
 pub extern "C" fn fingerprint(steps: u32) -> u32 {
     let (fp, _last) = likely_engine::fingerprint(&mut *engine().1, steps as usize, &Serial);
     fp.0
+}
+
+/// Runs `n` more tokens (any: speed doesn't depend on them) in batches of `batch`, up to `load`'s.
+/// 0 on success, 1 for a bad batch; traps if the KV cache fills, as `step` does.
+#[unsafe(no_mangle)]
+pub extern "C" fn prefill(n: u32, batch: u32) -> u32 {
+    let st = &mut engine().1;
+    let batch = batch as usize;
+    if batch == 0 || batch > st.batch() {
+        return 1;
+    }
+    let mut tokens = vec![0u32; batch];
+    let mut left = n as usize;
+    while left > 0 {
+        let k = left.min(batch);
+        for (i, t) in tokens[..k].iter_mut().enumerate() {
+            *t = (left + i) as u32 % 1000 + 1;
+        }
+        st.step_batch(&tokens[..k], &Serial);
+        left -= k;
+    }
+    0
 }
 
 /// 1 if built with SIMD128 kernels.

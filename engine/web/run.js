@@ -1,7 +1,8 @@
 // WASM outside the browser (Deno):
 //   deno run --allow-read engine/web/run.js WASM GGUF fingerprint [STEPS]
 //   deno run --allow-read engine/web/run.js WASM GGUF bench [DEPTH,...]
-import { bench, loadEngine } from "./likely.js";
+//   deno run --allow-read engine/web/run.js WASM GGUF prefill [DEPTH,...] [BATCH,...]
+import { bench, benchPrefill, loadEngine } from "./likely.js";
 
 const [wasm, gguf, cmd = "fingerprint", arg] = Deno.args;
 if (cmd === "fingerprint") {
@@ -18,7 +19,16 @@ if (cmd === "fingerprint") {
   console.log(`${e.simd ? "SIMD" : "scalar"}, 1 thread, memory ${(e.memoryBytes() / 1e6).toFixed(1)} MB`);
   await bench(e, depths, steps, () => performance.now(),
     (d, ms) => console.log(`  depth ${d}: ${ms.toFixed(2)} ms/token`));
+} else if (cmd === "prefill") {
+  const depths = (arg ?? "16,1024").split(",").map(Number);
+  const batches = (Deno.args[4] ?? "1,2,4,8,16,32").split(",").map(Number);
+  const steps = 128;
+  const maxCtx = Math.max(...depths) + steps;
+  const e = await loadEngine(await Deno.readFile(wasm), await Deno.readFile(gguf), maxCtx, Math.max(...batches));
+  console.log(`${e.simd ? "SIMD" : "scalar"}, 1 thread, ${steps} tokens after each depth`);
+  await benchPrefill(e, depths, batches, steps, () => performance.now(),
+    (d, b, ms) => console.log(`  depth ${d}, batch ${b}: ${ms.toFixed(2)} ms/token`));
 } else {
-  console.error("commands: fingerprint [STEPS], bench [DEPTHS]");
+  console.error("commands: fingerprint [STEPS], bench [DEPTHS], prefill [DEPTHS] [BATCHES]");
   Deno.exit(1);
 }

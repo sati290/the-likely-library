@@ -4,6 +4,8 @@
 
 use likely_engine::{End, Model, Serial, fingerprint, open};
 
+#[path = "../../testdata/batched.rs"]
+mod batched;
 #[path = "../../testdata/codec.rs"]
 mod codec;
 #[path = "../../testdata/weights.rs"]
@@ -118,4 +120,22 @@ fn round_trips() {
     // Then exactly at the cap: no end-of-text.
     let n = round_trip(&*m, 256, TEXT);
     assert_eq!(round_trip(&*m, n, TEXT), n);
+}
+
+/// Batched logits equal one-token steps bit for bit on the real model, whose matrices take
+/// several tiles per batch (`kernels::matmul`): batch sizes 1, 2, odd and full over 40 tokens of
+/// [`TEXT`], so batches cross one another's boundaries; natively also on threads.
+#[test]
+#[ignore = "needs the 135M Q8_0 GGUF"]
+fn batched_matches_steps() {
+    let m = model();
+    let mut tokens = vec![0];
+    m.tokenizer().unwrap().encode(TEXT, &mut tokens);
+    tokens.truncate(40);
+    #[cfg(not(target_family = "wasm"))]
+    let pars: &[&dyn likely_engine::Parallel] = &[&Serial, &Threads];
+    #[cfg(target_family = "wasm")]
+    let pars: &[&dyn likely_engine::Parallel] = &[&Serial];
+    let full = likely_engine::Encoder::BATCH;
+    batched::assert_batched_matches(&*m, &tokens, &[1, 2, 7, full], pars);
 }

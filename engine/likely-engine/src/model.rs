@@ -55,13 +55,13 @@ pub trait Model<'a>: Send + Sync + sealed::Sealed<'a> {
     /// [`Error::Unsupported`] for a model without a tokenizer (with `validation` only).
     fn decoder(&self, cap: usize) -> Result<Decoder<'a>, Error> {
         check_cap(self.config(), cap)?;
-        Decoder::new(self.new_state(cap), cap).ok_or(Error::Unsupported)
+        Decoder::new(self.new_state(cap, 1), cap).ok_or(Error::Unsupported)
     }
 
     /// An encoder for texts of at most `cap` tokens, as [`Model::decoder`].
     fn encoder(&self, cap: usize) -> Result<Encoder<'a>, Error> {
         check_cap(self.config(), cap)?;
-        Encoder::new(self.new_state(cap), cap).ok_or(Error::Unsupported)
+        Encoder::new(self.new_state(cap, Encoder::BATCH.min(cap)), cap).ok_or(Error::Unsupported)
     }
 
     /// The model's shape.
@@ -77,10 +77,17 @@ pub trait Model<'a>: Send + Sync + sealed::Sealed<'a> {
         self.shared_tokenizer()
     }
 
-    /// The raw forward pass: a new state at position 0, with a KV cache for `max_ctx` positions.
+    /// The raw forward pass: a new state at position 0, with a KV cache for `max_ctx` positions,
+    /// one token at a time.
     #[cfg(feature = "validation")]
     fn state(&self, max_ctx: usize) -> Box<dyn State + 'a> {
-        self.new_state(max_ctx)
+        self.new_state(max_ctx, 1)
+    }
+
+    /// [`Model::state`] taking batches of up to `batch` tokens (`State::step_batch`).
+    #[cfg(feature = "validation")]
+    fn batched_state(&self, max_ctx: usize, batch: usize) -> Box<dyn State + 'a> {
+        self.new_state(max_ctx, batch)
     }
 }
 
@@ -102,7 +109,8 @@ pub(crate) mod sealed {
     pub trait Sealed<'a> {
         fn config(&self) -> &Config;
         fn shared_tokenizer(&self) -> Option<&Tokenizer>;
-        fn new_state(&self, max_ctx: usize) -> Box<dyn State + 'a>;
+        /// Scratch for `batch` tokens at once (at least 1).
+        fn new_state(&self, max_ctx: usize, batch: usize) -> Box<dyn State + 'a>;
     }
 
     pub trait SealedState {

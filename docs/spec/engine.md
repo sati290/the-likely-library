@@ -14,7 +14,7 @@ which crates: [0025](../decisions/0025-own-code-vs-crates.md).
 |---|---|---|
 | `likely-engine` | `no_std` + `alloc` | GGUF parsing, kernels, forward pass, KV cache, tokenizer, coder, the API. One dependency: `num-bigint` (with `num-integer` and `num-traits`), for the coder. Feature `validation`: the raw forward pass and the tools' hooks |
 | `likely-cli` | native binary (`likely`) | `info`, `logits`, `compare`, `ppl`, `bench`, `fingerprint`, `trace`, `decode`, `encode`. Uses `rayon` and `lexopt` |
-| `likely-wasm` | `cdylib` | The WASM build: raw `extern "C"` exports for the bench page. Status: planned (Phase 3): `wasm-bindgen` and the worker |
+| `likely-wasm` | `cdylib` | The WASM build: raw `extern "C"` exports for the bench page and the Deno runner (one-token steps, the fingerprint, a batched prefill). Status: planned (Phase 3): `wasm-bindgen` and the worker |
 
 Source layout (`likely-engine/src`), one file per struct or trait:
 
@@ -50,9 +50,15 @@ Llama, as llama.cpp computes it for these files ([model.md](model.md)). `x` is t
 The **F32 path** (native only, for validation) is the same steps on the F32 GGUF with no
 quantization anywhere: plain f32 matvecs and an f32 KV cache.
 
-**Batched prefill** (Status: planned (Phase 2)): matrix multiplies reuse each weight row across the
-batch, each dot product still `dot_row`'s (SIMD included); the rules in
-[editions.md#determinism-rules](editions.md#determinism-rules).
+**Batched prefill** (find; the rules in [editions.md#determinism-rules](editions.md#determinism-rules)):
+the Q8_0 path runs up to a batch of tokens per call, one row per token in every buffer, and a
+one-token step is a batch of one. Every row-wise step above (embedding, RMSNorm, quantization,
+RoPE at each token's position, SwiGLU, residual adds) runs per token. Matrix multiplies take the
+batch's rows together: each thread's rows go in tiles of 32 KB of weights, and every token of the
+batch runs the matvec kernel over a tile before the next, so each value is the one-token matvec's.
+Attention stores the whole batch's K and V first; then each head (a job for threads) runs the
+batch's tokens in turn, token i over positions 0..=pos + i, with the one-token kernels. The encoder runs 16 tokens per batch
+(`Encoder::BATCH`); the decoder, one. The F32 path takes a batch one token at a time.
 
 ## Kernels and operation order
 
@@ -129,8 +135,9 @@ Status: planned (Phase 3). Why: [0026](../decisions/0026-memory-budget.md).
 
 - **Budget: 200 MB peak:** weights, one KV slot and scratch together. 135M Q8_0 takes
   144.8 + 50.1 = 194.9 MB before scratch, so scratch gets ~5 MB. A one-token step needs well under
-  1 MB (logits are 49,152 × 4 bytes = 0.2 MB). Batched find is sized to fit (full logits alone are
-  0.2 MB per token in the batch).
+  1 MB (logits are 49,152 × 4 bytes = 0.2 MB). An encoder's batch of 16 takes 3.67 MB of scratch
+  (229 KB per token, 0.2 MB of it logits): measurements in
+  [records/batched-prefill.md](../records/batched-prefill.md).
 - **Allocated once at load:** weights plus one KV slot. A device that can't afford it fails on the
   boot screen, not mid-document.
 - **One KV slot:** only the current document keeps decoder state; opening another document reuses
@@ -167,14 +174,16 @@ so the CLI and the app share them. Pages are the app's business, not the engine'
   fingerprint). Control tokens other than end-of-text (ids 1–16) give their text.
 - **`Encoder`** (text → address, find): `start(text)` tokenizes the text and appends end-of-text
   unless it has cap tokens; more is `Error::TooLong { tokens }`. Then `step(par, max)` codes up to
-  `max` tokens per call, so the worker can report progress (`progress()`) and stop between calls.
+  `max` tokens per call, in batches of up to 16 ([#forward-pass](#forward-pass)), so the worker can
+  report progress (`progress()`) and stop between calls.
   The last call returns `Found`: the shortest address, the token count, and `dropped` if bytes no
   token has were left out.
 - **`Error`**: `File` (not a GGUF we read), `Unsupported` (a model we can't run), `Cap`,
   `TooLong { tokens }`. No parser detail; `likely info` shows it.
 - **`validation` feature** (the CLI, the tests, the bench build; never the app's WASM): the F32
   path; `Model::state(max_ctx)`, the raw forward pass as a `State` (`step(token, par) -> logits`,
-  `reset`, `step_traced` on the Q8_0 path for `likely trace`); `Model::cfg`; `Model::tokenizer()`,
+  `reset`, `step_traced` on the Q8_0 path for `likely trace`), and `Model::batched_state(max_ctx,
+  batch)`, whose `step_batch(tokens, par)` returns one row of logits per token; `Model::cfg`; `Model::tokenizer()`,
   `None` for a GGUF whose tokenizer we can't read (slots are then `Error::Unsupported`);
   `fingerprint`; and the `gguf` module. Decoders and encoders run on the same states inside, as
   `Box<dyn State>`: one virtual call per token; the forward pass stays monomorphized within each
