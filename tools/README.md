@@ -197,6 +197,21 @@ R2_SECRET_ACCESS_KEY=…                       #   Object Read & Write on the tw
 The token is made by hand in the dashboard (R2 → Manage API tokens → Object Read & Write, applied
 to `likely-editions` and `likely-sources`); the locks stop it overwriting or deleting anything. CI gets `LIKELY_R2_URL` as a repository variable.
 
+## `check_docs.py`: links and indexes
+
+Checks the rules in [CLAUDE.md](../CLAUDE.md) that a script can: every relative Markdown link and
+`#anchor` resolves, every `docs/…md#anchor` cited in code or config resolves, and every file under
+`docs/` is listed in its folder's `README.md` (`CLAUDE.md` for `docs/` itself). Standard library
+only; run it from anywhere, with any Python 3:
+
+```sh
+python tools/check_docs.py
+```
+
+It prints one line per problem and exits 1 if there are any. CI runs it on every pull request
+(`.github/workflows/docs.yml`), and a Claude Code Stop hook (`.claude/hooks/check_docs.py`) runs it
+at the end of each turn when `docs/` differs from `origin/main`, sending any problems back to Claude.
+
 ## The Python environment
 
 `tools/` is a uv project (`pyproject.toml`, `uv.lock`, `.python-version`): llama.cpp's converter

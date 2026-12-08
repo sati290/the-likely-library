@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "command": "for py in python3 python; do \"$py\" -c '' 2>/dev/null && exec \"$py\" \"$CLAUDE_PROJECT_DIR/.claude/hooks/check_docs.py\"; done; echo 'docs check hook: no python3 or python on PATH' >&2",
+            "timeout": 60,
+            "statusMessage": "Checking docs links and indexes"
+          }
+        ]
+      }
+    ]
+  }
+}

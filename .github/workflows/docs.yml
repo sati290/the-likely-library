@@ -1,0 +1,20 @@
+# The docs' links and indexes (tools/README.md#check_docspy-links-and-indexes). Runs on every pull
+# request, since code comments cite docs paths too; it takes a few seconds.
+name: docs
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 tools/check_docs.py
