@@ -97,6 +97,12 @@ on them.
 - [ ] `wasm32` build with SIMD128; threads optional, splitting matmuls by output row.
 - [ ] **The worker** and its protocol ([spec/engine.md#worker](spec/engine.md#worker)), on the `wasm-bindgen` build of the
   engine without the `validation` feature ([spec/engine.md#api](spec/engine.md#api)).
+- [ ] **The WASM API finalized:** `likely-wasm`'s raw `extern "C"` exports (the spike's, for the
+  bench page and `engine/web/run.js`) replaced or retired. **Decide first:** who owns the
+  weights' buffer (today it's leaked, so a load that fails to parse keeps it and leaves the
+  instance able to load again: a terminal failed state, freeing it on failure, or a model that
+  owns its bytes); whether a failed load retries in the same instance or a new one; and whether
+  the bench page and `run.js` move to a `validation` build of the `wasm-bindgen` API or go.
 - [ ] **Memory** as in [spec/engine.md#memory](spec/engine.md#memory): one KV slot, retrieved text kept, everything allocated
   once at load, the download streamed into it; a device that can't afford it fails on the boot
   screen.
