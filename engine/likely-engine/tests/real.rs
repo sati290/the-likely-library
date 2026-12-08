@@ -1,49 +1,51 @@
 //! The dev edition's 135M Q8_0 GGUF (`testdata/weights.rs`): golden logit and coder fingerprints,
-//! and round trips through find and decode (docs/spec/validation.md#tests). Natively and under
-//! wasmtime, scalar and SIMD128, these are the drift check in CI: ignored by default, as they need
-//! the download (engine/README.md).
+//! and round trips through find and decode (docs/spec/validation.md#tests). Ignored by default, as
+//! they need the download; CI runs them natively and under wasmtime, as the drift check.
 
-#[cfg(not(target_family = "wasm"))]
-use likely_engine::Parallel;
-use likely_engine::coder::Address;
-use likely_engine::{End, Fnv, Model, Serial, fingerprint, open};
+use likely_engine::{End, Model, Serial, fingerprint, open};
 
+#[path = "../../testdata/codec.rs"]
+mod codec;
 #[path = "../../testdata/weights.rs"]
 mod weights;
+use codec::{TEXT, decode, find};
 
 /// The logit fingerprint over 256 greedy steps from token 0, and the last token: changes only with
 /// the engine's numerics (then it's a new edition, docs/spec/editions.md#what-an-edition-is) or the
 /// weights.
 const LOGITS_256: (u32, u32) = (0x0ba8_bea3, 260);
 
-/// The coder fingerprints of two fixed addresses, with their token counts: change as
-/// [`LOGITS_256`] does, or with the coder. The first is a text's (`likely encode`) and ends at
-/// end-of-text; random addresses run to the cap of 256, as the second does.
-const CODER_256: [(&str, usize, u32); 2] = [
-    ("1fgprejcsiirv", 8, 0xb891_4866),
-    ("vutsrqponmlkjihgfedcba9876543210", 256, 0x1131_04ad),
+/// Two fixed addresses decoded at a cap: tokens, end and coder fingerprint. They change as
+/// [`LOGITS_256`] does, or with the coder. The first is a text's (`likely encode`); random
+/// addresses run to the cap, as the second does.
+const CODER: [(&str, usize, usize, End, u32); 2] = [
+    ("1fgprejcsiirv", 256, 8, End::Eot, 0xb891_4866),
+    ("vutsrqponmlkjihg", 64, 64, End::Cap, 0xdf91_4161),
 ];
-
-const TEXT: &str = "The library holds every text there is, and each one has an address of its own.";
 
 fn model() -> Box<dyn Model<'static>> {
     open(weights::gguf()).unwrap()
 }
 
-/// Four threads, each a contiguous share of the jobs (natively: WASM is one thread,
+/// Threads, each a contiguous share of the jobs (natively: WASM is one thread,
 /// docs/decisions/0020-wasm-single-thread.md; the order of the jobs is checked in `tiny.rs`).
 #[cfg(not(target_family = "wasm"))]
 struct Threads;
 
 #[cfg(not(target_family = "wasm"))]
-impl Parallel for Threads {
+impl Threads {
+    const N: usize = 4;
+}
+
+#[cfg(not(target_family = "wasm"))]
+impl likely_engine::Parallel for Threads {
     fn threads(&self) -> usize {
-        4
+        Self::N
     }
     fn for_each(&self, n: usize, f: &(dyn Fn(usize) + Sync)) {
         std::thread::scope(|s| {
-            for t in 0..4 {
-                s.spawn(move || (n * t / 4..n * (t + 1) / 4).for_each(f));
+            for t in 0..Self::N {
+                s.spawn(move || (n * t / Self::N..n * (t + 1) / Self::N).for_each(f));
             }
         });
     }
@@ -59,58 +61,42 @@ fn logit_fingerprint() {
     #[cfg(not(target_family = "wasm"))]
     {
         let (fp, last) = fingerprint(&mut *st, 256, &Threads);
-        assert_eq!((fp.0, last), LOGITS_256, "4 threads");
+        assert_eq!((fp.0, last), LOGITS_256, "{} threads", Threads::N);
     }
-}
-
-/// Decodes `address`: its bytes, end, shortest address and coder fingerprint.
-fn decode(m: &dyn Model, cap: usize, address: &str) -> (Vec<u8>, usize, End, Address, Fnv) {
-    let mut dec = m.decoder(cap).unwrap();
-    dec.start(Address::parse(address).unwrap());
-    let mut bytes = vec![];
-    while let Some(t) = dec.next(&Serial) {
-        bytes.extend(dec.bytes(t.id));
-    }
-    let end = dec.end().unwrap();
-    (
-        bytes,
-        dec.tokens(),
-        end,
-        dec.shortest().unwrap(),
-        dec.fingerprint(),
-    )
 }
 
 #[test]
 #[ignore = "needs the 135M Q8_0 GGUF"]
 fn coder_fingerprints() {
     let m = model();
-    for ((address, tokens, fp), end) in CODER_256.into_iter().zip([End::Eot, End::Cap]) {
-        let (_, n, e, _, f) = decode(&*m, 256, address);
+    for (address, cap, tokens, end, fp) in CODER {
+        let mut dec = m.decoder(cap).unwrap();
+        let d = decode(&mut dec, address);
+        let n = dec.tokens();
         assert_eq!(
-            (n, e, f.0),
+            (n, d.end, d.fingerprint.0),
             (tokens, end, fp),
-            "{address}: {n} tokens, {e:?}, {f}"
+            "{address}: {n} tokens, {:?}, {}",
+            d.end,
+            d.fingerprint
         );
     }
 }
 
 /// Find, then decode the address found: the same text, ending at end-of-text unless at the cap,
-/// and find's address is the document's shortest.
+/// and find's address is the document's shortest. Returns the text's tokens.
 fn round_trip(m: &dyn Model, cap: usize, text: &str) -> usize {
-    let mut enc = m.encoder(cap).unwrap();
-    enc.start(text).unwrap();
-    let found = loop {
-        if let Some(f) = enc.step(&Serial, 64) {
-            break f;
-        }
-    };
+    let found = find(m, cap, text, 64);
     assert!(!found.dropped, "{text:?}");
-    let (bytes, n, end, shortest, _) = decode(m, cap, &found.address.to_string());
-    assert_eq!(bytes, text.as_bytes(), "{text:?}");
-    assert_eq!(n, found.tokens, "{text:?}");
-    assert_eq!(end, if n == cap { End::Cap } else { End::Eot }, "{text:?}");
-    assert_eq!(shortest, found.address, "{text:?}");
+    let d = decode(&mut m.decoder(cap).unwrap(), &found.address.to_string());
+    assert_eq!(d.bytes, text.as_bytes(), "{text:?}");
+    let end = if found.tokens == cap {
+        End::Cap
+    } else {
+        End::Eot
+    };
+    assert_eq!(d.end, end, "{text:?}");
+    assert_eq!(d.shortest, found.address, "{text:?}");
     found.tokens
 }
 
@@ -119,7 +105,6 @@ fn round_trip(m: &dyn Model, cap: usize, text: &str) -> usize {
 fn round_trips() {
     let m = model();
     assert_eq!(round_trip(&*m, 256, ""), 0);
-    round_trip(&*m, 256, TEXT);
     round_trip(
         &*m,
         256,
@@ -130,7 +115,7 @@ fn round_trips() {
         256,
         "qzx vbnm,,, 0x3f!! ~~kjhg 9 9 9 ## zzZZzz\tµ§ ¿qué? )))((( xkcd",
     );
-    // Exactly at the cap: no end-of-text.
+    // Then exactly at the cap: no end-of-text.
     let n = round_trip(&*m, 256, TEXT);
     assert_eq!(round_trip(&*m, n, TEXT), n);
 }

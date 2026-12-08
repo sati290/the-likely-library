@@ -3,13 +3,10 @@
 # (docs/spec/validation.md#tests).
 name: engine
 
-# On pull requests, and nightly on main. Not on each push to main: that would rerun what its PR ran,
-# if the PR was up to date with main before merging. Every pull request starts it, so that the
-# `engine` job (the one to require in branch protection) always reports; the build and tests run
-# only when the PR touches the engine, the edition records or the download. The nightly run checks
-# main as merged, and saves on main the caches every pull request can then read (the Rust build's
-# and the GGUF; a pull request's own caches are its alone). It builds and tests only when those
-# paths changed since the last successful nightly run; by hand (workflow_dispatch), always.
+# When it builds and tests: engine/README.md#building-and-testing. Every pull request starts it, so
+# that the `engine` job (the one to require in branch protection) always reports. Nightly rather
+# than on each push to main, which would mostly rerun what the PR ran; the nightly run also saves
+# on main the caches every pull request can read (a pull request's own are its alone).
 on:
   pull_request:
   schedule:
@@ -60,7 +57,7 @@ jobs:
               base=$(gh run list --workflow engine.yml --event schedule --branch main --status success \
                 --limit 1 --json headSha --jq '.[0].headSha // empty')
               echo "last successful nightly run: ${base:-none}"
-              git cat-file -e "${base:-none}^{commit}" 2>/dev/null || base= ;;
+              [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null || base= ;;
             *) base= ;;
           esac
           if [ -z "$base" ] || git diff --name-only "$base" HEAD |
@@ -84,17 +81,12 @@ jobs:
       - uses: bytecodealliance/actions/wasmtime/setup@v1
         with:
           version: v${{ env.WASMTIME_VERSION }}
-      # The real-model tests' GGUF (engine/testdata/weights.rs), cached under its pinned hash: R2 is
-      # read only when the hash changes. `download` checks the hash, of a cached file too.
-      - name: Weights (pinned hash)
-        id: gguf
-        working-directory: .
-        run: |
-          python3 -c 'import tomllib; r = tomllib.load(open("editions/dev.toml", "rb")); print("sha256=" + next(g["sha256"] for g in r["gguf"] if g["name"] == "SmolLM2-135M-Q8_0"))' >> "$GITHUB_OUTPUT"
+      # The real-model tests' GGUF (engine/testdata/weights.rs), cached with the edition record: R2
+      # is read only when the record changes. `download` checks the pinned hash, of a cached file too.
       - uses: actions/cache@v6
         with:
           path: .cache/weights/SmolLM2-135M-Q8_0.gguf
-          key: gguf-${{ steps.gguf.outputs.sha256 }}
+          key: gguf-${{ hashFiles('editions/dev.toml') }}
       - name: Weights (download)
         working-directory: .
         run: python3 tools/weights.py download SmolLM2-135M-Q8_0
@@ -121,12 +113,20 @@ jobs:
       # The API as the app gets it: the workspace run above has `validation` on (the CLI needs it).
       - name: Test (engine without validation)
         run: cargo test --release -p likely-engine --test codec
-      - name: Test (WASM, scalar)
-        run: cargo test --release -p likely-engine --features validation --target wasm32-wasip1 -- --include-ignored
-      - name: Test (WASM, SIMD128)
-        run: cargo test --release -p likely-engine --features validation --target wasm32-wasip1 --target-dir target/simd -- --include-ignored
-        env:
-          RUSTFLAGS: -C target-feature=+simd128
+      # Both at once: wasmtime runs one test at a time, so each run alone keeps one core busy.
+      - name: Test (WASM, scalar and SIMD128)
+        run: |
+          test="cargo test --release -p likely-engine --features validation --target wasm32-wasip1"
+          $test -- --include-ignored > "$RUNNER_TEMP/scalar.log" 2>&1 & scalar=$!
+          RUSTFLAGS="-C target-feature=+simd128" $test --target-dir target/simd -- --include-ignored \
+            > "$RUNNER_TEMP/simd.log" 2>&1 & simd=$!
+          wait $scalar && s=0 || s=$?
+          wait $simd && d=0 || d=$?
+          for run in scalar simd; do
+            echo "::group::WASM, $run"; cat "$RUNNER_TEMP/$run.log"; echo "::endgroup::"
+          done
+          echo "scalar: exit $s, SIMD128: exit $d"
+          [ $s = 0 ] && [ $d = 0 ]
 
   # The check to require: passes when `check` passed or was skipped (no engine changes), fails
   # otherwise. Branch protection can't require `check` itself, since a skipped job never passes.

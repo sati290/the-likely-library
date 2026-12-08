@@ -3,10 +3,13 @@
 //! encoders never affect one another (docs/spec/validation.md#tests).
 
 use likely_engine::coder::Address;
-use likely_engine::{Decoder, EOT, End, Error, Fnv, Found, Model, Serial, open};
+use likely_engine::{EOT, End, Error, Fnv, Model, Serial, open};
+
+#[path = "../../testdata/codec.rs"]
+mod codec;
+use codec::{Doc, TEXT, decode, find};
 
 const GGUF: &[u8] = include_bytes!("../../testdata/tiny.gguf");
-const TEXT: &str = "The library holds every text there is, and each one has an address of its own.";
 
 /// The coder fingerprints of two fixed addresses (one ends at end-of-text, one at a cap of 256):
 /// change only with the engine's numerics, the coder or the tiny model (docs/spec/validation.md#tests).
@@ -17,51 +20,6 @@ const GOLDEN: [(&str, usize, u32); 2] = [
 
 fn model() -> Box<dyn Model<'static>> {
     open(GGUF).unwrap()
-}
-
-/// A whole decoded document.
-#[derive(Debug, PartialEq)]
-struct Doc {
-    ids: Vec<u32>,
-    bytes: Vec<u8>,
-    end: End,
-    shortest: Address,
-    fingerprint: Fnv,
-}
-
-fn decode(dec: &mut Decoder, address: &str) -> Doc {
-    dec.start(Address::parse(address).unwrap());
-    let (mut ids, mut bytes) = (vec![], vec![]);
-    while let Some(t) = dec.next(&Serial) {
-        assert!(t.freq >= 1 && (t.freq as u64) < t.total);
-        ids.push(t.id);
-        bytes.extend(dec.bytes(t.id));
-    }
-    assert_eq!(dec.next(&Serial), None, "after the end");
-    let end = dec.end().unwrap();
-    // End-of-text is returned, and not counted.
-    assert_eq!(ids.last() == Some(&EOT), end == End::Eot);
-    assert_eq!(dec.tokens(), ids.len() - (end == End::Eot) as usize);
-    Doc {
-        ids,
-        bytes,
-        end,
-        shortest: dec.shortest().unwrap(),
-        fingerprint: dec.fingerprint(),
-    }
-}
-
-fn find(m: &dyn Model, cap: usize, text: &str, chunk: usize) -> Found {
-    let mut enc = m.encoder(cap).unwrap();
-    let steps = enc.start(text).unwrap();
-    for i in 1.. {
-        if let Some(f) = enc.step(&Serial, chunk) {
-            assert_eq!(enc.progress(), (0, 0), "idle after");
-            return f;
-        }
-        assert_eq!(enc.progress(), (i * chunk, steps));
-    }
-    unreachable!()
 }
 
 /// Addresses from an LCG's high bits, as base32.

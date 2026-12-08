@@ -91,8 +91,8 @@ Fast tests run on every change with no download; the rest need the real GGUF.
 - **Real model** (`likely-engine/tests/real.rs`, ignored by default; the GGUF from
   `engine/testdata/weights.rs`): natively and under wasmtime, scalar and SIMD128: the golden logit
   fingerprint over 256 greedy steps (natively also on 4 threads); golden coder fingerprints for
-  two fixed addresses at a cap of 256 (a text's, which ends at end-of-text, and a random one,
-  which runs to the cap); round trips through find and decode (empty, English, Unicode,
+  two fixed addresses (a text's, which ends at end-of-text, and a random one, which runs to a cap
+  of 64); round trips through find and decode (empty, English, Unicode,
   gibberish, and a text exactly at the cap).
 - **Real model, more** (Status: planned (Phase 2)): the spike's criteria 1–3
   ([records/engine-spike.md](../records/engine-spike.md)) as regression tests on fewer tokens,
@@ -100,10 +100,10 @@ Fast tests run on every change with no download; the rest need the real GGUF.
   4,096 tokens.
 - **Drift check in CI:** the `check` job runs the ignored tests too (the real model's and the
   tokenizer vectors), natively and under wasmtime, on the 135M Q8_0 GGUF from R2
-  (`LIKELY_R2_URL`, a repository variable), cached under its pinned hash; on pull requests, and
-  nightly on main when the engine changed (which also saves the caches on main, for every pull
-  request to read). An intended change to
-  the numerics updates the golden values in the same commit. Why: [0033](../decisions/0033-drift-check-in-test-steps.md).
+  (`LIKELY_R2_URL`, a repository variable), cached; when it runs:
+  [engine/README.md](../../engine/README.md#building-and-testing). An intended change to the
+  numerics updates the golden values in the same commit. Why:
+  [0033](../decisions/0033-drift-check-in-test-steps.md).
 - **Everywhere the same** (Status: planned (Phase 3)): the golden fingerprints natively, in Node
   and in headless Chrome and Firefox in CI (Safari by hand; Playwright's WebKit helps but isn't
   Safari); 1 and N threads.

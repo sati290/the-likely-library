@@ -1,5 +1,4 @@
 # The engine's tests under a WASM runtime (docs/spec/validation.md): wasmtime, pinned as in engine/README.md.
-# The repo's root is readable, relative to the package (the tests' working directory), for the
-# real-model tests' GGUF in .cache/weights/ (testdata/weights.rs).
+# `--dir`: the repo's root, for the real-model tests' GGUF (testdata/weights.rs).
 [target.wasm32-wasip1]
 runner = ["wasmtime", "--dir=../.."]
