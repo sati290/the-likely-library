@@ -2,6 +2,7 @@
 //! against llama.cpp's logits on the same file, and its logit fingerprint, natively and in WASM
 //! (docs/spec/validation.md#tiny-test-model). Also its tokenizer, against llama.cpp's tokens for the same text.
 
+use likely_engine::par::Reversed;
 use likely_engine::{Fnv, Model, Parallel, Serial, State, argmax, fingerprint, open};
 
 const GGUF: &[u8] = include_bytes!("../../testdata/tiny.gguf");
@@ -21,23 +22,7 @@ mod batched;
 mod npy;
 
 /// Jobs in reverse order, as if split over four threads: the bits must not change.
-struct Reversed;
-
-impl Parallel for Reversed {
-    fn threads(&self) -> usize {
-        4
-    }
-    fn for_each(
-        &self,
-        parts: &mut [&mut [f32]],
-        per: usize,
-        f: &(dyn Fn(usize, &mut [&mut [f32]]) + Sync),
-    ) {
-        for (j, p) in parts.chunks_mut(per).enumerate().rev() {
-            f(j, p);
-        }
-    }
-}
+const REVERSED: Reversed = Reversed(4);
 
 fn model() -> Box<dyn Model<'static>> {
     open(GGUF).unwrap()
@@ -127,7 +112,7 @@ fn forced_fingerprint() {
     assert!(top >= 32, "{top} distinct predictions");
     assert_eq!(fp, FORCED_FINGERPRINT, "{fp:08x}");
     assert_eq!(
-        forced_run(&mut *st, &tokens, &Reversed).0,
+        forced_run(&mut *st, &tokens, &REVERSED).0,
         FORCED_FINGERPRINT
     );
 }
@@ -139,7 +124,7 @@ fn golden_fingerprint() {
     let (fp, last) = fingerprint(&mut *st, 256, &Serial);
     assert_eq!((fp.0, last), FINGERPRINT, "{:08x}", fp.0);
     // Again after a reset, and with the work split and run out of order.
-    let (fp, last) = fingerprint(&mut *st, 256, &Reversed);
+    let (fp, last) = fingerprint(&mut *st, 256, &REVERSED);
     assert_eq!((fp.0, last), FINGERPRINT);
 }
 
@@ -169,5 +154,5 @@ fn batched_matches_steps() {
     let m = model();
     let tokens = &forced(m.cfg().vocab)[..40];
     let full = likely_engine::Encoder::BATCH;
-    batched::assert_batched_matches(&*m, tokens, &[1, 2, 5, full], &[&Serial, &Reversed]);
+    batched::assert_batched_matches(&*m, tokens, &[1, 2, 5, full], &[&Serial, &REVERSED]);
 }

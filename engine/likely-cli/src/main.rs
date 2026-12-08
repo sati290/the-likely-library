@@ -13,6 +13,7 @@ use std::time::Instant;
 use files::{check_tokens, load, read_dump, read_tokens};
 use likely_engine::coder::Address;
 use likely_engine::gguf::{Gguf, Value, type_name};
+use likely_engine::par::Job;
 use likely_engine::{CAP, End, Error, Fnv, Model, Parallel, Serial};
 
 const USAGE: &str = "\
@@ -95,19 +96,10 @@ impl Parallel for Pool {
     fn threads(&self) -> usize {
         self.0.current_num_threads()
     }
-    fn for_each(
-        &self,
-        parts: &mut [&mut [f32]],
-        per: usize,
-        f: &(dyn Fn(usize, &mut [&mut [f32]]) + Sync),
-    ) {
+    fn for_each(&self, jobs: &mut [&mut [&mut [f32]]], f: &Job) {
         use rayon::prelude::*;
-        self.0.install(|| {
-            parts
-                .par_chunks_mut(per)
-                .enumerate()
-                .for_each(|(j, p)| f(j, p))
-        });
+        self.0
+            .install(|| jobs.par_iter_mut().enumerate().for_each(|(j, p)| f(j, p)));
     }
 }
 

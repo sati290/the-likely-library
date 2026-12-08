@@ -11,7 +11,7 @@ use super::{Config, State};
 use crate::gguf::{Q8_0_BYTES, QK};
 use crate::kernels::{self, Q8Vec};
 use crate::math;
-use crate::par::Parallel;
+use crate::par::{Jobs, Parallel};
 use crate::tokenizer::Tokenizer;
 
 /// A Q8_0 state's buffers: a KV cache for `max_ctx` positions, the position, and scratch for
@@ -164,19 +164,9 @@ impl Q8Weights<'_> {
         let kbytes = bph * Q8_0_BYTES;
         let (pos, qq, kv, f16) = (st.pos, &st.qq, &st.kv, &self.f16);
         // Head h's job: its scores att[h·max_ctx..][..max_ctx], then each token's o[h·hd..][..hd].
-        let mut parts: Vec<&mut [f32]> = (0..c.n_head * (n + 1))
-            .map(|_| Default::default())
-            .collect();
-        for (h, s) in st.att.chunks_exact_mut(max_ctx).enumerate() {
-            parts[h * (n + 1)] = s;
-        }
-        for (i, oi) in st.o[..nd].chunks_exact_mut(dim).enumerate() {
-            for (h, oh) in oi.chunks_exact_mut(hd).enumerate() {
-                parts[h * (n + 1) + 1 + i] = oh;
-            }
-        }
+        let mut jobs = Jobs::columns(&mut st.o, n, dim, hd).after(st.att.chunks_exact_mut(max_ctx));
         // Each head runs the batch's tokens in turn, its keys and values staying in cache.
-        par.for_each(&mut parts, n + 1, &|h, p| {
+        jobs.run(par, &|h, p| {
             let g = h / rep;
             let (kbase, vbase) = (kv_at(c, max_ctx, l, 0, g, 0), kv_at(c, max_ctx, l, 1, g, 0));
             let (att, os) = p.split_first_mut().unwrap();

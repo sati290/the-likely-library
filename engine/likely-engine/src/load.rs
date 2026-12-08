@@ -38,8 +38,12 @@ impl Loaded {
 impl Load {
     /// Allocates the buffer for a file of `len` bytes, once: `Error::Memory` if it can't.
     pub fn new(len: usize) -> Result<Load, Error> {
+        // `try_reserve_exact` where `vec![0; len]` would abort.
+        let mut buf = Vec::new();
+        buf.try_reserve_exact(len).map_err(|_| Error::Memory)?;
+        buf.resize(len, 0);
         Ok(Load {
-            buf: zeroed(len)?,
+            buf,
             at: 0,
             sha: Sha256::new(),
         })
@@ -68,13 +72,4 @@ impl Load {
             sha256: self.sha.finalize().into(),
         })
     }
-}
-
-/// `len` zero bytes, or `Error::Memory`: reserved with `try_reserve_exact` (where `vec![0; len]`
-/// would abort), then zeroed, every byte written once.
-fn zeroed(len: usize) -> Result<Vec<u8>, Error> {
-    let mut buf = Vec::new();
-    buf.try_reserve_exact(len).map_err(|_| Error::Memory)?;
-    buf.resize(len, 0);
-    Ok(buf)
 }

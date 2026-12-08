@@ -4,7 +4,7 @@
 
 use crate::gguf::{Q8_0_BYTES, QK};
 use crate::math;
-use crate::par::{self, Parallel};
+use crate::par::{Jobs, Parallel};
 
 /// A vector quantized to Q8_0, kept unpacked: the values and each block's scale (the f16 scale,
 /// as f32).
@@ -133,17 +133,15 @@ pub(crate) fn matmul_tiled(
     let chunks = par.threads().min(rows.div_ceil(64)).max(1);
     let per = rows.div_ceil(chunks).next_multiple_of(4);
     // Job j: rows j·per.. of every token.
-    let mut parts = par::columns(out, n, rows, per);
-    par.for_each(&mut parts, n, &|j, outs| {
-        let start = j * per;
-        let end = start + outs[0].len();
-        for r0 in (start..end).step_by(tile) {
-            let r1 = (r0 + tile).min(end);
+    Jobs::columns(out, n, rows, per).run(par, &|j, outs| {
+        let w = &w[j * per * row_bytes..];
+        let len = outs[0].len();
+        for r0 in (0..len).step_by(tile) {
+            let r1 = (r0 + tile).min(len);
             let wt = &w[r0 * row_bytes..r1 * row_bytes];
             for (t, o) in outs.iter_mut().enumerate() {
                 let q = &x.q[t * nb * QK..(t + 1) * nb * QK];
-                let o = &mut o[r0 - start..r1 - start];
-                matvec_rows(wt, q, &x.d[t * nb..(t + 1) * nb], o, f16);
+                matvec_rows(wt, q, &x.d[t * nb..(t + 1) * nb], &mut o[r0..r1], f16);
             }
         }
     });
@@ -177,8 +175,7 @@ pub fn matvec_f32(w: &[u8], x: &[f32], out: &mut [f32], par: &dyn Parallel) {
     let rows = out.len();
     let chunks = par.threads().min(rows.div_ceil(64)).max(1);
     let per = rows.div_ceil(chunks);
-    let mut parts = par::columns(out, 1, rows, per);
-    par.for_each(&mut parts, 1, &|j, outs| {
+    Jobs::columns(out, 1, rows, per).run(par, &|j, outs| {
         for (i, o) in outs[0].iter_mut().enumerate() {
             let r = j * per + i;
             let row = &w[r * n * 4..(r + 1) * n * 4];
@@ -308,7 +305,6 @@ mod simd {
     /// `acc += f32(sumi) × (dw × dx)` lane-wise, the scalar kernel's operations.
     pub fn matvec_rows(w: &[u8], xq: &[i8], xd: &[f32], out: &mut [f32], f16: &[f32]) {
         let nb = xd.len();
-        let rows = out.len();
         if nb * QK > MAX_X {
             return scalar::matvec_rows(w, xq, xd, out, f16);
         }
@@ -326,14 +322,14 @@ mod simd {
                 i16x8_extend_high_i8x16(x1),
             ];
         }
-        let (x16, xd) = (&x16[..nb], &xd[..nb]);
+        let (x16, xd) = (&*x16, &xd[..nb]);
         let (wb, _) = w.as_chunks::<Q8_0_BYTES>();
-        let (o4, _) = out.as_chunks_mut::<4>();
-        for (r4, o) in o4.iter_mut().enumerate() {
-            // The four rows' blocks, each sliced to `nb` so the loop below needs no checks.
-            let r = r4 * 4 * nb;
-            let (b0, b1) = (&wb[r..r + nb], &wb[r + nb..r + 2 * nb]);
-            let (b2, b3) = (&wb[r + 2 * nb..r + 3 * nb], &wb[r + 3 * nb..r + 4 * nb]);
+        let (o4, tail) = out.as_chunks_mut::<4>();
+        for (o, four) in o4.iter_mut().zip(wb.chunks_exact(4 * nb)) {
+            // The four rows' blocks, `nb` each, so the loop below needs no checks.
+            let (b0, rest) = four.split_at(nb);
+            let (b1, rest) = rest.split_at(nb);
+            let (b2, b3) = rest.split_at(nb);
             let mut acc = f32x4_splat(0.0);
             for b in 0..nb {
                 let x = &x16[b];
@@ -365,10 +361,9 @@ mod simd {
             }
             *o = bytemuck::cast(acc);
         }
-        let done = rows / 4 * 4;
-        if done < rows {
-            let rb = nb * Q8_0_BYTES;
-            scalar::matvec_rows(&w[done * rb..rows * rb], xq, xd, &mut out[done..], f16);
+        if !tail.is_empty() {
+            let done = o4.len() * 4 * nb * Q8_0_BYTES;
+            scalar::matvec_rows(&w[done..], xq, xd, tail, f16);
         }
     }
 
@@ -451,7 +446,7 @@ mod simd {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::par::Serial;
+    use crate::par::{Reversed, Serial};
     use alloc::vec;
     use alloc::vec::Vec;
 
@@ -524,24 +519,6 @@ mod tests {
                         );
                     }
                 }
-            }
-        }
-    }
-
-    /// `n` threads' worth of jobs, run in reverse order: the bits must not change.
-    struct Reversed(usize);
-    impl Parallel for Reversed {
-        fn threads(&self) -> usize {
-            self.0
-        }
-        fn for_each(
-            &self,
-            parts: &mut [&mut [f32]],
-            per: usize,
-            f: &(dyn Fn(usize, &mut [&mut [f32]]) + Sync),
-        ) {
-            for (j, p) in parts.chunks_mut(per).enumerate().rev() {
-                f(j, p);
             }
         }
     }
