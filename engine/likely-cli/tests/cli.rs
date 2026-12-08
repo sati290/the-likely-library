@@ -373,8 +373,9 @@ fn ppl() {
         "{out}"
     );
     fails_with(
-        &likely(&["ppl", &testdata(TINY), &testdata(TINY_INPUTS), "--ctx", "1"]),
-        "--ctx must be at least 2",
+        // 2 would score no token: a NaN.
+        &likely(&["ppl", &testdata(TINY), &testdata(TINY_INPUTS), "--ctx", "2"]),
+        "--ctx must be at least 3",
     );
 }
 

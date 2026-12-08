@@ -71,8 +71,9 @@ Fast tests run on every change with no download; the rest need the real GGUF.
 - **Tiny test model,** in milliseconds:
   - the engine (`likely-engine/tests/tiny.rs`, natively and under wasmtime, scalar and SIMD128):
     within 1e-3 of llama.cpp's logits at every position, the same top-1 (measured: 1e-6 or less);
-    logit fingerprints against golden values, again after a reset: over 256 greedy steps, and over 256 fixed tokens spread over the vocabulary, which must give at least
-    32 distinct top-1 predictions; batched logits against one-token steps, bit for bit, at batch
+    logit fingerprints against golden values: over 256 greedy steps (again after a reset), and
+    over 256 fixed tokens spread over the vocabulary, which must give at least 32 distinct top-1
+    predictions; batched logits against one-token steps, bit for bit, at batch
     sizes 1, 2, 5 and 16 over 40 tokens (batches crossing one another's boundaries);
   - every `likely` command that runs a model (`likely-cli/tests/cli.rs`): `logits`, `ppl`,
     `bench`, `fingerprint`, `trace`.

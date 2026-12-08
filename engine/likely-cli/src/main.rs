@@ -296,8 +296,9 @@ fn cmd_ppl(a: &Args) -> Result<(), String> {
         .get("tokenizer.ggml.bos_token_id")
         .and_then(|v| v.as_u64());
     let n_ctx = a.ctx;
-    if n_ctx < 2 {
-        return Err("--ctx must be at least 2".into());
+    // At 2 the scored half (from n_ctx / 2 to n_ctx - 2) is empty.
+    if n_ctx < 3 {
+        return Err("--ctx must be at least 3".into());
     }
     let m = open(&buf)?;
     let mut st = m.state(n_ctx);
