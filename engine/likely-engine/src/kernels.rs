@@ -89,19 +89,14 @@ pub fn dot_row(w: &[u8], xq: &[i8], xd: &[f32], f16: &Table) -> f32 {
     sum
 }
 
-/// `out[r] = w[r] · x` for every row of a Q8_0 matrix (`out.len()` rows): [`matmul`] for one
-/// token.
-pub fn matvec(w: &[u8], x: &Q8Vec, out: &mut [f32], f16: &Table) {
-    matmul(w, out.len(), x, 1, out, f16);
-}
-
 /// Weight bytes in one tile of a batched [`matmul`]: rows every token of the batch goes through
 /// while they're still in cache.
 const TILE_BYTES: usize = 32 * 1024;
 
 /// `out[t·rows + r] = w[r] · x_t` for the first `n` tokens of a batch, `w` a Q8_0 matrix of `rows`
-/// rows and `x` the tokens' quantized rows one after another: a [`matvec`] per token, but a tile of
-/// rows at a time, every token through each tile, so the weights are read once per batch. Each value is [`matvec_rows`]'s, so the bits don't depend on the batch
+/// rows and `x` the tokens' quantized rows one after another: a matvec per token, but a tile of
+/// rows at a time, every token through each tile, so the weights are read once per batch. Each
+/// value is [`matvec_rows`]'s, so the bits don't depend on the batch
 /// (docs/spec/editions.md#determinism-rules).
 pub fn matmul(w: &[u8], rows: usize, x: &Q8Vec, n: usize, out: &mut [f32], f16: &Table) {
     let tile = if n == 1 {
@@ -113,7 +108,7 @@ pub fn matmul(w: &[u8], rows: usize, x: &Q8Vec, n: usize, out: &mut [f32], f16: 
 }
 
 /// [`matmul`] with tiles of `tile` rows.
-pub(crate) fn matmul_tiled(
+fn matmul_tiled(
     w: &[u8],
     rows: usize,
     x: &Q8Vec,
@@ -255,11 +250,6 @@ mod simd {
         bytemuck::cast(*b)
     }
 
-    #[inline(always)]
-    fn scale(blk: &Block, f16: &Table) -> f32 {
-        f16[scale_bits(blk) as usize]
-    }
-
     /// The block's values `16·h..16·h + 16`.
     #[inline(always)]
     fn half(blk: &Block, h: usize) -> v128 {
@@ -331,10 +321,10 @@ mod simd {
                     i32x4_shuffle::<2, 3, 6, 7>(t0, t1),
                 );
                 let dw = f32x4(
-                    scale(&b0[b], f16),
-                    scale(&b1[b], f16),
-                    scale(&b2[b], f16),
-                    scale(&b3[b], f16),
+                    scale_of(&b0[b], f16),
+                    scale_of(&b1[b], f16),
+                    scale_of(&b2[b], f16),
+                    scale_of(&b3[b], f16),
                 );
                 let d = f32x4_mul(dw, f32x4_splat(xd[b]));
                 acc = f32x4_add(acc, f32x4_mul(f32x4_convert_i32x4(sumi), d));
@@ -355,7 +345,7 @@ mod simd {
         for (&wt, p) in w.iter().zip(positions) {
             let wv = f32x4_splat(wt);
             for (blk, bp) in p.iter().enumerate() {
-                let d = f32x4_splat(scale(bp, f16));
+                let d = f32x4_splat(scale_of(bp, f16));
                 for h in 0..2 {
                     let q = half(bp, h);
                     let lo = i16x8_extend_low_i8x16(q);
@@ -449,7 +439,7 @@ mod tests {
         assert_eq!(blk[2 + 3] as i8, -2);
     }
 
-    /// A batched matmul gives each token's matvec, bit for bit, at any tile.
+    /// A batched matmul gives each token's one-token matmul, bit for bit, at any tile.
     #[test]
     fn matmul_matches_matvec() {
         let f16 = crate::f16::table();
@@ -465,7 +455,7 @@ mod tests {
                 for t in 0..n {
                     let mut xt = Q8Vec::new(nb * QK);
                     quantize(&xs[t * nb * QK..(t + 1) * nb * QK], &mut xt);
-                    matvec(&w, &xt, &mut want[t * rows..(t + 1) * rows], &f16);
+                    matmul(&w, rows, &xt, 1, &mut want[t * rows..(t + 1) * rows], &f16);
                 }
                 for tile in [1, 4, 8, 36, 64] {
                     let mut got = vec![0.0; n * rows];

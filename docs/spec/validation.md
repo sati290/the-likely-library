@@ -75,7 +75,7 @@ Fast tests run on every change with no download; the rest need the real GGUF.
     32 distinct top-1 predictions; batched logits against one-token steps, bit for bit, at batch
     sizes 1, 2, 5 and 16 over 40 tokens (batches crossing one another's boundaries);
   - every `likely` command that runs a model (`likely-cli/tests/cli.rs`): `logits`, `ppl`,
-    `bench`, `fingerprint` (against the golden value), `trace`.
+    `bench`, `fingerprint`, `trace`.
 - **Tokenizer:** unit tests without a model (byte map, classes, pre-tokenizer, BPE on a tiny
   vocabulary); the tiny model's tokenizer against llama.cpp's tokens for the text behind
   `tiny.n32.inputs.npy`; then the vectors on the real vocabulary: pieces and ids against HF, and

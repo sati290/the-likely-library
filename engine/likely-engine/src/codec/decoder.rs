@@ -18,7 +18,7 @@ pub struct Decoder<'a> {
     /// `None` until [`Decoder::start`].
     coder: Option<IntervalDecoder>,
     /// The token to run next: end-of-text first, then the last one decoded.
-    next: u32,
+    input: u32,
     /// Tokens decoded, end-of-text not counted.
     tokens: usize,
     end: Option<End>,
@@ -33,7 +33,7 @@ impl<'a> Decoder<'a> {
             freqs: Freqs::new(vocab),
             cap,
             coder: None,
-            next: EOT,
+            input: EOT,
             tokens: 0,
             end: None,
         })
@@ -47,7 +47,7 @@ impl<'a> Decoder<'a> {
     pub fn start(&mut self, address: Address) {
         self.st.reset();
         self.coder = Some(IntervalDecoder::new(address));
-        self.next = EOT;
+        self.input = EOT;
         self.tokens = 0;
         self.end = None;
     }
@@ -102,13 +102,13 @@ impl Iterator for Decoder<'_> {
             return None;
         }
         let coder = self.coder.as_mut()?;
-        self.freqs.quantize(self.st.step(self.next));
+        self.freqs.quantize(self.st.step(self.input));
         let id = coder.step(&self.freqs);
         if id == EOT {
             self.end = Some(End::Eot);
         } else {
             self.tokens += 1;
-            self.next = id;
+            self.input = id;
             if self.tokens == self.cap {
                 self.end = Some(End::Cap);
             }

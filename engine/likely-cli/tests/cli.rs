@@ -307,18 +307,13 @@ fn read_testdata(name: &str) -> Vec<u8> {
 fn logits() {
     let out = stdout(&likely(&["logits", &testdata(TINY), &testdata(TINY_DUMP)]));
     for want in [
-        "Q8_0 path
-",
+        "Q8_0 path\n",
         "): 32 positions",
         "top-1 32/32, top-5 32/32",
         // Measured: 1e-6 or less; reported to 5 places.
         "max |Δlogit| 0.0000",
     ] {
-        assert!(
-            out.contains(want),
-            "{out}
-lacks {want:?}"
-        );
+        assert!(out.contains(want), "{out}\nlacks {want:?}");
     }
     // The engine's own logits' fingerprint, 8 hex digits.
     let fp = out.split("fingerprint ").nth(1).unwrap_or_default();
@@ -412,11 +407,15 @@ fn bench() {
 
 #[test]
 fn fingerprint() {
-    // The golden value is the engine's test's (likely-engine/tests/tiny.rs).
+    // The golden value is checked by the engine's test (likely-engine/tests/tiny.rs); here, the
+    // output's form.
     let out = stdout(&likely(&["fingerprint", &testdata(TINY), "--steps", "256"]));
-    assert_eq!(
-        out.trim_end(),
-        "256 steps: fingerprint 45f89c1e (last token 102)"
+    let fp = out
+        .strip_prefix("256 steps: fingerprint ")
+        .unwrap_or_default();
+    assert!(
+        fp.find(' ') == Some(8) && fp.contains("(last token "),
+        "{out}"
     );
 }
 

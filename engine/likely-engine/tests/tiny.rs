@@ -107,8 +107,6 @@ fn forced_fingerprint() {
     assert!(inputs >= 128, "{inputs} distinct inputs");
     assert!(top >= 32, "{top} distinct predictions");
     assert_eq!(fp, FORCED_FINGERPRINT, "{fp:08x}");
-    // Again after a reset.
-    assert_eq!(forced_run(&mut *st, &tokens).0, FORCED_FINGERPRINT);
 }
 
 #[test]

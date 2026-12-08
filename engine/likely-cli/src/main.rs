@@ -29,7 +29,8 @@ likely: the Likely Library's engine, natively
   likely decode GGUF ADDRESS            the document at an address, to stdout
   likely encode GGUF [TEXT]             the address of a text (or of stdin)
 
-Options: --chunks N (ppl, default 4), --ctx N (ppl, default 4096), --steps N (fingerprint: default 4096; bench: default 20), --depth A,B,... (bench),
+Options: --chunks N (ppl, default 4), --ctx N (ppl, default 4096),
+--steps N (fingerprint: default 4096; bench: default 20), --depth A,B,... (bench),
 --batch A,B,... (bench: tokens per forward pass, default 1),
 --cap N (decode, encode: the token cap, default 4096), --tokens (decode: one line per token).
 decode and encode report tokens, bits, the shortest address and the fingerprint on stderr.
