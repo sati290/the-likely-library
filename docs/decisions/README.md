@@ -51,3 +51,4 @@ the topic you're changing; the specs link each from the section it shapes.
 | [0030](0030-typescript-vite.md) | TypeScript + Vite, no UI framework | hosting | proposed |
 | [0031](0031-no-prettier.md) | No Prettier for now | hosting | accepted |
 | [0032](0032-rolling-context.md) | Rolling context: a rolling KV cache with one attention sink | engine | proposed |
+| [0033](0033-drift-check-in-test-steps.md) | The drift check runs in CI's existing test steps | engine | accepted |

@@ -19,22 +19,24 @@ cargo build --release                                                    # nativ
 cargo build --release --target wasm32-unknown-unknown -p likely-wasm     # WASM, scalar
 RUSTFLAGS="-C target-feature=+simd128" cargo build --release \
     --target wasm32-unknown-unknown -p likely-wasm --target-dir target/simd
-cargo test --release                                                     # native
+cargo test --release -- --include-ignored                                # native
 cargo test --release -p likely-engine --test codec                       # without `validation`
-cargo test --release -p likely-engine --features validation --target wasm32-wasip1   # WASM, scalar
+cargo test --release -p likely-engine --features validation --target wasm32-wasip1 \
+    -- --include-ignored                                                 # WASM, scalar
 RUSTFLAGS="-C target-feature=+simd128" cargo test --release -p likely-engine \
-    --features validation --target wasm32-wasip1 --target-dir target/simd           # WASM, SIMD128
+    --features validation --target wasm32-wasip1 --target-dir target/simd \
+    -- --include-ignored                                                 # WASM, SIMD128
 ```
 
 Natively the kernel tests compare `scalar` with itself; built with SIMD128 they compare the real
 SIMD kernels.
 
-The tokenizer vector tests need the real GGUF (from `$LIKELY_GGUF`, or `.cache/weights/` in the
-repo), so they are ignored by default:
-
-```sh
-cargo test --release -p likely-engine --features validation --test tokenizer -- --ignored
-```
+The ignored tests (`tests/real.rs`, `tests/tokenizer.rs`) need the dev edition's 135M Q8_0 GGUF:
+`python tools/weights.py download` (or `build`) puts it in `.cache/weights/`, where CI caches it.
+Natively `$LIKELY_GGUF` can point elsewhere; under wasmtime it must be in `.cache/weights/` (the
+runner's `--dir` in `.cargo/config.toml` makes the repo readable). Without the GGUF, leave out
+`-- --include-ignored`. The real model's golden values change only with the numerics, the coder
+or the weights: then update them in `tests/real.rs`, in the same commit.
 
 ## Bench page and WASM runner
 

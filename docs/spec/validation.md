@@ -88,14 +88,20 @@ Fast tests run on every change with no download; the rest need the real GGUF.
   `TooLong`); bad caps and bad files refused; idle slots; two decoders and an encoder stepped in
   turn give what each gives alone, and (natively) slots moved to two threads after their model is
   dropped. The CLI's `decode` and `encode`: round trip, stdin, `--tokens`, `--cap`, and errors.
-- **Real model** (Status: planned (Phase 2)): the spike's criteria 1–3
-  ([records/engine-spike.md](../records/engine-spike.md)) as regression tests on fewer tokens;
-  golden logit and coder fingerprints at 256 / 1,024 / 4,096 tokens for fixed addresses; round
-  trips (empty, Unicode, gibberish, cap-length).
-- **Drift check in CI** (Status: planned (Phase 2)): the logit fingerprint over 256 steps natively
-  (1 and 4 threads) and in WASM (scalar and SIMD128), against a golden value in the repo, on the
-  135M Q8_0 GGUF from R2, downloaded once and cached. The llama.cpp comparisons on the real model
-  stay local.
+- **Real model** (`likely-engine/tests/real.rs`, ignored by default; the GGUF from
+  `engine/testdata/weights.rs`): natively and under wasmtime, scalar and SIMD128: the golden logit
+  fingerprint over 256 greedy steps (natively also on 4 threads); golden coder fingerprints for
+  two fixed addresses at a cap of 256 (a text's, which ends at end-of-text, and a random one,
+  which runs to the cap); round trips through find and decode (empty, English, Unicode,
+  gibberish, and a text exactly at the cap).
+- **Real model, more** (Status: planned (Phase 2)): the spike's criteria 1–3
+  ([records/engine-spike.md](../records/engine-spike.md)) as regression tests on fewer tokens,
+  run locally (they need llama.cpp's dumps and the F32 GGUF); golden fingerprints at 1,024 and
+  4,096 tokens.
+- **Drift check in CI:** the `check` job runs the ignored tests too (the real model's and the
+  tokenizer vectors), natively and under wasmtime, on the 135M Q8_0 GGUF from R2
+  (`LIKELY_R2_URL`, a repository variable), cached under its pinned hash. An intended change to
+  the numerics updates the golden values in the same commit. Why: [0033](../decisions/0033-drift-check-in-test-steps.md).
 - **Everywhere the same** (Status: planned (Phase 3)): the golden fingerprints natively, in Node
   and in headless Chrome and Firefox in CI (Safari by hand; Playwright's WebKit helps but isn't
   Safari); 1 and N threads.
