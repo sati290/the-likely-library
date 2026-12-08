@@ -26,8 +26,9 @@ Source layout (`likely-engine/src`), one file per struct or trait:
   [model.md#tokenizer](model.md#tokenizer)), `gguf.rs` ([model.md#gguf](model.md#gguf)),
   `kernels.rs`, `math.rs`, `f16.rs`, `par.rs`.
 
-Threads come from outside through `Parallel` (the CLI's is rayon), since the engine is `no_std`.
-Rust is pinned in `engine/rust-toolchain.toml`, since the engine build is part of an edition.
+The engine is `no_std`; threads come from outside through `Parallel` (the CLI's is rayon). Why:
+[0025](../decisions/0025-own-code-vs-crates.md). Rust is pinned in `engine/rust-toolchain.toml`,
+part of the engine commit an edition pins ([editions.md#what-an-edition-is](editions.md#what-an-edition-is)).
 
 ## Forward pass
 
@@ -74,8 +75,8 @@ Every float operation happens in one fixed order, the same natively and in WASM,
   `i32x4.dot_i16x8`, the four rows' sums transposed into one vector, then the scale step lane-wise.
 - **RMSNorm** (ggml's): each `x²` in f32, accumulated in f64 in index order,
   `mean = (Σ / n) as f32`, `scale = 1 / sqrt(mean + eps)` in f32; `x × scale`, then `× weight`.
-- **`sqrt`:** ours, correctly rounded through an integer square root (`u64::isqrt`), since `core`
-  has none; tested against the hardware's on a sweep of all f32s. Only RMSNorm and the attention
+- **`sqrt`:** ours, correctly rounded through an integer square root (`u64::isqrt`)
+  ([0025](../decisions/0025-own-code-vs-crates.md)); tested against the hardware's on a sweep of all f32s. Only RMSNorm and the attention
   scale use it.
 - **RoPE:** llama.cpp's normal mode (adjacent pairs `(2i, 2i+1)`, the converter having permuted
   Q/K): `θ_i = pos × base^(−2i/64)` for i in 0..32, rotate each pair by `θ_i`:
@@ -119,8 +120,7 @@ Status: planned (Phase 10). Why: [0032](../decisions/0032-rolling-context.md).
 - **W = 4,096,** set by memory ([#memory](#memory)).
 - **RoPE:** window keys keep their absolute positions (rotated once). Sink keys are stored
   unrotated and rotated each step as if just before the window, so their distance never exceeds
-  W. Positions grow without bound, so `sin`/`cos` are our own (f64, fixed range reduction)
-  rather than a table.
+  W. `sin`/`cos` are our own (f64, fixed range reduction), computed per position, with no table.
 - **Editions:** W and the sink rule are part of the edition.
 
 ## Memory

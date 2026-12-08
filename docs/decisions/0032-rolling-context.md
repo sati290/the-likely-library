@@ -4,13 +4,14 @@ Status: proposed · Topic: engine · Supersedes: — · Superseded by: —
 
 **Decision:** documents continue past 4,096 tokens with a rolling KV cache of the first token
 (an attention sink) plus the last W = 4,096 tokens, evicting the oldest window entry each step.
-It comes after launch (Phase 10), deferred from Phase 1b.
 
 **Why:**
 - Lifts the link between context and document length while staying deterministic: the window
   rule is part of the edition.
 - Compatible with `v1`: a document's first 4,096 tokens don't change, so it can come after
   launch. Before launch it would only have added engine and UI work.
+- Positions grow without bound, so a precomputed `sin`/`cos` table can't cover them: they are
+  computed per position, with our own f64 functions so their bits are fixed.
 - Flat speed and fixed memory: cost per token stays at the cost at context W, with no
   recomputation.
 

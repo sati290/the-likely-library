@@ -48,48 +48,24 @@ engine, from the real hosting, end to end, before the CRT look is touched.
 Builds on Phase 1's crates ([spec/engine.md](spec/engine.md)), following [spec/coder.md](spec/coder.md),
 [spec/editions.md](spec/editions.md) and [spec/model.md](spec/model.md).
 
-- [x] **Clean up the spike's code first,** before building on it: `trace` kept as a validation
-  tool behind `Engine::step_traced`, `LIKELY_VERBOSE` and `Engine::allocated` gone, the FFN's own
-  buffer, the f32 reference path's scratch allocated once, a `Forward` trait for both paths
-  instead of the CLI's `Model` enum, `.npy` reference files instead of ad hoc formats; tests for
-  what the spike only checked by hand (SIMD vs scalar kernels under wasmtime, the `likely`
-  commands that need no model); `dexp` pinned by golden values from `coder.js`; crates where
-  they're as good (`lexopt`; `half` and `npyz` checked and declined, with the rest:
-  [0025](decisions/0025-own-code-vs-crates.md)); CI
-  for build, lints and tests (`.github/workflows/engine.yml`).
-- [ ] **R2 upload** (moved here from Phase 2.5, so CI tests the file the app will serve): our
-  135M Q8_0 GGUF to a public R2 bucket under a hash-named key, with the model's license next to
-  it, and the source safetensors to a private R2 archive; `tools/weights.py` fetches from R2,
-  every hash still checked.
-  - [x] **The buckets:** `tools/cloudflare.py` ([spec/hosting.md#r2](spec/hosting.md#r2)), an idempotent
-    setup run by hand: `likely-editions` public on r2.dev, `likely-sources` private, each with
-    an indefinite lock on all of it.
-  - [x] **Run it** on the real account (2026-12-06): both buckets created and locked (at first
-    on `editions/` and `sources/` prefixes, redundant in buckets named for them: the first upload
-    was deleted and redone at the root, under whole-bucket locks; then once more, to add each
-    object's descriptive metadata, which a lock won't let change in place).
-  - [x] **`weights.py upload`** over the S3 API (boto3, multipart), skipping keys already there,
-    with a token scoped to object writes, and **`weights.py download`**, standard library only.
-    The record marks what's published (`publish = true`); R2's URL and keys stay out of the repo
-    ([0029](decisions/0029-r2-url-out-of-repo.md)).
-  - [x] **Run the upload** (2026-12-06): the 135M Q8_0 GGUF and its license public, the 135M
-    source's 9 files archived; a second run skips all 11. `download` from r2.dev gives the
-    pinned hash, served with the right type and an immutable `Cache-Control`. A delete and an
-    overwrite with the upload token are refused (`ObjectLockedByBucketPolicy`).
-  - [ ] **The URL as a CI variable** (`LIKELY_R2_URL`, `vars.LIKELY_R2_URL`), with the drift check below.
-
-  Without the Worker (2.5), CI reads the bucket's `r2.dev` URL
-  (rate-limited, fine with CI's cache). ggml-org's file has the same tensors, but its metadata
-  differs (`tokenizer.ggml.clean_spaces`, `general.basename`), which matters for the tokenizer
-  and round-trip tests below; it stays in the edition record as a cross-check only.
+- [x] **The spike's code cleaned up** before building on it, with tests for what it only checked
+  by hand, crates where they're as good ([0025](decisions/0025-own-code-vs-crates.md)), and CI
+  for build, lints and tests ([engine/README.md](../engine/README.md#building-and-testing)).
+- [ ] **R2 upload** (moved here from Phase 2.5, so CI tests the file the app will serve):
+  [spec/hosting.md#r2](spec/hosting.md#r2).
+  - [x] **The buckets** set up with `tools/cloudflare.py` on the real account (2026-12-06).
+  - [x] **`weights.py upload` and `download`,** run (2026-12-06): a second run skips all 11 files,
+    and a delete or an overwrite with the upload token is refused.
+  - [ ] **The URL as a CI variable** (`LIKELY_R2_URL`, `vars.LIKELY_R2_URL`), with the drift check
+    below. Until the Worker (2.5), CI reads the bucket's r2.dev URL. ggml-org's file stays a
+    cross-check only ([0015](decisions/0015-gguf-built-by-us.md)).
 - [ ] **Drift check in CI** (a job added to `.github/workflows/engine.yml`), with the real-model
   tests on the same cached GGUF: what it checks is in
   [spec/validation.md#tests](spec/validation.md#tests). Optional: a 4,096-step run weekly or by
   hand, and a macOS ARM runner.
-- [x] **Numerics:** the coder's f64 `exp` (port of `coder.js`'s `dexp`) next to Phase 1's kernels;
-  fixed reduction order, no FMA or relaxed SIMD, no per-CPU code paths.
-- [x] **GGUF loader:** Phase 1's own parser is kept; the crates checked need `std`, copy, or
-  bring heavy dependencies ([0025](decisions/0025-own-code-vs-crates.md)).
+- [x] **Numerics:** [spec/editions.md#determinism-rules](spec/editions.md#determinism-rules), and
+  the coder's f64 `exp` ported from `coder.js`.
+- [x] **GGUF loader:** Phase 1's own parser kept ([0025](decisions/0025-own-code-vs-crates.md)).
 - [ ] **Batched prefill** for find, safe by construction ([spec/editions.md](spec/editions.md#determinism-rules)):
   matrix multiplies reuse each weight row across the batch, each dot product still `dot_row`'s
   (SIMD included). **Test:** batched logits equal one-token steps bit for bit, at batch sizes 1,
@@ -97,22 +73,13 @@ Builds on Phase 1's crates ([spec/engine.md](spec/engine.md)), following [spec/c
   the batch size within the scratch budget ([spec/engine.md#memory](spec/engine.md#memory)).
 - [ ] **Streaming load:** the GGUF streamed into pre-allocated memory, hashed with a streaming
   SHA-256 on the way.
-- [x] **Tokenizer** from the GGUF metadata ([spec/model.md#tokenizer](spec/model.md#tokenizer)): a hand-written
-  pre-tokenizer, and Unicode tables from our own script. Its vectors come from HF `tokenizers`
-  and need the real GGUF, since the tiny test model can't carry the 49k vocabulary. Found on the
-  way: some bytes have no token, and find drops them as HF does ([0017](decisions/0017-own-tokenizer.md)).
-- [x] **Coder:** a port of `coder.js`'s algorithm with `num-bigint`, tested without the model,
-  against `coder.js` on synthetic frequency tables ([spec/coder.md](spec/coder.md)).
-  - [x] **Reviewed:** the coder must be consistent with itself, not with the POC; it keeps the
-    POC's algorithm since nothing in it needs changing ([0006](decisions/0006-exact-bigint-coder.md)).
-- [x] **API and native CLI** ([spec/engine.md#api](spec/engine.md#api)): one `Model` trait over both paths,
-  decoders and encoders that own their state, the document rules in the engine, `likely decode`
-  and `likely encode`; tested on the tiny model. The real model's test vectors, which the CLI generates, are left to *Tests* (below).
-- [x] **Tiny test model in the repo,** written as a GGUF with `gguf-py` by a script
-  (`tools/tiny.py`, 81 KB), with llama.cpp's logits on it. With it, tests for the `likely`
-  commands that run a model: `logits`, `ppl`, `bench`, `fingerprint`, `trace`; and the engine's
-  forward pass against llama.cpp and a golden fingerprint, natively and in WASM
-  ([spec/validation.md](spec/validation.md)). `bench` fed token ids up to 1,000 whatever the vocabulary; it now stays in it.
+- [x] **Tokenizer:** [spec/model.md#tokenizer](spec/model.md#tokenizer),
+  [0017](decisions/0017-own-tokenizer.md).
+- [x] **Coder:** [spec/coder.md](spec/coder.md), reviewed and kept as the POC's algorithm
+  ([0006](decisions/0006-exact-bigint-coder.md)).
+- [x] **API and native CLI:** [spec/engine.md#api](spec/engine.md#api). The real model's test
+  vectors, which the CLI generates, are left to *Tests* (below).
+- [x] **Tiny test model** and the tests that run it: [spec/validation.md#tiny-test-model](spec/validation.md#tiny-test-model).
 - [ ] **Tests:** everything in [spec/validation.md#tests](spec/validation.md#tests), up to the
   browsers (Phase 3).
 
