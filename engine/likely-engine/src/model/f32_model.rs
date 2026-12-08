@@ -43,8 +43,8 @@ impl<'a> Sealed<'a> for F32Model<'a> {
     fn shared_tokenizer(&self) -> Option<&Tokenizer> {
         self.0.tokenizer.as_deref()
     }
-    fn new_state(&self, max_ctx: usize) -> Box<dyn State + 'a> {
-        Box::new(F32State::new(self.clone(), max_ctx))
+    fn new_state(&self, max_ctx: usize, batch: usize) -> Box<dyn State + 'a> {
+        Box::new(F32State::new(self.clone(), max_ctx, batch))
     }
 }
 

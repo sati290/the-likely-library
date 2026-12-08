@@ -153,3 +153,33 @@ fn tokenizer_matches_llama_cpp() {
     assert!(ids.len() < TEXT.len(), "{} tokens", ids.len());
     assert_eq!(t.decode(&ids), TEXT.as_bytes());
 }
+
+/// Batched logits equal one-token steps bit for bit (docs/spec/editions.md#determinism-rules), at
+/// batch sizes 1, 2, odd and full, each run over 40 tokens so batches start mid-document and cross
+/// one another's boundaries; also with the work split and run out of order.
+#[test]
+fn batched_matches_steps() {
+    let m = model();
+    let vocab = m.cfg().vocab;
+    let tokens = &forced(vocab)[..40];
+    let mut st = m.state(tokens.len());
+    let mut want = Vec::new();
+    for &t in tokens {
+        want.extend(st.step(t, &Serial).iter().map(|v| v.to_bits()));
+    }
+    let full = likely_engine::Encoder::BATCH;
+    for batch in [1, 2, 5, full] {
+        let mut bst = m.batched_state(tokens.len(), batch);
+        assert_eq!(bst.batch(), batch);
+        for par in [&Serial as &dyn Parallel, &Reversed] {
+            bst.reset();
+            let mut got = Vec::new();
+            for chunk in tokens.chunks(batch) {
+                let l = bst.step_batch(chunk, par);
+                assert_eq!(l.len(), chunk.len() * vocab);
+                got.extend(l.iter().map(|v| v.to_bits()));
+            }
+            assert_eq!(got, want, "batch {batch}");
+        }
+    }
+}

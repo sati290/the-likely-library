@@ -16,7 +16,25 @@ export async function loadEngine(wasmBytes, gguf, maxCtx) {
     reset: () => x.reset(),
     step: (t) => new Float32Array(x.memory.buffer, x.step(t), vocab),
     fingerprint: (steps) => (x.fingerprint(steps) >>> 0).toString(16).padStart(8, "0"),
+    // n tokens in batches of `batch` (1 to 32) on a second, batched state; from 0 if `reset`.
+    prefill: (reset, n, batch) => {
+      if (x.prefill(reset ? 1 : 0, n, batch) !== 0) throw new Error("bad batch or full cache");
+    },
   };
+}
+
+// ms/token of the batched prefill: at each depth (filled in batches of 32), `steps` tokens in
+// batches of each size in `batches`.
+export async function benchPrefill(engine, depths, batches, steps, now, report) {
+  for (const depth of depths) {
+    for (const batch of batches) {
+      engine.prefill(true, depth, 32);
+      const t0 = now();
+      engine.prefill(false, steps, batch);
+      const ms = (now() - t0) / steps;
+      if (report) await report(depth, batch, ms);
+    }
+  }
 }
 
 // ms/token over `steps` single-token steps starting at each depth (ascending, all < maxCtx), one

@@ -83,21 +83,76 @@ pub fn dot_row(w: &[u8], xq: &[i8], xd: &[f32], f16: &[f32]) -> f32 {
 }
 
 /// `out[r] = w[r] · x` for every row of a Q8_0 matrix (`out.len()` rows of `x.q.len()` values),
-/// rows split across threads.
+/// rows split across threads: [`matmul`] for one token.
 pub fn matvec(w: &[u8], x: &Q8Vec, out: &mut [f32], f16: &[f32], par: &dyn Parallel) {
-    let nb = x.d.len();
+    matmul(w, &x.q, &x.d, out, out.len(), f16, par);
+}
+
+/// Weight bytes in one tile of a batched [`matmul`]: rows every token of the batch goes through
+/// while they're still in cache.
+const TILE_BYTES: usize = 32 * 1024;
+
+/// `out[t·rows + r] = w[r] · x_t` for each token `t` of a batch, `x` the tokens' quantized rows one
+/// after another (`xq`, their block scales `xd`): a [`matvec`] per token, rows split across threads,
+/// but a tile of rows at a time, every token through each tile, so the weights are read once per
+/// batch. Each value is [`matvec_rows`]'s, so the bits don't depend on the batch
+/// (docs/spec/editions.md#determinism-rules).
+pub fn matmul(
+    w: &[u8],
+    xq: &[i8],
+    xd: &[f32],
+    out: &mut [f32],
+    rows: usize,
+    f16: &[f32],
+    par: &dyn Parallel,
+) {
+    assert!(rows > 0 && out.len() >= rows);
+    let row_bytes = xd.len() / (out.len() / rows) * Q8_0_BYTES;
+    let tile = (TILE_BYTES / row_bytes.max(1)).max(4) / 4 * 4;
+    matmul_tiled(w, xq, xd, out, rows, f16, par, tile);
+}
+
+/// [`matmul`] with tiles of `tile` rows (one tile per thread's share for a single token).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn matmul_tiled(
+    w: &[u8],
+    xq: &[i8],
+    xd: &[f32],
+    out: &mut [f32],
+    rows: usize,
+    f16: &[f32],
+    par: &dyn Parallel,
+    tile: usize,
+) {
+    assert!(rows > 0 && out.len().is_multiple_of(rows) && tile > 0);
+    let n = out.len() / rows;
+    assert!(n > 0 && xd.len().is_multiple_of(n));
+    let nb = xd.len() / n;
     let row_bytes = nb * Q8_0_BYTES;
-    let rows = out.len();
-    assert!(w.len() >= rows * row_bytes);
+    assert!(w.len() >= rows * row_bytes && xq.len() >= n * nb * QK);
+    let tile = if n == 1 { rows } else { tile };
     let chunks = par.threads().min(rows.div_ceil(64)).max(1);
     let per = rows.div_ceil(chunks).next_multiple_of(4);
     let out_ptr = SyncPtr(out.as_mut_ptr());
     par.for_each(chunks, &|c| {
-        let start = (c * per).min(rows);
-        let end = ((c + 1) * per).min(rows);
-        // Safety: each chunk writes only its own rows.
-        let out = unsafe { core::slice::from_raw_parts_mut(out_ptr.get().add(start), end - start) };
-        matvec_rows(&w[start * row_bytes..end * row_bytes], &x.q, &x.d, out, f16);
+        let (start, end) = ((c * per).min(rows), ((c + 1) * per).min(rows));
+        let mut r0 = start;
+        while r0 < end {
+            let r1 = (r0 + tile).min(end);
+            let wt = &w[r0 * row_bytes..r1 * row_bytes];
+            for t in 0..n {
+                // Safety: each chunk writes only its own rows, of every token.
+                let o = unsafe {
+                    core::slice::from_raw_parts_mut(out_ptr.get().add(t * rows + r0), r1 - r0)
+                };
+                let (q, d) = (
+                    &xq[t * nb * QK..(t + 1) * nb * QK],
+                    &xd[t * nb..(t + 1) * nb],
+                );
+                matvec_rows(wt, q, d, o, f16);
+            }
+            r0 = r1;
+        }
     });
 }
 
@@ -424,17 +479,6 @@ mod tests {
 
     #[test]
     fn matvec_threads_agree() {
-        struct Fake(usize);
-        impl Parallel for Fake {
-            fn threads(&self) -> usize {
-                self.0
-            }
-            fn for_each(&self, n: usize, f: &(dyn Fn(usize) + Sync)) {
-                for i in (0..n).rev() {
-                    f(i);
-                }
-            }
-        }
         let f16 = crate::f16::table();
         let (rows, n) = (300, 64);
         let mut rng = Rng(1);
@@ -448,8 +492,54 @@ mod tests {
         let mut a = vec![0.0; rows];
         let mut b = vec![0.0; rows];
         matvec(&w, &x, &mut a, &f16, &Serial);
-        matvec(&w, &x, &mut b, &f16, &Fake(7));
+        matvec(&w, &x, &mut b, &f16, &Reversed(7));
         assert_eq!(a, b);
+    }
+
+    /// A batched matmul gives each token's matvec, bit for bit, at any tile and thread count.
+    #[test]
+    fn matmul_matches_matvec() {
+        let f16 = crate::f16::table();
+        let mut rng = Rng(3);
+        for nb in [1, 3] {
+            let rows = 37;
+            let w = blocks(&mut rng, rows * nb);
+            for n in [1, 2, 5] {
+                let xs = rng.vec(n * nb * QK, 2.0);
+                let mut x = Q8Vec::new(n * nb * QK);
+                quantize(&xs, &mut x);
+                let mut want = vec![0.0; n * rows];
+                for t in 0..n {
+                    let mut xt = Q8Vec::new(nb * QK);
+                    quantize(&xs[t * nb * QK..(t + 1) * nb * QK], &mut xt);
+                    matvec(&w, &xt, &mut want[t * rows..(t + 1) * rows], &f16, &Serial);
+                }
+                for tile in [1, 4, 8, 36, 64] {
+                    for par in [&Serial as &dyn Parallel, &Reversed(3)] {
+                        let mut got = vec![0.0; n * rows];
+                        matmul_tiled(&w, &x.q, &x.d, &mut got, rows, &f16, par, tile);
+                        assert_eq!(
+                            bits(&got),
+                            bits(&want),
+                            "{nb} blocks, {n} tokens, tile {tile}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// `n` threads' worth of jobs, run in reverse order: the bits must not change.
+    struct Reversed(usize);
+    impl Parallel for Reversed {
+        fn threads(&self) -> usize {
+            self.0
+        }
+        fn for_each(&self, n: usize, f: &(dyn Fn(usize) + Sync)) {
+            for i in (0..n).rev() {
+                f(i);
+            }
+        }
     }
 
     /// A seeded generator for the tests' inputs, uniform in [−0.5, 0.5).

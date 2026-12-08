@@ -18,7 +18,7 @@ end, in one Rust engine. Why: [0009](../decisions/0009-fixed-operation-order.md)
   Our own `exp`, `sin` and `cos`: no libm on the coding path.
 - **Threads** split matrix multiplies by output row only, so each dot product is still done by one
   thread in a fixed order. Results are then identical for any thread count.
-- **Batching is safe by construction,** so find runs batched (Status: planned (Phase 2)). Nothing in
+- **Batching is safe by construction,** so find runs batched. Nothing in
   the forward pass mixes tokens except attention: activations are quantized per row, and RMSNorm,
   RoPE, SwiGLU and every dot product work on one token. A batched matrix multiply only reuses each
   weight row across the batch's tokens, with each dot product still `dot_row`'s, in its order.

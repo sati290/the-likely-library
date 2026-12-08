@@ -401,10 +401,21 @@ fn bench() {
         "2,400",
         "--steps",
         "3",
+        "--batch",
+        "1,2",
     ]));
-    for want in ["3 steps after each depth", "depth 2: ", "depth 400: "] {
+    for want in [
+        "3 steps after each depth",
+        "depth 2, batch 1: ",
+        "depth 2, batch 2: ",
+        "depth 400, batch 2: ",
+    ] {
         assert!(out.contains(want), "{out}\nlacks {want:?}");
     }
+    fails_with(
+        &likely(&["bench", &testdata(TINY), "--batch", "0"]),
+        "--batch: at least 1",
+    );
 }
 
 #[test]

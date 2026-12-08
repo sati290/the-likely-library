@@ -43,8 +43,10 @@ struct Buffers {
 }
 
 impl<'a> F32State<'a> {
-    /// A state at position 0 with a KV cache for `max_ctx` positions, allocated here, once.
-    pub fn new(model: F32Model<'a>, max_ctx: usize) -> Self {
+    /// A state at position 0 with a KV cache for `max_ctx` positions, allocated here, once; a batch
+    /// of up to `batch` tokens runs one token at a time.
+    pub fn new(model: F32Model<'a>, max_ctx: usize, batch: usize) -> Self {
+        assert!(batch >= 1);
         let buf = {
             let cfg = &model.0.cfg;
             let (d, kvd, f) = (cfg.dim, cfg.kv_dim(), cfg.ffn);
@@ -64,7 +66,7 @@ impl<'a> F32State<'a> {
                 u: vec![0.0; f],
                 a: vec![0.0; f],
                 cs: vec![(0.0, 0.0); cfg.head_dim / 2],
-                logits: vec![0.0; cfg.vocab],
+                logits: vec![0.0; cfg.vocab * batch],
             }
         };
         F32State { model, buf }
@@ -78,8 +80,17 @@ impl SealedState for F32State<'_> {
 }
 
 impl State for F32State<'_> {
-    fn step(&mut self, token: u32, par: &dyn Parallel) -> &[f32] {
-        self.model.0.forward(&mut self.buf, token, par)
+    fn batch(&self) -> usize {
+        self.buf.logits.len() / self.model.0.cfg.vocab
+    }
+
+    fn step_batch(&mut self, tokens: &[u32], par: &dyn Parallel) -> &[f32] {
+        let vocab = self.model.0.cfg.vocab;
+        assert!(!tokens.is_empty() && tokens.len() * vocab <= self.buf.logits.len());
+        for (i, &t) in tokens.iter().enumerate() {
+            self.model.0.forward(&mut self.buf, t, par, i * vocab);
+        }
+        &self.buf.logits[..tokens.len() * vocab]
     }
 
     fn reset(&mut self) {
@@ -88,8 +99,9 @@ impl State for F32State<'_> {
 }
 
 impl F32Weights<'_> {
-    /// One token at the buffers' next position: the logits for the one after it.
-    fn forward<'s>(&self, st: &'s mut Buffers, token: u32, par: &dyn Parallel) -> &'s [f32] {
+    /// One token at the buffers' next position: the logits for the one after it, into the logits
+    /// buffer at `out`.
+    fn forward(&self, st: &mut Buffers, token: u32, par: &dyn Parallel, out: usize) {
         assert!(st.pos < st.max_ctx, "KV cache full");
         assert!((token as usize) < self.cfg.vocab);
         let c = &self.cfg;
@@ -151,8 +163,8 @@ impl F32Weights<'_> {
             }
         }
         kernels::rmsnorm(&st.x, &self.w.output_norm, eps, &mut st.h);
-        kernels::matvec_f32(self.w.embd, &st.h, &mut st.logits, par);
+        let logits = &mut st.logits[out..out + self.cfg.vocab];
+        kernels::matvec_f32(self.w.embd, &st.h, logits, par);
         st.pos += 1;
-        &st.logits
     }
 }

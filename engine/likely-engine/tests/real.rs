@@ -119,3 +119,37 @@ fn round_trips() {
     let n = round_trip(&*m, 256, TEXT);
     assert_eq!(round_trip(&*m, n, TEXT), n);
 }
+
+/// Batched logits equal one-token steps bit for bit on the real model, whose matrices take
+/// several tiles per batch (`kernels::matmul`): batch sizes 1, 2, odd and full over 40 tokens of
+/// [`TEXT`], so batches cross one another's boundaries; natively also on threads.
+#[test]
+#[ignore = "needs the 135M Q8_0 GGUF"]
+fn batched_matches_steps() {
+    let m = model();
+    let vocab = m.cfg().vocab;
+    let mut tokens = vec![0];
+    m.tokenizer().unwrap().encode(TEXT, &mut tokens);
+    tokens.truncate(40);
+    let mut st = m.state(tokens.len());
+    let mut want = Vec::new();
+    for &t in &tokens {
+        want.extend(st.step(t, &Serial).iter().map(|v| v.to_bits()));
+    }
+    #[cfg(not(target_family = "wasm"))]
+    let pars: [&dyn likely_engine::Parallel; 2] = [&Serial, &Threads];
+    #[cfg(target_family = "wasm")]
+    let pars: [&dyn likely_engine::Parallel; 1] = [&Serial];
+    for batch in [1, 2, 7, likely_engine::Encoder::BATCH] {
+        let mut bst = m.batched_state(tokens.len(), batch);
+        for par in pars {
+            bst.reset();
+            let mut got = Vec::new();
+            for chunk in tokens.chunks(batch) {
+                got.extend(bst.step_batch(chunk, par).iter().map(|v| v.to_bits()));
+            }
+            assert!(got == want, "batch {batch}");
+        }
+    }
+    assert_eq!(want.len(), tokens.len() * vocab);
+}

@@ -48,7 +48,11 @@ Deno (WASM outside a browser; `W` is `.cache/weights/SmolLM2-135M-Q8_0.gguf`):
 ```sh
 deno run --allow-read web/run.js target/simd/wasm32-unknown-unknown/release/likely_wasm.wasm $W fingerprint 4096
 deno run --allow-read web/run.js target/simd/wasm32-unknown-unknown/release/likely_wasm.wasm $W bench
+deno run --allow-read web/run.js target/simd/wasm32-unknown-unknown/release/likely_wasm.wasm $W prefill 16,1024 1,4,16
 ```
+
+`prefill DEPTHS BATCHES` times find's batched prefill: 128 tokens after each depth, in batches of
+each size (up to 32). Natively, `likely bench GGUF --batch 1,4,16` does the same.
 
 Browsers: `python engine/web/serve.py`, then <http://127.0.0.1:8766/>. It serves this folder, the
 GGUFs from `.cache/weights/` and both WASM builds, cross-origin isolated (COOP/COEP). The page runs

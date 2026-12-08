@@ -59,7 +59,8 @@ Fast tests run on every change with no download; the rest need the real GGUF.
 - **Kernels, without a model:** f16 ↔ f32 over all 65,536 f16 values and the f32 edge cases;
   `quantize_q8_0` on ties, zeros and extremes; each SIMD kernel against its `scalar` version on
   random inputs and edge cases, bit for bit; `exp`, `sin`, `cos` against the f64 values to a stated
-  error; `dexp` against golden values from `coder.js`.
+  error; `dexp` against golden values from `coder.js`; the batched matmul against one matvec per
+  token at several tile sizes and thread splits.
 - **CLI, without a model:** `info`, `compare`, usage, and bad or truncated files (an error, never a
   panic).
 - **Coder, without a model:** vectors from `coder.js` (`tools/coder-vectors.js`, into
@@ -72,7 +73,9 @@ Fast tests run on every change with no download; the rest need the real GGUF.
     within 1e-3 of llama.cpp's logits at every position, the same top-1 (measured: 1e-6 or less);
     logit fingerprints against golden values, also with the work split and run out of order: over
     256 greedy steps, and over 256 fixed tokens spread over the vocabulary, which must give at least
-    32 distinct top-1 predictions;
+    32 distinct top-1 predictions; batched logits against one-token steps, bit for bit, at batch
+    sizes 1, 2, 5 and 16 over 40 tokens (batches crossing one another's boundaries), also out of
+    order;
   - every `likely` command that runs a model (`likely-cli/tests/cli.rs`): `logits` (1 and 3
     threads), `ppl`, `bench`, `fingerprint` (1 and 4 threads), `trace`.
 - **Tokenizer:** unit tests without a model (byte map, classes, pre-tokenizer, BPE on a tiny
@@ -93,7 +96,9 @@ Fast tests run on every change with no download; the rest need the real GGUF.
   fingerprint over 256 greedy steps (natively also on 4 threads); golden coder fingerprints for
   two fixed addresses (a text's, which ends at end-of-text, and a random one, which runs to a cap
   of 64); round trips through find and decode (empty, English, Unicode,
-  gibberish, and a text exactly at the cap).
+  gibberish, and a text exactly at the cap); batched logits against one-token steps, bit for bit,
+  at batch sizes 1, 2, 7 and 16 (natively also on 4 threads), where the matrices take several
+  tiles per batch.
 - **Real model, more** (Status: planned (Phase 2)): the spike's criteria 1–3
   ([records/engine-spike.md](../records/engine-spike.md)) as regression tests on fewer tokens,
   run locally (they need llama.cpp's dumps and the F32 GGUF); golden fingerprints at 1,024 and

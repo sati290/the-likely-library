@@ -8,3 +8,4 @@ for measurements, past phases or why a number is what it is.
 - [model-choice.md](model-choice.md): Phase 0.5's measurements of the candidate models and quantizations.
 - [model-choice-samples.md](model-choice-samples.md): the random samples read by eye for that choice.
 - [engine-spike.md](engine-spike.md): Phase 1's go/no-go criteria, results and decision for our own engine.
+- [batched-prefill.md](batched-prefill.md): ms/token against batch size for find, behind the batch of 16 and the tile size.

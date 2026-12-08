@@ -28,7 +28,7 @@ the topic you're changing; the specs link each from the section it shapes.
 | [0007](0007-coder-exp-and-frequencies.md) | Our own f64 `exp`, a frequency floor of 1, totals up to 2²⁴ | coder | accepted |
 | [0008](0008-shortest-address-one-step.md) | The shortest address in one step | coder | accepted |
 | [0009](0009-fixed-operation-order.md) | Fixed operation order; no FMA, relaxed SIMD or split reductions | editions | accepted |
-| [0010](0010-batching-safe.md) | Batching safe by construction | editions | proposed |
+| [0010](0010-batching-safe.md) | Batching safe by construction | editions | accepted |
 | [0011](0011-no-numerics-in-typescript.md) | No numerics in TypeScript | editions | proposed |
 | [0012](0012-editions.md) | What defines an edition, the freeze, the unsupported-edition fallback | editions | proposed |
 | [0013](0013-immutable-r2-keys.md) | Immutable, hash-named, locked R2 keys | editions | accepted |

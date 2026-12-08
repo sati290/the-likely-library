@@ -28,6 +28,10 @@ pub struct Encoder<'a> {
 }
 
 impl<'a> Encoder<'a> {
+    /// Tokens per forward pass (docs/spec/engine.md#memory): scratch for this many tokens is
+    /// allocated with the encoder.
+    pub const BATCH: usize = 16;
+
     /// Idle. `st` has a KV cache for `cap`; `None` if its model has no tokenizer.
     pub(crate) fn new(st: Box<dyn State + 'a>, cap: usize) -> Option<Self> {
         let vocab = st.tokenizer()?.n_tokens();
@@ -72,11 +76,17 @@ impl<'a> Encoder<'a> {
     pub fn step(&mut self, par: &dyn Parallel, max: usize) -> Option<Found> {
         let steps = self.syms.len().checked_sub(1)?;
         let end = steps.min(self.done.saturating_add(max.max(1)));
+        let vocab = self.freqs.freqs().len();
         while self.done < end {
-            let logits = self.st.step(self.syms[self.done], par);
-            self.freqs.quantize(logits);
-            self.coder.step(&self.freqs, self.syms[self.done + 1]);
-            self.done += 1;
+            let n = (end - self.done).min(self.st.batch());
+            let logits = self
+                .st
+                .step_batch(&self.syms[self.done..self.done + n], par);
+            for (i, l) in logits.chunks_exact(vocab).enumerate() {
+                self.freqs.quantize(l);
+                self.coder.step(&self.freqs, self.syms[self.done + i + 1]);
+            }
+            self.done += n;
         }
         if self.done < steps {
             return None;
