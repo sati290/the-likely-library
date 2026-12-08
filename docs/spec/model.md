@@ -55,7 +55,7 @@ embedding at Q8_0, so Q8_0 kernels are always needed.
 - Q8_0 blocks are 34 bytes (fp16 scale `d`, then 32 × i8), so unaligned; read bytewise, and WASM
   loads need no alignment anyway.
 - Metadata is 1.8 MB of the file, nearly all the tokenizer.
-- **Streaming load** (`load.rs`, `Load` in [engine.md#api](engine.md#api)): one buffer of the
+- **Streaming load** (`load.rs`, `Load` in [engine-api.md#api](engine-api.md#api)): one buffer of the
   file's length, allocated once by the caller (in WASM with `alloc_zeroed`, free on fresh pages);
   the bytes stream into it in chunks of any size, each hashed
   with SHA-256 (the `sha2` crate) as it lands; the parser runs once the buffer is full. Natively

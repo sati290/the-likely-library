@@ -1,4 +1,4 @@
-//! A model loaded from a GGUF (docs/spec/engine.md#api): [`open`] picks the path for the file, Q8_0 or
+//! A model loaded from a GGUF (docs/spec/engine-api.md#api): [`open`] picks the path for the file, Q8_0 or
 //! F32, and returns it as a [`Model`]; the paths themselves stay private. A model makes decoders
 //! and encoders (and, with the `validation` feature, raw [`State`]s), each of which owns what it
 //! uses: a handle on the model's weights, its KV cache and the tokenizer.

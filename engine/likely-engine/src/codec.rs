@@ -1,4 +1,4 @@
-//! Documents and their addresses (docs/spec/engine.md#api): a [`Decoder`] turns an address into its
+//! Documents and their addresses (docs/spec/engine-api.md#api): a [`Decoder`] turns an address into its
 //! document and an [`Encoder`] a text into its address, one token per step. Each is made by a
 //! model and owns everything it uses (its state, the tokenizer, its cap), so any number of them
 //! can run, interleaved or on several threads, and none affects another. The document rules

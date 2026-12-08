@@ -7,21 +7,21 @@ on. Boundaries only: each topic spec holds the internals.
 
 | Component | Code | Spec |
 |---|---|---|
-| Engine: GGUF, forward pass, tokenizer, coder, API | `engine/likely-engine` | [engine.md](engine.md), [coder.md](coder.md), [model.md](model.md) |
+| Engine: GGUF, forward pass, tokenizer, coder, API | `engine/likely-engine` | [engine.md](engine.md), [engine-api.md](engine-api.md), [coder.md](coder.md), [model.md](model.md) |
 | Validation tools: reference files, logit comparison, ppl, traces | `engine/likely-engine-validation` | [validation.md](validation.md) |
 | Native CLI `likely` | `engine/likely-cli` | [validation.md](validation.md) |
 | WASM build | `engine/likely-wasm` | [engine.md#wasm-build](engine.md#wasm-build) |
 | Weights pipeline and validation tools | `tools/`, `editions/` | [model.md#weights-pipeline](model.md#weights-pipeline), [validation.md](validation.md) |
 | R2 buckets | `tools/cloudflare.py` | [hosting.md#r2](hosting.md#r2) |
-| Worker (Web Worker) | Status: planned (Phase 3) | [engine.md#worker](engine.md#worker) |
+| Worker (Web Worker) | Status: planned (Phase 3) | [engine-api.md#worker](engine-api.md#worker) |
 | App | `app/`, Status: planned (Phase 4) | [library.md](library.md), [../ui/README.md](../ui/README.md) |
 | Cloudflare Worker | Status: planned (Phase 2.5) | [hosting.md](hosting.md) |
 | Proof of concept | `poc/` | [../records/poc.md](../records/poc.md) |
 
 ## Contracts
 
-- **Engine API:** `Load` (streams the GGUF in, hashing it), `open(bytes) → Model`, which makes `Decoder` and `Encoder` slots: [engine.md#api](engine.md#api).
-- **Worker protocol:** `load`, `open`, `next`, `stop`, `find`, `selftest`: [engine.md#worker](engine.md#worker).
+- **Engine API:** `Load` (streams the GGUF in, hashing it), `open(bytes) → Model`, which makes `Decoder` and `Encoder` slots: [engine-api.md#api](engine-api.md#api).
+- **Worker protocol:** `load`, `open`, `next`, `stop`, `find`, `selftest`: [engine-api.md#worker](engine-api.md#worker).
 - **URL:** `#e=<edition>&a=<address>`: [library.md#url](library.md#url).
 - **Address:** base32, implicit trailing zeros: [library.md#address](library.md#address).
 - **Edition:** what it pins and how it is checked: [editions.md#what-an-edition-is](editions.md#what-an-edition-is).

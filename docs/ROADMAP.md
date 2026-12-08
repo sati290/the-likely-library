@@ -74,7 +74,7 @@ Builds on Phase 1's crates ([spec/engine.md](spec/engine.md)), following [spec/c
   [0017](decisions/0017-own-tokenizer.md).
 - [x] **Coder:** [spec/coder.md](spec/coder.md), reviewed and kept as the POC's algorithm
   ([0006](decisions/0006-exact-bigint-coder.md)).
-- [x] **API and native CLI:** [spec/engine.md#api](spec/engine.md#api). The real model's test
+- [x] **API and native CLI:** [spec/engine-api.md#api](spec/engine-api.md#api). The real model's test
   vectors, which the CLI generates, are left to *Tests* (below).
 - [x] **Tiny test model** and the tests that run it: [spec/validation.md#tiny-test-model](spec/validation.md#tiny-test-model).
 - [x] **No `unsafe` in `likely-engine`** (nor in `likely-cli`), `#![forbid(unsafe_code)]` in
@@ -110,8 +110,8 @@ on them.
 ## 3. WASM and worker
 
 - [ ] `wasm32` build with SIMD128, one thread ([0037](decisions/0037-one-thread.md)).
-- [ ] **The worker** and its protocol ([spec/engine.md#worker](spec/engine.md#worker)), on the `wasm-bindgen` build of the
-  engine without the `validation` feature ([spec/engine.md#api](spec/engine.md#api)).
+- [ ] **The worker** and its protocol ([spec/engine-api.md#worker](spec/engine-api.md#worker)), on the `wasm-bindgen` build of the
+  engine without the `validation` feature ([spec/engine-api.md#api](spec/engine-api.md#api)).
 - [ ] **The WASM API finalized:** `likely-wasm`'s raw `extern "C"` exports (the spike's, for the
   bench page and `engine/web/run.js`) replaced or retired. **Decide first:** who owns the
   weights' buffer (today it's leaked, so a load that fails to parse keeps it and leaves the
