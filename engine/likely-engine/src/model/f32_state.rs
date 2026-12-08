@@ -11,7 +11,6 @@ use super::sealed::SealedState;
 use super::weights::{f32s_into, rope, rope_table};
 use crate::kernels;
 use crate::math;
-use crate::par::Parallel;
 use crate::tokenizer::Tokenizer;
 
 /// One document's F32 forward pass: its model, KV cache, position and scratch.
@@ -85,11 +84,11 @@ impl State for F32State<'_> {
         self.batch
     }
 
-    fn step_batch(&mut self, tokens: &[u32], par: &dyn Parallel) -> &[f32] {
+    fn step_batch(&mut self, tokens: &[u32]) -> &[f32] {
         let vocab = self.model.0.cfg.vocab;
         assert!(!tokens.is_empty() && tokens.len() <= self.batch);
         for (i, &t) in tokens.iter().enumerate() {
-            self.model.0.forward(&mut self.buf, t, par, i * vocab);
+            self.model.0.forward(&mut self.buf, t, i * vocab);
         }
         &self.buf.logits[..tokens.len() * vocab]
     }
@@ -102,7 +101,7 @@ impl State for F32State<'_> {
 impl F32Weights<'_> {
     /// One token at the buffers' next position: the logits for the one after it, into the logits
     /// buffer at `out`.
-    fn forward(&self, st: &mut Buffers, token: u32, par: &dyn Parallel, out: usize) {
+    fn forward(&self, st: &mut Buffers, token: u32, out: usize) {
         assert!(st.pos < st.max_ctx, "KV cache full");
         assert!((token as usize) < self.cfg.vocab);
         let c = &self.cfg;
@@ -115,9 +114,9 @@ impl F32Weights<'_> {
         let scale = 1.0 / math::sqrt(hd as f32);
         for (l, ly) in self.w.layers.iter().enumerate() {
             kernels::rmsnorm(&st.x, &ly.attn_norm, eps, &mut st.h);
-            kernels::matvec_f32(ly.q, &st.h, &mut st.q, par);
-            kernels::matvec_f32(ly.k, &st.h, &mut st.k, par);
-            kernels::matvec_f32(ly.v, &st.h, &mut st.v, par);
+            kernels::matvec_f32(ly.q, &st.h, &mut st.q);
+            kernels::matvec_f32(ly.k, &st.h, &mut st.k);
+            kernels::matvec_f32(ly.v, &st.h, &mut st.v);
             rope(&mut st.q, hd, &st.cs);
             rope(&mut st.k, hd, &st.cs);
             let kb = (l * 2) * st.max_ctx * kvd;
@@ -150,22 +149,22 @@ impl F32Weights<'_> {
                     }
                 }
             }
-            kernels::matvec_f32(ly.o, &st.o, &mut st.tmp, par);
+            kernels::matvec_f32(ly.o, &st.o, &mut st.tmp);
             for i in 0..d {
                 st.x[i] += st.tmp[i];
             }
             kernels::rmsnorm(&st.x, &ly.ffn_norm, eps, &mut st.h);
-            kernels::matvec_f32(ly.gate, &st.h, &mut st.g, par);
-            kernels::matvec_f32(ly.up, &st.h, &mut st.u, par);
+            kernels::matvec_f32(ly.gate, &st.h, &mut st.g);
+            kernels::matvec_f32(ly.up, &st.h, &mut st.u);
             kernels::swiglu(&st.g, &st.u, &mut st.a);
-            kernels::matvec_f32(ly.down, &st.a, &mut st.tmp, par);
+            kernels::matvec_f32(ly.down, &st.a, &mut st.tmp);
             for i in 0..d {
                 st.x[i] += st.tmp[i];
             }
         }
         kernels::rmsnorm(&st.x, &self.w.output_norm, eps, &mut st.h);
         let logits = &mut st.logits[out..out + self.cfg.vocab];
-        kernels::matvec_f32(self.w.embd, &st.h, logits, par);
+        kernels::matvec_f32(self.w.embd, &st.h, logits);
         st.pos += 1;
     }
 }

@@ -16,8 +16,8 @@ end, in one Rust engine. Why: [0009](../decisions/0009-fixed-operation-order.md)
 - **Fixed operation order everywhere,** including softmax, RMSNorm and every dot product (the
   order itself: [engine.md#kernels-and-operation-order](engine.md#kernels-and-operation-order)).
   Our own `exp`, `sin` and `cos`: no libm on the coding path.
-- **Threads** split matrix multiplies by output row only, so each dot product is still done by one
-  thread in a fixed order. Results are then identical for any thread count.
+- **One thread** ([0037](../decisions/0037-one-thread.md)). Threads, if they come back, split
+  matrix multiplies by output row and attention by head only.
 - **Batching is safe by construction,** so find runs batched. Nothing in
   the forward pass mixes tokens except attention: activations are quantized per row, and RMSNorm,
   RoPE, SwiGLU and every dot product work on one token. A batched matrix multiply only reuses each

@@ -24,7 +24,6 @@ pub mod kernels;
 mod load;
 pub mod math;
 mod model;
-pub mod par;
 pub mod tokenizer;
 
 pub use codec::{CAP, Decoder, EOT, Encoder, End, Found, Token};
@@ -33,7 +32,6 @@ pub use load::{Load, Loaded};
 #[cfg(feature = "validation")]
 pub use model::{Config, State};
 pub use model::{Model, open};
-pub use par::{Parallel, Serial};
 
 /// The engine's version, as recorded in an edition.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -82,12 +80,12 @@ pub fn argmax(x: &[f32]) -> usize {
 /// token 0 (argmax, lowest id on ties), FNV-1a over every logit's bits. Returns it and the last
 /// token chosen.
 #[cfg(feature = "validation")]
-pub fn fingerprint(st: &mut dyn State, steps: usize, par: &dyn Parallel) -> (Fnv, u32) {
+pub fn fingerprint(st: &mut dyn State, steps: usize) -> (Fnv, u32) {
     st.reset();
     let mut fp = Fnv::default();
     let mut t = 0u32;
     for _ in 0..steps {
-        let l = st.step(t, par);
+        let l = st.step(t);
         fp.floats(l);
         t = argmax(l) as u32;
     }

@@ -46,7 +46,6 @@ Rust crates
 The engine (`likely-engine`) and its WASM build use num-bigint and sha2 and their dependencies,
 all MIT OR Apache-2.0: num-bigint, num-integer, num-traits; sha2, digest, block-buffer,
 crypto-common, hybrid-array, typenum, cfg-if, cpufeatures and libc (native only). Its WASM build
-also uses bytemuck (Zlib OR Apache-2.0 OR MIT). The native CLI (`likely`) uses rayon
-and its dependencies, all MIT OR Apache-2.0: rayon, rayon-core, crossbeam-deque, crossbeam-epoch,
-crossbeam-utils, either. To be generated with `cargo about` once something that ships has
+also uses bytemuck (Zlib OR Apache-2.0 OR MIT). The native CLI (`likely`) adds lexopt (MIT).
+To be generated with `cargo about` once something that ships has
 dependencies.

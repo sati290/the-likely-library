@@ -6,10 +6,9 @@ use super::{EOT, End, Token};
 use crate::Fnv;
 use crate::coder::{Address, Freqs, IntervalDecoder};
 use crate::model::State;
-use crate::par::Parallel;
 use crate::tokenizer::Tokenizer;
 
-/// Address → document, one token per [`Decoder::next`]. Made by `Model::decoder`.
+/// Address → document, one token per `next` (it is an [`Iterator`]). Made by `Model::decoder`.
 pub struct Decoder<'a> {
     /// Its model's tokenizer too (`SealedState::tokenizer`), checked present in [`Decoder::new`].
     st: Box<dyn State + 'a>,
@@ -19,7 +18,7 @@ pub struct Decoder<'a> {
     /// `None` until [`Decoder::start`].
     coder: Option<IntervalDecoder>,
     /// The token to run next: end-of-text first, then the last one decoded.
-    next: u32,
+    input: u32,
     /// Tokens decoded, end-of-text not counted.
     tokens: usize,
     end: Option<End>,
@@ -34,7 +33,7 @@ impl<'a> Decoder<'a> {
             freqs: Freqs::new(vocab),
             cap,
             coder: None,
-            next: EOT,
+            input: EOT,
             tokens: 0,
             end: None,
         })
@@ -48,39 +47,13 @@ impl<'a> Decoder<'a> {
     pub fn start(&mut self, address: Address) {
         self.st.reset();
         self.coder = Some(IntervalDecoder::new(address));
-        self.next = EOT;
+        self.input = EOT;
         self.tokens = 0;
         self.end = None;
     }
 
-    /// The document's next token; `None` if no document was started or it has ended. End-of-text
-    /// is returned as a token (its cost is part of the address), and ends the document; so does
-    /// the cap's last token.
-    pub fn next(&mut self, par: &dyn Parallel) -> Option<Token> {
-        if self.end.is_some() {
-            return None;
-        }
-        let coder = self.coder.as_mut()?;
-        self.freqs.quantize(self.st.step(self.next, par));
-        let id = coder.step(&self.freqs);
-        if id == EOT {
-            self.end = Some(End::Eot);
-        } else {
-            self.tokens += 1;
-            self.next = id;
-            if self.tokens == self.cap {
-                self.end = Some(End::Cap);
-            }
-        }
-        Some(Token {
-            id,
-            freq: self.freqs.freqs()[id as usize],
-            total: self.freqs.total(),
-        })
-    }
-
     /// A token's bytes (part of a UTF-8 character, possibly); none for end-of-text. `id` is one
-    /// [`Decoder::next`] returned.
+    /// `next` returned.
     pub fn bytes(&self, id: u32) -> &[u8] {
         if id == EOT {
             &[]
@@ -115,5 +88,35 @@ impl<'a> Decoder<'a> {
     /// The most tokens a document holds here.
     pub fn cap(&self) -> usize {
         self.cap
+    }
+}
+
+impl Iterator for Decoder<'_> {
+    type Item = Token;
+
+    /// The document's next token; `None` if no document was started or it has ended. End-of-text
+    /// is returned as a token (its cost is part of the address), and ends the document; so does
+    /// the cap's last token. A started document can be decoded again with [`Decoder::start`].
+    fn next(&mut self) -> Option<Token> {
+        if self.end.is_some() {
+            return None;
+        }
+        let coder = self.coder.as_mut()?;
+        self.freqs.quantize(self.st.step(self.input));
+        let id = coder.step(&self.freqs);
+        if id == EOT {
+            self.end = Some(End::Eot);
+        } else {
+            self.tokens += 1;
+            self.input = id;
+            if self.tokens == self.cap {
+                self.end = Some(End::Cap);
+            }
+        }
+        Some(Token {
+            id,
+            freq: self.freqs.freqs()[id as usize],
+            total: self.freqs.total(),
+        })
     }
 }

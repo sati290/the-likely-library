@@ -13,7 +13,7 @@
 
 use std::cell::UnsafeCell;
 
-use likely_engine::{Error, Load, Model, Serial, State};
+use likely_engine::{Error, Load, Model, State};
 
 /// The model, its one state, and the file's SHA-256.
 type Loaded = (Box<dyn Model<'static>>, Box<dyn State>, [u8; 32]);
@@ -127,13 +127,13 @@ pub extern "C" fn reset() {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn step(token: u32) -> *const f32 {
-    engine().1.step(token, &Serial).as_ptr()
+    engine().1.step(token).as_ptr()
 }
 
 /// The logit fingerprint over `steps` steps (`likely_engine::fingerprint`).
 #[unsafe(no_mangle)]
 pub extern "C" fn fingerprint(steps: u32) -> u32 {
-    let (fp, _last) = likely_engine::fingerprint(&mut *engine().1, steps as usize, &Serial);
+    let (fp, _last) = likely_engine::fingerprint(&mut *engine().1, steps as usize);
     fp.0
 }
 
@@ -153,7 +153,7 @@ pub extern "C" fn prefill(n: u32, batch: u32) -> u32 {
         for (i, t) in tokens[..k].iter_mut().enumerate() {
             *t = (left + i) as u32 % 1000 + 1;
         }
-        st.step_batch(&tokens[..k], &Serial);
+        st.step_batch(&tokens[..k]);
         left -= k;
     }
     0

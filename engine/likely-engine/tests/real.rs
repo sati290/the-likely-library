@@ -2,7 +2,7 @@
 //! and round trips through find and decode (docs/spec/validation.md#tests). Ignored by default, as
 //! they need the download; CI runs them natively and under wasmtime, as the drift check.
 
-use likely_engine::{End, Model, Serial, fingerprint, open};
+use likely_engine::{End, Model, fingerprint, open};
 
 #[path = "../../testdata/batched.rs"]
 mod batched;
@@ -29,47 +29,13 @@ fn model() -> Box<dyn Model<'static>> {
     open(weights::gguf()).unwrap()
 }
 
-/// Threads, each a contiguous share of the jobs (natively: WASM is one thread,
-/// docs/decisions/0020-wasm-single-thread.md; the order of the jobs is checked in `tiny.rs`).
-#[cfg(not(target_family = "wasm"))]
-struct Threads;
-
-#[cfg(not(target_family = "wasm"))]
-impl Threads {
-    const N: usize = 4;
-}
-
-#[cfg(not(target_family = "wasm"))]
-impl likely_engine::Parallel for Threads {
-    fn threads(&self) -> usize {
-        Self::N
-    }
-    fn for_each(&self, jobs: &mut [&mut [&mut [f32]]], f: &likely_engine::par::Job) {
-        let share = jobs.len().div_ceil(Self::N).max(1);
-        std::thread::scope(|s| {
-            for (k, mine) in jobs.chunks_mut(share).enumerate() {
-                s.spawn(move || {
-                    for (i, p) in mine.iter_mut().enumerate() {
-                        f(k * share + i, p);
-                    }
-                });
-            }
-        });
-    }
-}
-
 #[test]
 #[ignore = "needs the 135M Q8_0 GGUF"]
 fn logit_fingerprint() {
     let m = model();
     let mut st = m.state(256);
-    let (fp, last) = fingerprint(&mut *st, 256, &Serial);
+    let (fp, last) = fingerprint(&mut *st, 256);
     assert_eq!((fp.0, last), LOGITS_256, "{fp}, last {last}");
-    #[cfg(not(target_family = "wasm"))]
-    {
-        let (fp, last) = fingerprint(&mut *st, 256, &Threads);
-        assert_eq!((fp.0, last), LOGITS_256, "{} threads", Threads::N);
-    }
 }
 
 #[test]
@@ -129,7 +95,7 @@ fn round_trips() {
 
 /// Batched logits equal one-token steps bit for bit on the real model, whose matrices take
 /// several tiles per batch (`kernels::matmul`): batch sizes 1, 2, odd and full over 40 tokens of
-/// [`TEXT`], so batches cross one another's boundaries; natively also on threads.
+/// [`TEXT`], so batches cross one another's boundaries.
 #[test]
 #[ignore = "needs the 135M Q8_0 GGUF"]
 fn batched_matches_steps() {
@@ -137,10 +103,6 @@ fn batched_matches_steps() {
     let mut tokens = vec![0];
     m.tokenizer().unwrap().encode(TEXT, &mut tokens);
     tokens.truncate(40);
-    #[cfg(not(target_family = "wasm"))]
-    let pars: &[&dyn likely_engine::Parallel] = &[&Serial, &Threads];
-    #[cfg(target_family = "wasm")]
-    let pars: &[&dyn likely_engine::Parallel] = &[&Serial];
     let full = likely_engine::Encoder::BATCH;
-    batched::assert_batched_matches(&*m, &tokens, &[1, 2, 7, full], pars);
+    batched::assert_batched_matches(&*m, &tokens, &[1, 2, 7, full]);
 }

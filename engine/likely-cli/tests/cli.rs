@@ -156,7 +156,7 @@ fn help_and_usage() {
     fails_with(&likely(&[]), "likely info GGUF");
     fails_with(&likely(&["info"]), "likely info GGUF");
     fails_with(&likely(&["--bogus"]), "error: invalid option '--bogus'");
-    fails_with(&likely(&["bench", "x", "--threads", "two"]), "error:");
+    fails_with(&likely(&["bench", "x", "--steps", "two"]), "error:");
 }
 
 #[test]
@@ -305,32 +305,19 @@ fn read_testdata(name: &str) -> Vec<u8> {
 
 #[test]
 fn logits() {
-    let fingerprints: Vec<String> = ["1", "3"]
-        .into_iter()
-        .map(|threads| {
-            let out = stdout(&likely(&[
-                "logits",
-                &testdata(TINY),
-                &testdata(TINY_DUMP),
-                "--threads",
-                threads,
-            ]));
-            for want in [
-                &format!("Q8_0 path, {threads} thread(s)"),
-                "): 32 positions",
-                "top-1 32/32, top-5 32/32",
-                // Measured: 1e-6 or less; reported to 5 places.
-                "max |Δlogit| 0.0000",
-            ] {
-                assert!(out.contains(want), "{out}\nlacks {want:?}");
-            }
-            let fp = out.split("fingerprint ").nth(1).unwrap_or_default();
-            fp[..fp.find(')').unwrap_or(0)].to_owned()
-        })
-        .collect();
-    // The engine's own logits: the same bits on any thread count.
-    assert_eq!(fingerprints[0].len(), 8, "{fingerprints:?}");
-    assert_eq!(fingerprints[0], fingerprints[1]);
+    let out = stdout(&likely(&["logits", &testdata(TINY), &testdata(TINY_DUMP)]));
+    for want in [
+        "Q8_0 path\n",
+        "): 32 positions",
+        "top-1 32/32, top-5 32/32",
+        // Measured: 1e-6 or less; reported to 5 places.
+        "max |Δlogit| 0.0000",
+    ] {
+        assert!(out.contains(want), "{out}\nlacks {want:?}");
+    }
+    // The engine's own logits' fingerprint, 8 hex digits.
+    let fp = out.split("fingerprint ").nth(1).unwrap_or_default();
+    assert_eq!(fp.find(')'), Some(8), "{out}");
     // A dump for another vocabulary.
     let d = Dir::new("logits");
     let other = dump(&d, "other", &[0, 1], &[0.0; 8]);
@@ -386,8 +373,9 @@ fn ppl() {
         "{out}"
     );
     fails_with(
-        &likely(&["ppl", &testdata(TINY), &testdata(TINY_INPUTS), "--ctx", "1"]),
-        "--ctx must be at least 2",
+        // 2 would score no token: a NaN.
+        &likely(&["ppl", &testdata(TINY), &testdata(TINY_INPUTS), "--ctx", "2"]),
+        "--ctx must be at least 3",
     );
 }
 
@@ -420,21 +408,16 @@ fn bench() {
 
 #[test]
 fn fingerprint() {
-    // The golden value is the engine's test's (likely-engine/tests/tiny.rs); here, the same on any
-    // thread count.
-    let run = |threads| {
-        stdout(&likely(&[
-            "fingerprint",
-            &testdata(TINY),
-            "--steps",
-            "256",
-            "--threads",
-            threads,
-        ]))
-    };
-    let one = run("1");
-    assert!(one.starts_with("256 steps: fingerprint "), "{one}");
-    assert_eq!(one, run("4"));
+    // The golden value is checked by the engine's test (likely-engine/tests/tiny.rs); here, the
+    // output's form.
+    let out = stdout(&likely(&["fingerprint", &testdata(TINY), "--steps", "256"]));
+    let fp = out
+        .strip_prefix("256 steps: fingerprint ")
+        .unwrap_or_default();
+    assert!(
+        fp.find(' ') == Some(8) && fp.contains("(last token "),
+        "{out}"
+    );
 }
 
 #[test]

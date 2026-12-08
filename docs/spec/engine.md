@@ -13,7 +13,7 @@ which crates: [0025](../decisions/0025-own-code-vs-crates.md).
 | Crate | Kind | What |
 |---|---|---|
 | `likely-engine` | `no_std` + `alloc` | GGUF parsing, kernels, forward pass, KV cache, tokenizer, coder, the API. Two dependencies: `num-bigint` (with `num-integer` and `num-traits`), for the coder, and `sha2`, for the [streaming load](model.md#gguf); in WASM a third, `bytemuck`, for the SIMD128 kernels' loads and stores ([WASM build](#wasm-build)). Feature `validation`: the raw forward pass and the tools' hooks |
-| `likely-cli` | native binary (`likely`) | `info`, `logits`, `compare`, `ppl`, `bench`, `fingerprint`, `trace`, `decode`, `encode`. Uses `rayon` and `lexopt` |
+| `likely-cli` | native binary (`likely`) | `info`, `logits`, `compare`, `ppl`, `bench`, `fingerprint`, `trace`, `decode`, `encode`. Uses `lexopt` |
 | `likely-wasm` | `cdylib` | The WASM build: raw `extern "C"` exports for the bench page and the Deno runner (one-token steps, the fingerprint, a batched prefill). Status: planned (Phase 3): `wasm-bindgen` and the worker |
 
 Source layout (`likely-engine/src`), one file per struct or trait:
@@ -24,11 +24,11 @@ Source layout (`likely-engine/src`), one file per struct or trait:
 - `codec.rs`: the document rules and their small types; `codec/`: `decoder.rs`, `encoder.rs`.
 - `error.rs`, `coder.rs` ([coder.md](coder.md)), `tokenizer.rs` (+ `tokenizer/`;
   [model.md#tokenizer](model.md#tokenizer)), `gguf.rs` ([model.md#gguf](model.md#gguf)),
-  `kernels.rs`, `math.rs`, `f16.rs`, `par.rs`.
+  `kernels.rs`, `math.rs`, `f16.rs`.
 
-The engine is `no_std`; threads come from outside through `Parallel` (the CLI's is rayon), which
-hands each job the `&mut` slices it writes. The engine and the CLI are `#![forbid(unsafe_code)]`.
-Why: [0025](../decisions/0025-own-code-vs-crates.md), [0035](../decisions/0035-no-unsafe-engine.md). Rust is pinned in `engine/rust-toolchain.toml`,
+The engine is `no_std` and runs on one thread, natively as in WASM. The engine and the CLI are
+`#![forbid(unsafe_code)]`. Why: [0025](../decisions/0025-own-code-vs-crates.md),
+[0035](../decisions/0035-no-unsafe-engine.md), [0037](../decisions/0037-one-thread.md). Rust is pinned in `engine/rust-toolchain.toml`,
 part of the engine commit an edition pins ([editions.md#what-an-edition-is](editions.md#what-an-edition-is)).
 
 ## Forward pass
@@ -55,9 +55,9 @@ quantization anywhere: plain f32 matvecs and an f32 KV cache.
 the Q8_0 path runs up to a batch of tokens per call, one row per token in every buffer, and a
 one-token step is a batch of one. Every row-wise step above (embedding, RMSNorm, quantization,
 RoPE at each token's position, SwiGLU, residual adds) runs per token. Matrix multiplies take the
-batch's rows together: each thread's rows go in tiles of 32 KB of weights, and every token of the
+batch's rows together: the rows go in tiles of 32 KB of weights, and every token of the
 batch runs the matvec kernel over a tile before the next, so each value is the one-token matvec's.
-Attention stores the whole batch's K and V first; then each head (a job for threads) runs the
+Attention stores the whole batch's K and V first; then each head runs the
 batch's tokens in turn, token i over positions 0..=pos + i, with the one-token kernels. The encoder runs 16 tokens per batch
 (`Encoder::BATCH`); the decoder, one. The F32 path takes a batch one token at a time.
 
@@ -67,7 +67,8 @@ Every float operation happens in one fixed order, the same natively and in WASM,
 ([editions.md](editions.md)). No FMA, no relaxed SIMD, no libm.
 
 - **f16 → f32 and f32 → f16:** our own bit conversions (round to nearest even); the kernels look
-  f16 → f32 up in a 65,536-entry table.
+  f16 → f32 up in a 65,536-entry table, `f16::TABLE`, a `static [f32; 65536]` built at compile
+  time ([0038](../decisions/0038-f16-table-static.md)).
 - **`quantize_q8_0`** (ggml's `quantize_row_q8_0`), per block of 32: `amax = max |x_j|`;
   `d = amax / 127`; `id = d ≠ 0 ? 1/d : 0`; `q_j = round(x_j × id)`; the block stores `f16(d)`.
   Rounding is **ties to even** (adding and subtracting 1.5 × 2²³, exact for |x| < 2²²), as in
@@ -76,8 +77,8 @@ Every float operation happens in one fixed order, the same natively and in WASM,
 - **Q8_0 dot** (ggml's `vec_dot_q8_0_q8_0`): per block, the integer sum `Σ qx_j × qy_j` (exact in
   i32, so any order); then `sum += sumi as f32 × (dx × dy)`, **blocks in order**, in f32.
 - **Matvec:** one Q8_0 dot per output row. SIMD vectorizes **across rows** (each lane a different
-  row, each still summing its blocks in order) and within a block's integer sum; threads split
-  rows. Results are identical for any lane or thread count. In WASM, four rows at a time, one lane
+  row, each still summing its blocks in order) and within a block's integer sum. Results are
+  identical for any lane count. In WASM, four rows at a time, one lane
   per row: `x` widened to i16 once per matvec, each block's integer sum through
   `i32x4.dot_i16x8`, the four rows' sums transposed into one vector, then the scale step lane-wise.
 - **RMSNorm** (ggml's): each `x²` in f32, accumulated in f64 in index order,
@@ -98,7 +99,8 @@ Every float operation happens in one fixed order, the same natively and in WASM,
   `o = Σ w_t × dequantize(v_t)` in position order, f32. At context 4,096 this is about as much work
   as all the weight matvecs. A head's keys are laid out as a Q8_0 matrix with one row per position,
   so the scores are one matvec (the same kernel, SIMD across positions); the output keeps the
-  head's 64 sums in registers across positions. Heads are independent jobs for threads.
+  head's 64 sums in registers across positions. Heads run one after another, each over one
+  head's scores (`max_ctx` floats of scratch).
 - **No KV rotation** (llama.cpp's Hadamard rotation before a quantized KV cache); reference dumps
   run llama.cpp with it off. Why: [0016](../decisions/0016-ggml-quantization-no-kv-rotation.md).
 - **`exp`:** ours, in f32, the coder's `dexp` scheme cut down: 0 below −87 and +∞ above 88 (so
@@ -172,7 +174,8 @@ so the CLI and the app share them. Pages are the app's business, not the engine'
   threads. `cap` is per slot (`CAP` = 4,096 for the edition); 0 or past `llama.context_length` is
   `Error::Cap`. The trait is sealed. A slot gets the tokenizer through its own state, which holds
   the model's handle.
-- **`Decoder`** (address → document): `start(address)`, then `next(par)` until it returns `None`.
+- **`Decoder`** (address → document): `start(address)`, then `next()` (it is an `Iterator` of
+  tokens) until it returns `None`.
   Each call runs one token and returns it: id, and `freq` / `total` as the coder saw them;
   `bytes(id)` gives its bytes (bits = log₂(total / freq), left to the caller). Token 0 is run
   first; the model choosing end-of-text ends the document, and it is returned too (no bytes; its
@@ -180,7 +183,7 @@ so the CLI and the app share them. Pages are the app's business, not the engine'
   cap positions. Then `end()` (`Eot` or `Cap`), `shortest()` and `fingerprint()` (the coder
   fingerprint). Control tokens other than end-of-text (ids 1–16) give their text.
 - **`Encoder`** (text → address, find): `start(text)` tokenizes the text and appends end-of-text
-  unless it has cap tokens; more is `Error::TooLong { tokens }`. Then `step(par, max)` codes up to
+  unless it has cap tokens; more is `Error::TooLong { tokens }`. Then `step(max)` codes up to
   `max` tokens per call, in batches of up to 16 ([#forward-pass](#forward-pass)), so the worker can
   report progress (`progress()`) and stop between calls.
   The last call returns `Found`: the shortest address, the token count, and `dropped` if bytes no
@@ -188,9 +191,9 @@ so the CLI and the app share them. Pages are the app's business, not the engine'
 - **`Error`**: `File` (not a GGUF we read, or a short load),
   `Unsupported` (a model we can't run), `Cap`, `TooLong { tokens }`. No parser detail; `likely info` shows it.
 - **`validation` feature** (the CLI, the tests, the bench build; never the app's WASM): the F32
-  path; `Model::state(max_ctx)`, the raw forward pass as a `State` (`step(token, par) -> logits`,
+  path; `Model::state(max_ctx)`, the raw forward pass as a `State` (`step(token) -> logits`,
   `reset`, `step_traced` on the Q8_0 path for `likely trace`), and `Model::batched_state(max_ctx,
-  batch)`, whose `step_batch(tokens, par)` returns one row of logits per token; `Model::cfg`; `Model::tokenizer()`,
+  batch)`, whose `step_batch(tokens)` returns one row of logits per token; `Model::cfg`; `Model::tokenizer()`,
   `None` for a GGUF whose tokenizer we can't read (slots are then `Error::Unsupported`);
   `fingerprint`; and the `gguf` module. Decoders and encoders run on the same states inside, as
   `Box<dyn State>`: one virtual call per token; the forward pass stays monomorphized within each
@@ -209,7 +212,6 @@ a pull-based protocol: `load` (progress), `open(addr)`, `next` (streams `{bytes,
 - `wasm32-unknown-unknown` with `-C target-feature=+simd128`; kernels use `core::arch::wasm32`
   SIMD128 intrinsics behind `cfg(target_feature = "simd128")`, loading and storing through
   `bytemuck`, with a scalar path in the same order (tests check both agree).
-- **One thread.** Threads remain a native-only option (the CLI's `--threads`), checked to give the
-  same bits. Why: [0020](../decisions/0020-wasm-single-thread.md).
+- **One thread,** as natively. Why: [0037](../decisions/0037-one-thread.md).
 - **Runs in:** a WASM runtime outside the browser (wasmtime in tests, Deno for the bench), and
   Chrome and Firefox through the bench page `engine/web/`, served with COOP/COEP.

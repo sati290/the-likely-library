@@ -1,6 +1,6 @@
 # 0020. WASM stays single-threaded
 
-Status: accepted (2026-12-05) · Topic: engine · Supersedes: — · Superseded by: —
+Status: superseded by [0037](0037-one-thread.md) · Topic: engine · Supersedes: — · Superseded by: [0037](0037-one-thread.md)
 
 **Decision:** the WASM build runs on one thread; threads are a native-only option.
 

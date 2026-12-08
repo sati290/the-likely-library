@@ -11,7 +11,6 @@ use super::{Config, State};
 use crate::gguf::{Q8_0_BYTES, QK};
 use crate::kernels::{self, Q8Vec};
 use crate::math;
-use crate::par::{Jobs, Parallel};
 use crate::tokenizer::Tokenizer;
 
 /// A Q8_0 state's buffers: a KV cache for `max_ctx` positions, the position, and scratch for
@@ -28,7 +27,7 @@ struct Buffers {
     qq: Q8Vec,
     k: Vec<f32>,
     v: Vec<f32>,
-    /// Attention scores for one token: `max_ctx` per head.
+    /// Attention scores for one head and token.
     att: Vec<f32>,
     o: Vec<f32>,
     g: Vec<f32>,
@@ -58,7 +57,6 @@ impl Q8Weights<'_> {
         &self,
         st: &'s mut Buffers,
         tokens: &[u32],
-        par: &dyn Parallel,
         trace: &mut T,
     ) -> &'s [f32] {
         let n = tokens.len();
@@ -73,7 +71,7 @@ impl Q8Weights<'_> {
             let row = &self.w.embd[token as usize * row_bytes..(token as usize + 1) * row_bytes];
             let x = &mut st.x[i * dim..(i + 1) * dim];
             for (b, blk) in row.chunks_exact(Q8_0_BYTES).enumerate() {
-                let d = kernels::scale_of(blk, &self.f16);
+                let d = kernels::scale_of(blk);
                 for j in 0..QK {
                     x[b * QK + j] = (blk[2 + j] as i8 as f32) * d;
                 }
@@ -86,20 +84,20 @@ impl Q8Weights<'_> {
         }
         let (nd, nf) = (n * dim, n * ffn);
         for l in 0..n_layer {
-            self.attention(st, n, l, par, trace);
+            self.attention(st, n, l, trace);
             let ly = &self.w.layers[l];
             rmsnorm_rows(&st.x[..nd], &ly.ffn_norm, eps, &mut st.h[..nd]);
             trace("ffn_inp", l, &st.x[..nd]);
             trace("ffn_norm", l, &st.h[..nd]);
             kernels::quantize(&st.h[..nd], &mut st.hq);
-            kernels::matmul(ly.gate, ffn, &st.hq, n, &mut st.g, &self.f16, par);
-            kernels::matmul(ly.up, ffn, &st.hq, n, &mut st.u, &self.f16, par);
+            kernels::matmul(ly.gate, ffn, &st.hq, n, &mut st.g);
+            kernels::matmul(ly.up, ffn, &st.hq, n, &mut st.u);
             trace("ffn_gate", l, &st.g[..nf]);
             trace("ffn_up", l, &st.u[..nf]);
             kernels::swiglu(&st.g[..nf], &st.u[..nf], &mut st.a[..nf]);
             trace("ffn_swiglu", l, &st.a[..nf]);
             kernels::quantize(&st.a[..nf], &mut st.aq);
-            kernels::matmul(ly.down, dim, &st.aq, n, &mut st.o, &self.f16, par);
+            kernels::matmul(ly.down, dim, &st.aq, n, &mut st.o);
             trace("ffn_out", l, &st.o[..nd]);
             for i in 0..nd {
                 st.x[i] += st.o[i];
@@ -108,15 +106,7 @@ impl Q8Weights<'_> {
         }
         rmsnorm_rows(&st.x[..nd], &self.w.output_norm, eps, &mut st.h[..nd]);
         kernels::quantize(&st.h[..nd], &mut st.hq);
-        kernels::matmul(
-            self.w.embd,
-            c.vocab,
-            &st.hq,
-            n,
-            &mut st.logits,
-            &self.f16,
-            par,
-        );
+        kernels::matmul(self.w.embd, c.vocab, &st.hq, n, &mut st.logits);
         st.pos += n;
         &st.logits[..n * c.vocab]
     }
@@ -126,7 +116,6 @@ impl Q8Weights<'_> {
         st: &mut Buffers,
         n: usize,
         l: usize,
-        par: &dyn Parallel,
         trace: &mut T,
     ) {
         let c = &self.cfg;
@@ -135,9 +124,9 @@ impl Q8Weights<'_> {
         let ly = &self.w.layers[l];
         rmsnorm_rows(&st.x[..nd], &ly.attn_norm, c.eps, &mut st.h[..nd]);
         kernels::quantize(&st.h[..nd], &mut st.hq);
-        kernels::matmul(ly.q, dim, &st.hq, n, &mut st.q, &self.f16, par);
-        kernels::matmul(ly.k, kvd, &st.hq, n, &mut st.k, &self.f16, par);
-        kernels::matmul(ly.v, kvd, &st.hq, n, &mut st.v, &self.f16, par);
+        kernels::matmul(ly.q, dim, &st.hq, n, &mut st.q);
+        kernels::matmul(ly.k, kvd, &st.hq, n, &mut st.k);
+        kernels::matmul(ly.v, kvd, &st.hq, n, &mut st.v);
         trace("attn_norm", l, &st.h[..nd]);
         trace("Qcur", l, &st.q[..nd]);
         trace("Vcur", l, &st.v[..n * kvd]);
@@ -162,23 +151,19 @@ impl Q8Weights<'_> {
         let rep = c.n_head / c.n_kv_head;
         let scale = 1.0 / math::sqrt(hd as f32);
         let kbytes = bph * Q8_0_BYTES;
-        let (pos, qq, kv, f16) = (st.pos, &st.qq, &st.kv, &self.f16);
-        // Head h's job: its scores att[h·max_ctx..][..max_ctx], then each token's o[h·hd..][..hd].
-        let mut jobs = Jobs::columns(&mut st.o, n, dim, hd).after(st.att.chunks_exact_mut(max_ctx));
         // Each head runs the batch's tokens in turn, its keys and values staying in cache.
-        jobs.run(par, &|h, p| {
+        for h in 0..c.n_head {
             let g = h / rep;
             let (kbase, vbase) = (kv_at(c, max_ctx, l, 0, g, 0), kv_at(c, max_ctx, l, 1, g, 0));
-            let (att, os) = p.split_first_mut().unwrap();
-            for (i, oh) in os.iter_mut().enumerate() {
-                let len = pos + i + 1;
-                let s = &mut att[..len];
+            for i in 0..n {
+                let len = st.pos + i + 1;
+                let s = &mut st.att[..len];
                 let q = i * dim + h * hd;
-                let (hq, hdq) = (&qq.q[q..q + hd], &qq.d[q / QK..q / QK + bph]);
+                let (hq, hdq) = (&st.qq.q[q..q + hd], &st.qq.d[q / QK..q / QK + bph]);
                 // A head's keys are a Q8_0 matrix with one row per position.
-                kernels::matvec_rows(&kv[kbase..kbase + len * kbytes], hq, hdq, s, f16);
-                for st in s.iter_mut() {
-                    *st *= scale;
+                kernels::matvec_rows(&st.kv[kbase..kbase + len * kbytes], hq, hdq, s);
+                for v in s.iter_mut() {
+                    *v *= scale;
                 }
                 let mut m = f32::NEG_INFINITY;
                 for &v in s.iter() {
@@ -187,15 +172,16 @@ impl Q8Weights<'_> {
                     }
                 }
                 let sum = kernels::exp_sub_sum(s, m);
-                for st in s.iter_mut() {
-                    *st /= sum;
+                for v in s.iter_mut() {
+                    *v /= sum;
                 }
-                kernels::weighted_sum_q8(oh, s, &kv[vbase..vbase + len * kbytes], f16);
+                let vs = &st.kv[vbase..vbase + len * kbytes];
+                kernels::weighted_sum_q8(&mut st.o[q..q + hd], s, vs);
             }
-        });
+        }
         trace("kqv_out", l, &st.o[..nd]);
         kernels::quantize(&st.o[..nd], &mut st.hq);
-        kernels::matmul(ly.o, dim, &st.hq, n, &mut st.h, &self.f16, par); // h is free again
+        kernels::matmul(ly.o, dim, &st.hq, n, &mut st.h); // h is free again
         trace("attn_out", l, &st.h[..nd]);
         for i in 0..nd {
             st.x[i] += st.h[i];
@@ -244,7 +230,7 @@ impl<'a> Q8State<'a> {
                 qq: Q8Vec::new(d),
                 k: vec![0.0; kvd],
                 v: vec![0.0; kvd],
-                att: vec![0.0; cfg.n_head * max_ctx],
+                att: vec![0.0; max_ctx],
                 o: vec![0.0; d],
                 g: vec![0.0; f],
                 u: vec![0.0; f],
@@ -269,10 +255,10 @@ impl State for Q8State<'_> {
         self.buf.batch
     }
 
-    fn step_batch(&mut self, tokens: &[u32], par: &dyn Parallel) -> &[f32] {
+    fn step_batch(&mut self, tokens: &[u32]) -> &[f32] {
         self.model
             .0
-            .forward(&mut self.buf, tokens, par, &mut |_, _, _| {})
+            .forward(&mut self.buf, tokens, &mut |_, _, _| {})
     }
 
     fn reset(&mut self) {
@@ -285,13 +271,12 @@ impl State for Q8State<'_> {
     fn step_traced(
         &mut self,
         token: u32,
-        par: &dyn Parallel,
         trace: &mut dyn FnMut(&str, usize, &[f32]),
     ) -> Option<&[f32]> {
         Some(
             self.model
                 .0
-                .forward(&mut self.buf, &[token], par, &mut |n, l, x| trace(n, l, x)),
+                .forward(&mut self.buf, &[token], &mut |n, l, x| trace(n, l, x)),
         )
     }
 }

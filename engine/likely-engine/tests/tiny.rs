@@ -2,8 +2,7 @@
 //! against llama.cpp's logits on the same file, and its logit fingerprint, natively and in WASM
 //! (docs/spec/validation.md#tiny-test-model). Also its tokenizer, against llama.cpp's tokens for the same text.
 
-use likely_engine::par::Reversed;
-use likely_engine::{Fnv, Model, Parallel, Serial, State, argmax, fingerprint, open};
+use likely_engine::{Fnv, Model, State, argmax, fingerprint, open};
 
 const GGUF: &[u8] = include_bytes!("../../testdata/tiny.gguf");
 /// llama.cpp's logits (`tools/reference.py tiny`), with their input tokens.
@@ -20,9 +19,6 @@ const FINGERPRINT: (u32, u32) = (0x45f8_9c1e, 102);
 mod batched;
 #[path = "../../testdata/npy.rs"]
 mod npy;
-
-/// Jobs in reverse order, as if split over four threads: the bits must not change.
-const REVERSED: Reversed = Reversed(4);
 
 fn model() -> Box<dyn Model<'static>> {
     open(GGUF).unwrap()
@@ -56,7 +52,7 @@ fn matches_llama_cpp() {
     let vocab = m.cfg().vocab;
     assert_eq!(golden.len(), inputs.len() * vocab);
     for (i, (&t, want)) in inputs.iter().zip(golden.chunks_exact(vocab)).enumerate() {
-        let got = st.step(t as u32, &Serial);
+        let got = st.step(t as u32);
         let delta = got
             .iter()
             .zip(want)
@@ -85,12 +81,12 @@ fn forced(vocab: usize) -> Vec<u32> {
 }
 
 /// The fingerprint over `tokens`, and the number of distinct top-1 predictions.
-fn forced_run(st: &mut dyn State, tokens: &[u32], par: &dyn Parallel) -> (u32, usize) {
+fn forced_run(st: &mut dyn State, tokens: &[u32]) -> (u32, usize) {
     st.reset();
     let mut fp = Fnv::default();
     let mut top = std::collections::BTreeSet::new();
     for &t in tokens {
-        let l = st.step(t, par);
+        let l = st.step(t);
         fp.floats(l);
         top.insert(argmax(l));
     }
@@ -107,24 +103,20 @@ fn forced_fingerprint() {
         .iter()
         .collect::<std::collections::BTreeSet<_>>()
         .len();
-    let (fp, top) = forced_run(&mut *st, &tokens, &Serial);
+    let (fp, top) = forced_run(&mut *st, &tokens);
     assert!(inputs >= 128, "{inputs} distinct inputs");
     assert!(top >= 32, "{top} distinct predictions");
     assert_eq!(fp, FORCED_FINGERPRINT, "{fp:08x}");
-    assert_eq!(
-        forced_run(&mut *st, &tokens, &REVERSED).0,
-        FORCED_FINGERPRINT
-    );
 }
 
 #[test]
 fn golden_fingerprint() {
     let m = model();
     let mut st = m.state(256);
-    let (fp, last) = fingerprint(&mut *st, 256, &Serial);
+    let (fp, last) = fingerprint(&mut *st, 256);
     assert_eq!((fp.0, last), FINGERPRINT, "{:08x}", fp.0);
-    // Again after a reset, and with the work split and run out of order.
-    let (fp, last) = fingerprint(&mut *st, 256, &REVERSED);
+    // Again after a reset.
+    let (fp, last) = fingerprint(&mut *st, 256);
     assert_eq!((fp.0, last), FINGERPRINT);
 }
 
@@ -148,11 +140,11 @@ fn tokenizer_matches_llama_cpp() {
 
 /// Batched logits equal one-token steps bit for bit (docs/spec/editions.md#determinism-rules), at
 /// batch sizes 1, 2, odd and full, each run over 40 tokens so batches start mid-document and cross
-/// one another's boundaries; also with the work split and run out of order.
+/// one another's boundaries.
 #[test]
 fn batched_matches_steps() {
     let m = model();
     let tokens = &forced(m.cfg().vocab)[..40];
     let full = likely_engine::Encoder::BATCH;
-    batched::assert_batched_matches(&*m, tokens, &[1, 2, 5, full], &[&Serial, &REVERSED]);
+    batched::assert_batched_matches(&*m, tokens, &[1, 2, 5, full]);
 }

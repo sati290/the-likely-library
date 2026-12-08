@@ -7,7 +7,6 @@ use super::{EOT, Found};
 use crate::coder::{Freqs, IntervalEncoder};
 use crate::error::Error;
 use crate::model::State;
-use crate::par::Parallel;
 
 /// Text → address, a few tokens per [`Encoder::step`]. Made by `Model::encoder`.
 pub struct Encoder<'a> {
@@ -73,15 +72,13 @@ impl<'a> Encoder<'a> {
 
     /// Codes up to `max` more tokens (at least one). Returns what was found once the last one is
     /// coded, and the encoder goes idle; `None` while there's more to do, or if it's idle.
-    pub fn step(&mut self, par: &dyn Parallel, max: usize) -> Option<Found> {
+    pub fn step(&mut self, max: usize) -> Option<Found> {
         let steps = self.syms.len().checked_sub(1)?;
         let end = steps.min(self.done.saturating_add(max.max(1)));
         let vocab = self.freqs.freqs().len();
         while self.done < end {
             let n = (end - self.done).min(self.st.batch());
-            let logits = self
-                .st
-                .step_batch(&self.syms[self.done..self.done + n], par);
+            let logits = self.st.step_batch(&self.syms[self.done..self.done + n]);
             for (i, l) in logits.chunks_exact(vocab).enumerate() {
                 self.freqs.quantize(l);
                 self.coder.step(&self.freqs, self.syms[self.done + i + 1]);
