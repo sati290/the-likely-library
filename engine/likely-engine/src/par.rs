@@ -58,7 +58,8 @@ impl<'a> Jobs<'a> {
     pub fn columns(buf: &'a mut [f32], n: usize, row: usize, width: usize) -> Self {
         let jobs = row.div_ceil(width.max(1));
         let mut parts: Vec<&mut [f32]> = (0..jobs * n).map(|_| Default::default()).collect();
-        for (t, r) in buf[..n * row].chunks_exact_mut(row).enumerate() {
+        // `row.max(1)`: no rows (`row` 0) means no jobs, not a panic.
+        for (t, r) in buf[..n * row].chunks_exact_mut(row.max(1)).enumerate() {
             for (j, piece) in r.chunks_mut(width.max(1)).enumerate() {
                 parts[j * n + t] = piece;
             }

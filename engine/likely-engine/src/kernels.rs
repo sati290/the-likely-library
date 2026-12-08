@@ -305,7 +305,8 @@ mod simd {
     /// `acc += f32(sumi) × (dw × dx)` lane-wise, the scalar kernel's operations.
     pub fn matvec_rows(w: &[u8], xq: &[i8], xd: &[f32], out: &mut [f32], f16: &[f32]) {
         let nb = xd.len();
-        if nb * QK > MAX_X {
+        // No blocks (`nb` 0): `chunks_exact(4 * nb)` below can't take it; every row is 0.
+        if nb == 0 || nb * QK > MAX_X {
             return scalar::matvec_rows(w, xq, xd, out, f16);
         }
         let f16: &F16 = f16.try_into().unwrap();

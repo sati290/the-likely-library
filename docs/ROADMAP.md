@@ -109,7 +109,8 @@ on them.
   the bench page and `run.js` move to a `validation` build of the `wasm-bindgen` API or go.
 - [ ] **Memory** as in [spec/engine.md#memory](spec/engine.md#memory): one KV slot, retrieved text kept, everything allocated
   once at load, the download streamed into it; a device that can't afford it fails on the boot
-  screen.
+  screen. Left from Phase 2: `par::Jobs` allocates its small slice lists on every matmul and
+  attention call; keep them in the state's buffers instead (or give one thread a path without them).
 - [ ] **Cross-platform check in CI:** native vs Node (WASM) vs headless Chrome and Firefox, same
   fingerprints. Safari checked by hand: Playwright's WebKit is a useful extra, but it isn't
   Safari.
