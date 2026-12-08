@@ -38,7 +38,7 @@ the topic you're changing; the specs link each from the section it shapes.
 | [0017](0017-own-tokenizer.md) | Our own tokenizer, on Unicode 16, dropping bytes no token has | model | accepted |
 | [0018](0018-locked-env-and-downloads.md) | A locked uv environment and Xet downloads | model | accepted |
 | [0019](0019-own-rust-engine.md) | Our own Rust engine | engine | accepted |
-| [0020](0020-wasm-single-thread.md) | WASM stays single-threaded | engine | accepted |
+| [0020](0020-wasm-single-thread.md) | WASM stays single-threaded | engine | superseded by 0037 |
 | [0021](0021-kv-cache-in-place.md) | KV cache in WASM memory, appended in place | engine | accepted |
 | [0022](0022-thin-api-owned-slots.md) | A thin API with owned slots | engine | accepted |
 | [0023](0023-npy-reference-files.md) | `.npy` reference files | engine | accepted |
@@ -55,3 +55,4 @@ the topic you're changing; the specs link each from the section it shapes.
 | [0034](0034-streaming-load-sha2.md) | Streaming load in the engine, hashed with the `sha2` crate | engine | superseded by 0036 |
 | [0035](0035-no-unsafe-engine.md) | No `unsafe` in the engine | engine | accepted |
 | [0036](0036-load-caller-buffer.md) | Streaming load into the caller's buffer, hashed with the `sha2` crate | engine | accepted |
+| [0037](0037-one-thread.md) | One thread, natively too: no `Parallel`, no rayon | engine | accepted |

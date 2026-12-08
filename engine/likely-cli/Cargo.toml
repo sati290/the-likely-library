@@ -13,4 +13,3 @@ path = "src/main.rs"
 [dependencies]
 likely-engine = { path = "../likely-engine", features = ["validation"] }
 lexopt = "0.3"
-rayon = "1"

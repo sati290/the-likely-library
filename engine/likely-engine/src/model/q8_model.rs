@@ -18,7 +18,7 @@ pub(crate) struct Q8Model<'a>(pub(super) Arc<Q8Weights<'a>>);
 pub(crate) struct Q8Weights<'a> {
     pub cfg: Config,
     /// f16 → f32 for every bit pattern (the Q8_0 block scales).
-    pub f16: Vec<f32>,
+    pub f16: Box<crate::f16::Table>,
     pub inv_freq: Vec<f64>,
     pub w: Weights<'a>,
     /// `None` only with the `validation` feature (`weights::tokenizer`).

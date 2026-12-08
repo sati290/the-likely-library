@@ -3,7 +3,7 @@
 //! encoders never affect one another (docs/spec/validation.md#tests).
 
 use likely_engine::coder::Address;
-use likely_engine::{EOT, End, Error, Fnv, Model, Serial, open};
+use likely_engine::{EOT, End, Error, Fnv, Model, open};
 
 #[path = "../../testdata/codec.rs"]
 mod codec;
@@ -148,13 +148,13 @@ fn bad_file() {
 fn idle() {
     let m = model();
     let mut dec = m.decoder(16).unwrap();
-    assert_eq!(dec.next(&Serial), None);
+    assert_eq!(dec.next(), None);
     assert_eq!(
         (dec.end(), dec.shortest(), dec.fingerprint()),
         (None, None, Fnv::default())
     );
     let mut enc = m.encoder(16).unwrap();
-    assert_eq!(enc.step(&Serial, 1), None);
+    assert_eq!(enc.step(1), None);
     assert_eq!(enc.progress(), (0, 0));
 }
 
@@ -180,13 +180,13 @@ fn interleaved() {
     loop {
         let mut busy = false;
         for (d, g) in decs.iter_mut().zip(&mut got) {
-            if let Some(t) = d.next(&Serial) {
+            if let Some(t) = d.next() {
                 g.push(t.id);
                 busy = true;
             }
         }
         if found2.is_none() {
-            found2 = enc.step(&Serial, 1);
+            found2 = enc.step(1);
             busy = true;
         }
         if !busy {
@@ -217,7 +217,7 @@ fn threads() {
     let f = std::thread::spawn(move || {
         enc.start(TEXT).unwrap();
         loop {
-            if let Some(f) = enc.step(&Serial, 3) {
+            if let Some(f) = enc.step(3) {
                 break f;
             }
         }

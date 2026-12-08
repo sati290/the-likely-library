@@ -81,15 +81,11 @@ Builds on Phase 1's crates ([spec/engine.md](spec/engine.md)), following [spec/c
   both: [0035](decisions/0035-no-unsafe-engine.md), no loss in
   [records/no-unsafe.md](records/no-unsafe.md). `likely-wasm`'s goes with its raw exports
   (Phase 3).
-- [ ] **No threads:** the app is one thread ([0020](decisions/0020-wasm-single-thread.md)), and
-  native threads only speed up offline tools (1.5–2×). Remove `Parallel`, `par::Jobs`, the CLI's
-  `--threads` and rayon, and the tests' thread variants; the kernels become plain loops. This also
-  ends `par::Jobs`'s small allocations on every matmul and attention call, which break "allocated
-  once at load" ([spec/engine.md#memory](spec/engine.md#memory)). Keep the rule that threads split
-  by output row only ([spec/editions.md](spec/editions.md#determinism-rules)), so they can come
-  back without changing any bits. With an ADR.
-- [ ] **The f16 table as `[f32; 65536]`:** from `f16::table()` through every kernel, in place of a
-  `Vec<f32>` whose length the kernels check on every call (`assert`s, `try_into`).
+- [x] **No threads:** one thread natively too, no `Parallel`, rayon or `--threads`
+  ([0037](decisions/0037-one-thread.md)); the rule that threads split by output row only stays
+  ([spec/editions.md#determinism-rules](spec/editions.md#determinism-rules)).
+- [x] **The f16 table as `[f32; 65536]`** (`f16::Table`) through every kernel:
+  [spec/engine.md#kernels-and-operation-order](spec/engine.md#kernels-and-operation-order).
 - [ ] **Tests:** everything in [spec/validation.md#tests](spec/validation.md#tests), up to the
   browsers (Phase 3). Left: *Real model, more*.
 
@@ -107,7 +103,7 @@ on them.
 
 ## 3. WASM and worker
 
-- [ ] `wasm32` build with SIMD128; threads optional, splitting matmuls by output row.
+- [ ] `wasm32` build with SIMD128, one thread ([0037](decisions/0037-one-thread.md)).
 - [ ] **The worker** and its protocol ([spec/engine.md#worker](spec/engine.md#worker)), on the `wasm-bindgen` build of the
   engine without the `validation` feature ([spec/engine.md#api](spec/engine.md#api)).
 - [ ] **The WASM API finalized:** `likely-wasm`'s raw `extern "C"` exports (the spike's, for the

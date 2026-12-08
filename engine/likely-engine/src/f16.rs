@@ -60,9 +60,13 @@ pub fn from_f32(x: f32) -> u16 {
     h
 }
 
-/// All 65,536 conversions, for the kernels (256 KB).
-pub fn table() -> alloc::vec::Vec<f32> {
-    (0..=u16::MAX).map(to_f32).collect()
+/// f16 bits → f32 for every bit pattern: indexed by a `u16`, it needs no bounds check.
+pub type Table = [f32; 1 << 16];
+
+/// All 65,536 conversions, for the kernels (256 KB, on the heap).
+pub fn table() -> alloc::boxed::Box<Table> {
+    let t: alloc::boxed::Box<[f32]> = (0..=u16::MAX).map(to_f32).collect();
+    t.try_into().expect("65,536 entries")
 }
 
 #[cfg(test)]
