@@ -90,6 +90,7 @@ version = "0.0.0"
 dependencies = [
  "lexopt",
  "likely-engine",
+ "likely-engine-validation",
 ]
 
 [[package]]
@@ -100,6 +101,13 @@ dependencies = [
  "num-bigint",
  "serde_json",
  "sha2",
+]
+
+[[package]]
+name = "likely-engine-validation"
+version = "0.0.0"
+dependencies = [
+ "likely-engine",
 ]
 
 [[package]]

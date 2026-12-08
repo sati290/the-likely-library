@@ -12,8 +12,9 @@ which crates: [0025](../decisions/0025-own-code-vs-crates.md).
 
 | Crate | Kind | What |
 |---|---|---|
-| `likely-engine` | `no_std` + `alloc` | GGUF parsing, kernels, forward pass, KV cache, tokenizer, coder, the API. Two dependencies: `num-bigint` (with `num-integer` and `num-traits`), for the coder, and `sha2`, for the [streaming load](model.md#gguf); in WASM a third, `bytemuck`, for the SIMD128 kernels' loads and stores ([WASM build](#wasm-build)). Feature `validation`: the raw forward pass and the tools' hooks |
-| `likely-cli` | native binary (`likely`) | `info`, `logits`, `compare`, `ppl`, `bench`, `fingerprint`, `trace`, `decode`, `encode`. Uses `lexopt` |
+| `likely-engine` | `no_std` + `alloc` | GGUF parsing, kernels, forward pass, KV cache, tokenizer, coder, the API. Two dependencies: `num-bigint` (with `num-integer` and `num-traits`), for the coder, and `sha2`, for the [streaming load](model.md#gguf); in WASM a third, `bytemuck`, for the SIMD128 kernels' loads and stores ([WASM build](#wasm-build)). Feature `validation`: the raw forward pass and the tools' hooks, which it only makes available ([0039](../decisions/0039-validation-crate.md)) |
+| `likely-engine-validation` | `std` library | What checks the engine against llama.cpp: the reference files' readers, the logit comparison, bits per token, token 0's traces ([validation.md#tools](validation.md#tools)); and the tests that need them, with the logit fingerprints |
+| `likely-cli` | native binary (`likely`) | `info`, `logits`, `compare`, `ppl`, `bench`, `fingerprint`, `trace`, `decode`, `encode`, the first four on `likely-engine-validation`. Uses `lexopt` |
 | `likely-wasm` | `cdylib` | The WASM build: raw `extern "C"` exports for the bench page and the Deno runner (one-token steps, the fingerprint, a batched prefill). Status: planned (Phase 3): `wasm-bindgen` and the worker |
 
 Source layout (`likely-engine/src`), one file per struct or trait:
@@ -189,12 +190,12 @@ so the CLI and the app share them. Pages are the app's business, not the engine'
   The last call returns `Found`: the shortest address, the token count, and `dropped` if bytes no
   token has were left out.
 - **`Error`**: `File` (not a GGUF we read, or a short load),
-  `Unsupported` (a model we can't run), `Cap`, `TooLong { tokens }`. No parser detail; `likely info` shows it.
-- **`validation` feature** (the CLI, the tests, the bench build; never the app's WASM): the F32
+  `Unsupported` (a model we can't run, a tokenizer we can't read included), `Cap`, `TooLong { tokens }`. No parser detail; `likely info` shows it.
+- **`validation` feature** (`likely-engine-validation`, the CLI, the tests, the bench build;
+  never the app's WASM): it only makes these available, and nothing else depends on it. The F32
   path; `Model::state(max_ctx)`, the raw forward pass as a `State` (`step(token) -> logits`,
   `reset`, `step_traced` on the Q8_0 path for `likely trace`), and `Model::batched_state(max_ctx,
-  batch)`, whose `step_batch(tokens)` returns one row of logits per token; `Model::cfg`; `Model::tokenizer()`,
-  `None` for a GGUF whose tokenizer we can't read (slots are then `Error::Unsupported`);
+  batch)`, whose `step_batch(tokens)` returns one row of logits per token; `Model::cfg`; `Model::tokenizer()`;
   `fingerprint`; and the `gguf` module. Decoders and encoders run on the same states inside, as
   `Box<dyn State>`: one virtual call per token; the forward pass stays monomorphized within each
   path.

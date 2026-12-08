@@ -144,6 +144,18 @@ fn bad_file() {
     assert_eq!(open(&GGUF[..GGUF.len() / 2]).err(), Some(Error::File));
 }
 
+/// A tokenizer the engine can't read: the model doesn't open, in every build (the tools' too).
+#[test]
+fn unreadable_tokenizer() {
+    let mut g = GGUF.to_vec();
+    let at = g
+        .windows(4)
+        .position(|w| w == b"gpt2")
+        .expect("tokenizer.ggml.model");
+    g[at + 3] = b'3';
+    assert_eq!(open(&g).err(), Some(Error::Unsupported));
+}
+
 #[test]
 fn idle() {
     let m = model();

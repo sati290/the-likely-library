@@ -1,7 +1,8 @@
-//! The reference files the CLI reads, all `.npy`: a slice's tokens, and dumps of llama.cpp's
-//! logits with their input tokens. Written by `tools/reference.py`; layouts in
-//! docs/spec/validation.md#tools. The reader takes only what those are: little-endian `<i4` or `<f4`, C
-//! order (why not a crate: docs/decisions/0025-own-code-vs-crates.md).
+//! The files the tools read: a GGUF, streamed in, and the reference files, all `.npy`: a slice's
+//! tokens, and dumps of llama.cpp's logits with their input tokens. Written by
+//! `tools/reference.py`; layouts in docs/spec/validation.md#tools. The reader takes only what those
+//! are: little-endian `<i4` or `<f4`, C order (why not a crate:
+//! docs/decisions/0025-own-code-vs-crates.md).
 
 use std::fs;
 use std::io::Read;
@@ -181,8 +182,10 @@ impl Npy {
 
     fn words(&self) -> impl Iterator<Item = u32> + '_ {
         self.data
-            .chunks_exact(4)
-            .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|&b| u32::from_le_bytes(b))
     }
 }
 

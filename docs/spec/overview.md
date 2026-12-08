@@ -8,6 +8,7 @@ on. Boundaries only: each topic spec holds the internals.
 | Component | Code | Spec |
 |---|---|---|
 | Engine: GGUF, forward pass, tokenizer, coder, API | `engine/likely-engine` | [engine.md](engine.md), [coder.md](coder.md), [model.md](model.md) |
+| Validation tools: reference files, logit comparison, ppl, traces | `engine/likely-engine-validation` | [validation.md](validation.md) |
 | Native CLI `likely` | `engine/likely-cli` | [validation.md](validation.md) |
 | WASM build | `engine/likely-wasm` | [engine.md#wasm-build](engine.md#wasm-build) |
 | Weights pipeline and validation tools | `tools/`, `editions/` | [model.md#weights-pipeline](model.md#weights-pipeline), [validation.md](validation.md) |

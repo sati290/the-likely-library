@@ -10,7 +10,7 @@ use crate::model::State;
 
 /// Text → address, a few tokens per [`Encoder::step`]. Made by `Model::encoder`.
 pub struct Encoder<'a> {
-    /// Its model's tokenizer too (`SealedState::tokenizer`), checked present in [`Encoder::new`].
+    /// Its model's tokenizer too (`SealedState::tokenizer`).
     st: Box<dyn State + 'a>,
     freqs: Freqs,
     /// The cap `st`'s KV cache is sized for.
@@ -31,10 +31,10 @@ impl<'a> Encoder<'a> {
     /// allocated with the encoder.
     pub const BATCH: usize = 16;
 
-    /// Idle. `st` has a KV cache for `cap`; `None` if its model has no tokenizer.
-    pub(crate) fn new(st: Box<dyn State + 'a>, cap: usize) -> Option<Self> {
-        let vocab = st.tokenizer()?.n_tokens();
-        Some(Encoder {
+    /// Idle. `st` has a KV cache for `cap`.
+    pub(crate) fn new(st: Box<dyn State + 'a>, cap: usize) -> Self {
+        let vocab = st.tokenizer().n_tokens();
+        Encoder {
             st,
             freqs: Freqs::new(vocab),
             cap,
@@ -43,7 +43,7 @@ impl<'a> Encoder<'a> {
             done: 0,
             tokens: 0,
             dropped: false,
-        })
+        }
     }
 
     /// Starts finding `text`, dropping any find under way: tokenizes it, and appends end-of-text
@@ -53,7 +53,7 @@ impl<'a> Encoder<'a> {
         self.syms.clear();
         self.done = 0;
         self.syms.push(EOT);
-        let tokenizer = self.st.tokenizer().expect("checked in Encoder::new");
+        let tokenizer = self.st.tokenizer();
         self.dropped = tokenizer.encode(text, &mut self.syms);
         self.tokens = self.syms.len() - 1;
         if self.tokens > self.cap {

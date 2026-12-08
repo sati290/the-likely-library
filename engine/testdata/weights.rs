@@ -5,11 +5,11 @@
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-/// `SmolLM2-135M-Q8_0`'s `sha256` in `editions/dev.toml`: the first after its name.
-fn pinned_sha256() -> &'static str {
+/// A GGUF's `sha256` in `editions/dev.toml`: the first after its name.
+pub fn pinned_sha256(name: &str) -> &'static str {
     let toml = include_str!("../../editions/dev.toml");
     let gguf = &toml[toml
-        .find("name = \"SmolLM2-135M-Q8_0\"")
+        .find(&format!("name = \"{name}\""))
         .expect("in dev.toml")..];
     let at = gguf.find("sha256 = \"").expect("a sha256") + 10;
     &gguf[at..at + 64]
@@ -25,7 +25,7 @@ pub fn gguf() -> &'static [u8] {
         let l = load(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         assert_eq!(
             l.sha256_hex(),
-            pinned_sha256(),
+            pinned_sha256("SmolLM2-135M-Q8_0"),
             "{}: not the dev edition's GGUF",
             path.display()
         );

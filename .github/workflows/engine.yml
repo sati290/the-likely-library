@@ -1,6 +1,7 @@
 # The engine's build, lints and tests (engine/README.md#building-and-testing), including the drift
-# check: the real-model tests, on the dev edition's 135M Q8_0 GGUF from R2, cached
-# (docs/spec/validation.md#tests).
+# check: the real-model tests, on the dev edition's 135M Q8_0 GGUF from R2, cached, all but the
+# 4,096-step logit fingerprint (docs/spec/validation.md#tests). Not likely-engine-validation's
+# `reference` tests, which need llama.cpp's files (`test = false`).
 name: engine
 
 # It builds and tests on pull requests that change engine/, editions/, tools/weights.py or this
@@ -109,7 +110,7 @@ jobs:
         run: cargo clippy -p likely-engine --all-targets -- -D warnings
       # The SIMD128 kernels exist only in this build.
       - name: Clippy (WASM, SIMD128)
-        run: cargo clippy -p likely-engine --features validation --all-targets --target wasm32-wasip1 --target-dir target/simd -- -D warnings
+        run: cargo clippy -p likely-engine -p likely-engine-validation --features likely-engine/validation --all-targets --target wasm32-wasip1 --target-dir target/simd -- -D warnings
         env:
           RUSTFLAGS: -C target-feature=+simd128
       - name: Build (native)
@@ -120,18 +121,20 @@ jobs:
         run: cargo build --release --target wasm32-unknown-unknown -p likely-wasm --target-dir target/simd
         env:
           RUSTFLAGS: -C target-feature=+simd128
-      # Tests in release, reusing the builds above; with the ignored ones, which need the GGUF.
+      # Tests in release, reusing the builds above; with the ignored ones, which need the GGUF, but
+      # the 4,096-step fingerprint (minutes under wasmtime; run locally).
       - name: Test (native)
-        run: cargo test --release -- --include-ignored
+        run: cargo test --release -- --include-ignored --skip logit_fingerprint_4096
       # The API as the app gets it: the workspace run above has `validation` on (the CLI needs it).
       - name: Test (engine without validation)
         run: cargo test --release -p likely-engine --test codec
       # Both at once: wasmtime runs one test at a time, so each run alone keeps one core busy.
       - name: Test (WASM, scalar and SIMD128)
         run: |
-          test="cargo test --release -p likely-engine --features validation --target wasm32-wasip1"
-          $test -- --include-ignored > "$RUNNER_TEMP/scalar.log" 2>&1 & scalar=$!
-          RUSTFLAGS="-C target-feature=+simd128" $test --target-dir target/simd -- --include-ignored \
+          test="cargo test --release -p likely-engine -p likely-engine-validation --features likely-engine/validation --target wasm32-wasip1"
+          args="--include-ignored --skip logit_fingerprint_4096"
+          $test -- $args > "$RUNNER_TEMP/scalar.log" 2>&1 & scalar=$!
+          RUSTFLAGS="-C target-feature=+simd128" $test --target-dir target/simd -- $args \
             > "$RUNNER_TEMP/simd.log" 2>&1 & simd=$!
           wait $scalar && s=0 || s=$?
           wait $simd && d=0 || d=$?

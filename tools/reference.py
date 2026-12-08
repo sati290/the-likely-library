@@ -7,7 +7,8 @@
                                                      token 0, on the start of each slice
     python tools/reference.py trace                  token 0 through llama.cpp and `likely trace`
                                                      (Q8_0): every intermediate tensor compared, up
-                                                     to the first Q8_0 rounding that differs
+                                                     to the first Q8_0 rounding that differs; both
+                                                     saved, for likely-engine-validation's tests
     python tools/reference.py tiny                   the tiny test model's golden logits, into
                                                      engine/testdata/ (tools/tiny.py writes the model)
 
@@ -21,7 +22,8 @@ KV cache, and the attention output back. Our engine doesn't, so the dumps turn i
 (LLAMA_ATTN_ROT_DISABLE=1); --rot leaves it on, as measure.py ran, into files tagged `.rot`.
 
 Files, in .cache/reference/: <slice>.tokens.npy and, per GGUF and slice, <dump>.inputs.npy and
-<dump>.logits.npy (docs/spec/validation.md#tools). `tiny` writes engine/testdata/tiny.n32.*.
+<dump>.logits.npy (docs/spec/validation.md#tools); token0.trace (ours) and token0.llama.trace
+(llama.cpp's), in `likely trace`'s format. `tiny` writes engine/testdata/tiny.n32.*.
 """
 
 import argparse
@@ -197,6 +199,10 @@ def cmd_trace(rec, cfg, args) -> None:
         raise Failed("llama_decode failed")
 
     OUT.mkdir(parents=True, exist_ok=True)
+    with open(OUT / "token0.llama.trace", "wb") as f:  # `likely trace`'s format
+        for name, x in ref.items():
+            f.write(struct.pack("<I", len(name)) + name.encode())
+            f.write(struct.pack("<I", len(x)) + x.astype("<f4").tobytes())
     out = OUT / "token0.trace"
     likely = weights.ROOT / "engine" / "target" / "release" / f"likely{weights.EXE}"
     subprocess.run([str(likely), "trace", str(weights.gguf_path(g["name"])), str(out)], check=True)

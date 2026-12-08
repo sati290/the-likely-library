@@ -1,19 +1,18 @@
 //! `likely`: the engine's native command line (docs/spec/engine.md#crates, docs/spec/validation.md).
 
-// `chunks_exact` reads more plainly than `as_chunks` here.
-#![allow(clippy::chunks_exact_to_as_chunks)]
 #![forbid(unsafe_code)]
-
-mod files;
 
 use std::fs;
 use std::process::ExitCode;
 use std::time::Instant;
 
-use files::{check_tokens, load, read_dump, read_tokens};
 use likely_engine::coder::Address;
 use likely_engine::gguf::{Gguf, Value, type_name};
 use likely_engine::{CAP, End, Error, Fnv, Model};
+use likely_engine_validation::compare::Stats;
+use likely_engine_validation::files::{load, read_dump, read_tokens};
+use likely_engine_validation::ppl::Perplexity;
+use likely_engine_validation::trace;
 
 const USAGE: &str = "\
 likely: the Likely Library's engine, natively
@@ -90,95 +89,31 @@ fn open(buf: &[u8]) -> Result<Box<dyn Model<'_> + '_>, String> {
     likely_engine::open(buf).map_err(|e| e.to_string())
 }
 
-/// log-softmax in f64.
-fn log_softmax(x: &[f32]) -> Vec<f64> {
-    let m = x.iter().fold(f32::NEG_INFINITY, |m, &v| m.max(v)) as f64;
-    let s: f64 = x.iter().map(|&v| (v as f64 - m).exp()).sum();
-    let ls = s.ln();
-    x.iter().map(|&v| v as f64 - m - ls).collect()
-}
-
-/// The indices of the `k` largest values (all of them if fewer; at least one), largest first.
-fn top(x: &[f32], k: usize) -> Vec<usize> {
-    let k = k.min(x.len());
-    let mut idx: Vec<usize> = (0..x.len()).collect();
-    idx.select_nth_unstable_by(k - 1, |&a, &b| x[b].total_cmp(&x[a]));
-    idx.truncate(k);
-    idx.sort_by(|&a, &b| x[b].total_cmp(&x[a]));
-    idx
-}
-
-#[derive(Default)]
-struct Stats {
-    n: usize,
-    max_delta: f32,
-    sum_delta: f64,
-    kl: f64,
-    kl_max: f64,
-    top1: usize,
-    top5: usize,
-    /// (position, reference's gap between its two best logits, max |Δ| at that position)
-    disagreements: Vec<(usize, f32, f32)>,
-}
-
-impl Stats {
-    fn add(&mut self, pos: usize, reference: &[f32], ours: &[f32]) {
-        let mut md = 0.0f32;
-        let mut sd = 0.0f64;
-        for (a, b) in reference.iter().zip(ours) {
-            let d = (a - b).abs();
-            md = md.max(d);
-            sd += d as f64;
-        }
-        self.max_delta = self.max_delta.max(md);
-        self.sum_delta += sd / reference.len() as f64;
-        let (p, q) = (log_softmax(reference), log_softmax(ours));
-        let kl: f64 = p
-            .iter()
-            .zip(&q)
-            .map(|(&lp, &lq)| lp.exp() * (lp - lq))
-            .sum();
-        self.kl += kl;
-        self.kl_max = self.kl_max.max(kl);
-        let (tr, to) = (top(reference, 5), top(ours, 5));
-        if tr[0] == to[0] {
-            self.top1 += 1;
+/// The comparison's line, then each top-1 difference with whether it's a near-tie.
+fn print_stats(s: &Stats, label: &str) {
+    println!(
+        "  {label}: {} positions, max |Δlogit| {:.5}, mean |Δlogit| {:.2e}, KL mean {:.3e} max {:.3e}, \
+         top-1 {}/{}, top-5 {}/{}",
+        s.n,
+        s.max_delta,
+        s.mean_delta(),
+        s.kl_mean(),
+        s.kl_max,
+        s.top1,
+        s.n,
+        s.top5,
+        s.n
+    );
+    for d in &s.disagreements {
+        let verdict = if d.is_near_tie() {
+            "near-tie"
         } else {
-            self.disagreements
-                .push((pos, reference[tr[0]] - reference[tr[1]], md));
-        }
-        if tr == to {
-            self.top5 += 1;
-        }
-        self.n += 1;
-    }
-
-    fn print(&self, label: &str) {
-        let n = self.n as f64;
+            "NOT A NEAR-TIE"
+        };
         println!(
-            "  {label}: {} positions, max |Δlogit| {:.5}, mean |Δlogit| {:.2e}, KL mean {:.3e} max {:.3e}, \
-             top-1 {}/{}, top-5 {}/{}",
-            self.n,
-            self.max_delta,
-            self.sum_delta / n,
-            self.kl / n,
-            self.kl_max,
-            self.top1,
-            self.n,
-            self.top5,
-            self.n
+            "    top-1 differs at {}: reference gap {:.5}, |Δ| there {:.5} ({verdict})",
+            d.pos, d.gap, d.max_delta
         );
-        for &(pos, gap, md) in &self.disagreements {
-            // A near-tie: the two runs' logits differ there by more than the reference's margin.
-            let verdict = if gap < md {
-                "near-tie"
-            } else {
-                "NOT A NEAR-TIE"
-            };
-            println!(
-                "    top-1 differs at {pos}: reference gap {gap:.5}, |Δ| there {md:.5} ({verdict})"
-            );
-        }
     }
 }
 
@@ -257,11 +192,14 @@ fn cmd_logits(a: &Args) -> Result<(), String> {
             all.add(i, d.row(i), ours);
         }
         let ms = t0.elapsed().as_secs_f64() * 1e3 / d.tokens.len() as f64;
-        s.print(&format!("{} ({ms:.1} ms/token, fingerprint {fp})", d.path));
+        print_stats(
+            &s,
+            &format!("{} ({ms:.1} ms/token, fingerprint {fp})", d.path),
+        );
     }
     all.disagreements.clear();
     if dumps.len() > 1 {
-        all.print("all");
+        print_stats(&all, "all");
     }
     Ok(())
 }
@@ -273,59 +211,22 @@ fn cmd_compare(a: &Args) -> Result<(), String> {
     for i in 0..x.tokens.len() {
         s.add(i, x.row(i), y.row(i));
     }
-    s.print("first is the reference");
+    print_stats(&s, "first is the reference");
     Ok(())
 }
 
-/// llama-perplexity's procedure: chunks of `--ctx` tokens, the first replaced by BOS if the
-/// tokenizer adds one (`tokenizer.ggml.add_bos_token`; required, since llama.cpp's default
-/// depends on the tokenizer), the second half of each chunk scored.
+/// llama-perplexity's procedure (`likely_engine_validation::ppl`).
 fn cmd_ppl(a: &Args) -> Result<(), String> {
     let buf = load(&a.pos[1])?.bytes;
     let g = gguf(&buf)?;
     let tokens = read_tokens(&a.pos[2])?;
-    let add_bos =
-        match g.get("tokenizer.ggml.add_bos_token") {
-            Some(Value::Bool(b)) => *b,
-            _ => return Err(
-                "no tokenizer.ggml.add_bos_token (llama.cpp's default depends on the tokenizer)"
-                    .into(),
-            ),
-        };
-    let bos = g
-        .get("tokenizer.ggml.bos_token_id")
-        .and_then(|v| v.as_u64());
-    let n_ctx = a.ctx;
-    // At 2 the scored half (from n_ctx / 2 to n_ctx - 2) is empty.
-    if n_ctx < 3 {
-        return Err("--ctx must be at least 3".into());
-    }
     let m = open(&buf)?;
-    let mut st = m.state(n_ctx);
-    check_tokens(&a.pos[2], &tokens, m.cfg().vocab)?;
-    let bos = match bos {
-        Some(b) if b < m.cfg().vocab as u64 => b as u32,
-        Some(b) => return Err(format!("bos_token_id {b} is outside the vocabulary")),
-        None if add_bos => return Err("add_bos_token is set but bos_token_id is missing".into()),
-        None => 0,
-    };
-    let chunks = a.chunks.min(tokens.len() / n_ctx);
-    let first = n_ctx / 2;
-    let (mut nll, mut count) = (0.0f64, 0usize);
-    println!("{} path, {chunks} chunks of {n_ctx}", m.name());
+    let mut p = Perplexity::new(&*m, &g, &a.pos[2], &tokens, a.ctx)?;
+    let chunks = a.chunks.min(p.chunks());
+    println!("{} path, {chunks} chunks of {}", m.name(), a.ctx);
     for c in 0..chunks {
         let t0 = Instant::now();
-        st.reset();
-        let chunk = &tokens[c * n_ctx..(c + 1) * n_ctx];
-        for (j, &t) in chunk.iter().enumerate().take(n_ctx - 1) {
-            let t = if j == 0 && add_bos { bos } else { t };
-            let logits = st.step(t);
-            if j >= first {
-                nll -= log_softmax(logits)[chunk[j + 1] as usize];
-                count += 1;
-            }
-        }
-        let ppl = (nll / count as f64).exp();
+        let ppl = p.next_chunk();
         println!(
             "  [{}] ppl {ppl:.4}, {:.4} bits/token ({:.1} s)",
             c + 1,
@@ -371,25 +272,13 @@ fn cmd_bench(a: &Args) -> Result<(), String> {
     Ok(())
 }
 
-/// Token 0 through the Q8_0 path, its intermediate tensors into OUT, in order, each as: u32
-/// name length, the name (`attn_norm-0`, llama.cpp's), u32 count, the f32s (`tools/reference.py
-/// trace` reads it).
+/// Token 0 through the Q8_0 path, its intermediate tensors into OUT, in order
+/// (`likely_engine_validation::trace`; `tools/reference.py trace` reads it).
 fn cmd_trace(a: &Args) -> Result<(), String> {
     let buf = load(&a.pos[1])?.bytes;
     let m = open(&buf)?;
-    let mut st = m.state(1);
-    let mut out = Vec::new();
-    st.step_traced(0, &mut |name, layer, x| {
-        let name = format!("{name}-{layer}");
-        out.extend((name.len() as u32).to_le_bytes());
-        out.extend(name.as_bytes());
-        out.extend((x.len() as u32).to_le_bytes());
-        for v in x {
-            out.extend(v.to_le_bytes());
-        }
-    })
-    .ok_or_else(|| format!("the {} path has no trace", m.name()))?;
-    fs::write(&a.pos[2], &out).map_err(|e| format!("{}: {e}", a.pos[2]))
+    let t = trace::run(&*m).ok_or_else(|| format!("the {} path has no trace", m.name()))?;
+    fs::write(&a.pos[2], trace::write(&t)).map_err(|e| format!("{}: {e}", a.pos[2]))
 }
 
 fn cmd_fingerprint(a: &Args) -> Result<(), String> {

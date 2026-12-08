@@ -7,11 +7,14 @@ Commands: `engine/README.md` and `tools/README.md`.
 
 ## Tools
 
+What reads the reference files, compares and scores is `likely-engine-validation`
+([engine.md#crates](engine.md#crates)), which the CLI's commands below and the tests share.
+
 - **llama.cpp reference dumps:** `tools/reference.py` (the pinned build's `llama.dll` through
   ctypes) tokenizes each corpus slice as llama-perplexity does, and writes llama.cpp's logits for
   the first 512 tokens, one token at a time from token 0, into `.cache/reference/`: the Q8_0 GGUF
   with a Q8_0 KV cache and flash attention, its KV rotation off, and the F32 GGUF with f32
-  everywhere. The files, all `.npy` (`numpy.save`; read by the CLI's `files.rs`; why:
+  everywhere. The files, all `.npy` (`numpy.save`; read by `likely-engine-validation`'s `files`; why:
   [0023](../decisions/0023-npy-reference-files.md)):
   - `<slice>.tokens.npy`: the slice's token ids, int32, `[count]`. Whether a chunk starts with BOS
     comes from the GGUF (`tokenizer.ggml.add_bos_token`), as in llama-perplexity.
@@ -21,7 +24,9 @@ Commands: `engine/README.md` and `tools/README.md`.
     the logits after input i.
 - **Trace:** `reference.py trace` runs token 0 through both engines and compares every intermediate
   tensor, from llama.cpp's eval callback and `likely trace` (the engine's `step_traced`, which hands
-  each tensor to a closure under llama.cpp's name, `attn_norm-0` … `l_out-29`).
+  each tensor to a closure under llama.cpp's name, `attn_norm-0` … `l_out-29`), up to the first
+  Q8_0 activation rounding that differs. It saves both, in `likely trace`'s format (per tensor: u32
+  name length, the name, u32 count, the f32s): `token0.trace` (ours) and `token0.llama.trace`.
 - **`likely logits`** runs the same ids and compares per position: max |Δlogit|, KL divergence,
   top-1 and top-5 agreement.
 - **`likely ppl`** does what `llama-perplexity` does (chunks of 4,096 tokens, the first token
@@ -87,7 +92,7 @@ Fast tests run on every change with no download; the rest need the real GGUF.
   decode to the same document; find then decode gives the text back, and find's address is the
   document's shortest; any `step` chunk size gives the same address; the empty text and address;
   the cap (a text of exactly cap tokens gets no end-of-text and decodes back, one more is
-  `TooLong`); bad caps and bad files refused; idle slots; two decoders and an encoder stepped in
+  `TooLong`); bad caps, bad files and a tokenizer we can't read refused; idle slots; two decoders and an encoder stepped in
   turn give what each gives alone, and (natively) slots moved to two threads after their model is
   dropped. The CLI's `decode` and `encode`: round trip, stdin, `--tokens`, `--cap`, and errors.
 - **Streaming load** (`likely-engine/tests/load.rs`, natively and under wasmtime): the tiny model
@@ -95,19 +100,26 @@ Fast tests run on every change with no download; the rest need the real GGUF.
   its bytes and its SHA-256, and opens; FIPS 180-2's two-block SHA-256 vector; a short load and an
   allocation too large are errors. The CLI's `info` prints the hash.
 - **Real model** (`likely-engine/tests/real.rs`, ignored by default; the GGUF streamed in by
-  `engine/testdata/weights.rs`, its SHA-256 checked against the one `editions/dev.toml` pins): natively and under wasmtime, scalar and SIMD128: the golden logit
-  fingerprint over 256 greedy steps; golden coder fingerprints for
+  `engine/testdata/weights.rs`, its SHA-256 checked against the one `editions/dev.toml` pins): natively and under wasmtime, scalar and SIMD128: golden coder fingerprints for
   two fixed addresses (a text's, which ends at end-of-text, and a random one, which runs to a cap
   of 64); round trips through find and decode (empty, English, Unicode,
   gibberish, and a text exactly at the cap); batched logits against one-token steps, bit for bit,
   at batch sizes 1, 2, 7 and 16, where the matrices take several
   tiles per batch.
-- **Real model, more** (Status: planned (Phase 2)): the spike's criteria 1–3
-  ([records/engine-spike.md](../records/engine-spike.md)) as regression tests on fewer tokens,
-  run locally (they need llama.cpp's dumps and the F32 GGUF); golden fingerprints at 1,024 and
-  4,096 tokens.
-- **Drift check in CI:** the `check` job runs the ignored tests too (the real model's and the
-  tokenizer vectors), natively and under wasmtime, on the 135M Q8_0 GGUF from R2
+- **Logit fingerprints** (`likely-engine-validation/tests/fingerprints.rs`, ignored by default,
+  the GGUF as above): golden values over 256, 1,024 and 4,096 greedy steps, natively and under
+  wasmtime, scalar and SIMD128. CI skips the 4,096 one (minutes under wasmtime); run it locally.
+- **Against llama.cpp** (`likely-engine-validation/tests/reference.rs`, local only: `test =
+  false`, since it needs the reference files and the F32 GGUF): the spike's criteria 1–3
+  ([records/engine-spike.md](../records/engine-spike.md#criteria)) on fewer tokens. The F32 path
+  against llama.cpp's F32 dumps, 128 positions per slice: top-1 differs only at near-ties, max
+  |Δlogit| ≤ 1e-3. The Q8_0 path over the dumps (512 per slice): KL to llama.cpp's F32 run within
+  10% of llama.cpp's own Q8_0 run's, top-1 differs from that run only at near-ties. Token 0's
+  trace: every tensor within 1e-6 (relative) of llama.cpp's up to the first Q8_0 rounding that
+  differs, which is a near-tie. `ppl` on the first chunk of 4,096 per slice within 0.005
+  bits/token of llama-perplexity's (v1.1.1, Q8_0 KV cache, rotation off).
+- **Drift check in CI:** the `check` job runs the ignored tests too (the real model's, the logit
+  fingerprints but the 4,096 one, and the tokenizer vectors), natively and under wasmtime, on the 135M Q8_0 GGUF from R2
   (`LIKELY_R2_URL`, a repository variable), cached; when it runs:
   [.github/workflows/engine.yml](../../.github/workflows/engine.yml). An intended change to the
   numerics updates the golden values in the same commit. Why:

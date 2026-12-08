@@ -51,17 +51,19 @@ pub trait Model<'a>: Send + Sync + sealed::Sealed<'a> {
     fn name(&self) -> &'static str;
 
     /// A decoder for documents of at most `cap` tokens, with its own KV cache for them (allocated
-    /// here, once). [`Error::Cap`] unless 1 ≤ `cap` ≤ the context the model was trained for;
-    /// [`Error::Unsupported`] for a model without a tokenizer (with `validation` only).
+    /// here, once). [`Error::Cap`] unless 1 ≤ `cap` ≤ the context the model was trained for.
     fn decoder(&self, cap: usize) -> Result<Decoder<'a>, Error> {
         check_cap(self.config(), cap)?;
-        Decoder::new(self.new_state(cap, 1), cap).ok_or(Error::Unsupported)
+        Ok(Decoder::new(self.new_state(cap, 1), cap))
     }
 
     /// An encoder for texts of at most `cap` tokens, as [`Model::decoder`].
     fn encoder(&self, cap: usize) -> Result<Encoder<'a>, Error> {
         check_cap(self.config(), cap)?;
-        Encoder::new(self.new_state(cap, Encoder::BATCH.min(cap)), cap).ok_or(Error::Unsupported)
+        Ok(Encoder::new(
+            self.new_state(cap, Encoder::BATCH.min(cap)),
+            cap,
+        ))
     }
 
     /// The model's shape.
@@ -70,10 +72,9 @@ pub trait Model<'a>: Send + Sync + sealed::Sealed<'a> {
         self.config()
     }
 
-    /// The tokenizer; `None` if the GGUF's isn't one this engine reads (the validation tools still
-    /// run the forward pass on such a model).
+    /// The tokenizer.
     #[cfg(feature = "validation")]
-    fn tokenizer(&self) -> Option<&Tokenizer> {
+    fn tokenizer(&self) -> &Tokenizer {
         self.shared_tokenizer()
     }
 
@@ -108,13 +109,13 @@ pub(crate) mod sealed {
 
     pub trait Sealed<'a> {
         fn config(&self) -> &Config;
-        fn shared_tokenizer(&self) -> Option<&Tokenizer>;
+        fn shared_tokenizer(&self) -> &Tokenizer;
         /// Scratch for `batch` tokens at once (at least 1).
         fn new_state(&self, max_ctx: usize, batch: usize) -> Box<dyn State + 'a>;
     }
 
     pub trait SealedState {
-        /// The tokenizer of the model the state was made from, if it has one.
-        fn tokenizer(&self) -> Option<&Tokenizer>;
+        /// The tokenizer of the model the state was made from.
+        fn tokenizer(&self) -> &Tokenizer;
     }
 }

@@ -19,8 +19,7 @@ pub(crate) struct Q8Weights<'a> {
     pub cfg: Config,
     pub inv_freq: Vec<f64>,
     pub w: Weights<'a>,
-    /// `None` only with the `validation` feature (`weights::tokenizer`).
-    pub tokenizer: Option<Arc<Tokenizer>>,
+    pub tokenizer: Tokenizer,
 }
 
 impl<'a> Q8Model<'a> {
@@ -40,8 +39,8 @@ impl<'a> Sealed<'a> for Q8Model<'a> {
     fn config(&self) -> &Config {
         &self.0.cfg
     }
-    fn shared_tokenizer(&self) -> Option<&Tokenizer> {
-        self.0.tokenizer.as_deref()
+    fn shared_tokenizer(&self) -> &Tokenizer {
+        &self.0.tokenizer
     }
     fn new_state(&self, max_ctx: usize, batch: usize) -> Box<dyn State + 'a> {
         Box::new(Q8State::new(self.clone(), max_ctx, batch))
