@@ -68,8 +68,8 @@ Builds on Phase 1's crates ([spec/engine.md](spec/engine.md)), following [spec/c
 - [x] **Batched prefill** for find: [spec/engine.md#forward-pass](spec/engine.md#forward-pass),
   [0010](decisions/0010-batching-safe.md); 16 tokens per batch, from
   [records/batched-prefill.md](records/batched-prefill.md).
-- [ ] **Streaming load:** the GGUF streamed into pre-allocated memory, hashed with a streaming
-  SHA-256 on the way.
+- [x] **Streaming load:** [spec/model.md#gguf](spec/model.md#gguf),
+  [0034](decisions/0034-streaming-load-sha2.md).
 - [x] **Tokenizer:** [spec/model.md#tokenizer](spec/model.md#tokenizer),
   [0017](decisions/0017-own-tokenizer.md).
 - [x] **Coder:** [spec/coder.md](spec/coder.md), reviewed and kept as the POC's algorithm

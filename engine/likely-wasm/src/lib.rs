@@ -2,53 +2,113 @@
 //! (`engine/web/`). One model and one state per instance, single-threaded. Phase 3 replaces this with
 //! `wasm-bindgen` and the worker.
 //!
-//! Protocol: `alloc(len)` returns where to write the GGUF; `load(ptr, len, max_ctx, batch)` parses
-//! it and allocates the KV cache and scratch for `batch` tokens at once (0 on success); then
+//! Protocol: the GGUF is streamed in (docs/spec/model.md#gguf): `begin(len)` allocates
+//! its buffer, then for each chunk `spare()` says where to write it and `filled(n)` hashes it; then
+//! `load(max_ctx, batch)` parses it and allocates the KV cache and scratch for `batch` tokens at
+//! once (0 on success), and `sha256()` points to the file's hash; then
 //! `step(token)` returns a pointer to the logits (`vocab()` f32s), `reset()` starts a new document,
 //! `fingerprint(steps)` runs the greedy logit fingerprint from token 0 (the CLI's `likely
 //! fingerprint`), and `prefill(n, batch)` runs `n` tokens in batches (find's batched prefill).
 
 use std::cell::UnsafeCell;
 
-use likely_engine::{Error, Model, Serial, State};
+use likely_engine::{Error, Load, Model, Serial, State};
 
 /// The model and its one state.
 type Loaded = (Box<dyn Model<'static>>, Box<dyn State>);
 
-struct Global(UnsafeCell<Option<Loaded>>);
+/// The instance's one load, then its engine.
+enum Engine {
+    None,
+    Loading(Load),
+    Loaded(Loaded, [u8; 32]),
+}
+
+struct Global(UnsafeCell<Engine>);
 // Safety: WASM here is single-threaded.
 unsafe impl Sync for Global {}
-static ENGINE: Global = Global(UnsafeCell::new(None));
+static ENGINE: Global = Global(UnsafeCell::new(Engine::None));
+
+fn global() -> &'static mut Engine {
+    // Safety: single-threaded, and no export holds a reference across calls.
+    unsafe { &mut *ENGINE.0.get() }
+}
+
+fn loading() -> &'static mut Load {
+    match global() {
+        Engine::Loading(l) => l,
+        _ => panic!("begin first"),
+    }
+}
 
 fn engine() -> &'static mut Loaded {
-    // Safety: single-threaded, and no export holds a reference across calls.
-    unsafe { (*ENGINE.0.get()).as_mut().expect("load first") }
+    match global() {
+        Engine::Loaded(e, _) => e,
+        _ => panic!("load first"),
+    }
 }
 
-/// A buffer of `len` bytes that lives for the rest of the instance (the weights).
+/// Starts loading a GGUF of `len` bytes: allocates its buffer, once per instance. 0 on success, 3
+/// if there isn't the memory.
 #[unsafe(no_mangle)]
-pub extern "C" fn alloc(len: usize) -> *mut u8 {
-    vec![0u8; len].leak().as_mut_ptr()
+pub extern "C" fn begin(len: usize) -> u32 {
+    assert!(matches!(global(), Engine::None), "one load per instance");
+    match Load::new(len) {
+        Ok(l) => {
+            *global() = Engine::Loading(l);
+            0
+        }
+        Err(_) => 3,
+    }
 }
 
-/// Parses the GGUF at `ptr` and opens its model, with a state for `max_ctx` positions taking up
-/// to `batch` tokens at once (at least 1). 0 on success, 1 for a bad file, 2 for a model the
+/// Where to write the next chunk; `spare_len()` bytes are left.
+#[unsafe(no_mangle)]
+pub extern "C" fn spare() -> *mut u8 {
+    loading().spare().as_mut_ptr()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn spare_len() -> usize {
+    loading().spare().len()
+}
+
+/// The next `n` bytes at `spare()` are written: hashes them.
+#[unsafe(no_mangle)]
+pub extern "C" fn filled(n: usize) {
+    loading().filled(n);
+}
+
+/// Parses the loaded GGUF and opens its model, with a state for `max_ctx` positions taking up to
+/// `batch` tokens at once (at least 1). 0 on success, 1 for a bad or short file, 2 for a model the
 /// engine can't run.
-///
-/// # Safety
-/// `ptr` and `len` must come from one `alloc(len)` call.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn load(ptr: *const u8, len: usize, max_ctx: usize, batch: usize) -> u32 {
-    // Safety: `ptr` came from `alloc(len)` and is never freed.
-    let buf: &'static [u8] = unsafe { std::slice::from_raw_parts(ptr, len) };
+pub extern "C" fn load(max_ctx: usize, batch: usize) -> u32 {
+    let Engine::Loading(l) = std::mem::replace(global(), Engine::None) else {
+        panic!("begin first");
+    };
+    let Ok(done) = l.finish() else {
+        return 1;
+    };
+    // The weights live for the rest of the instance.
+    let buf: &'static [u8] = done.bytes.leak();
     match likely_engine::open(buf) {
         Ok(m) => {
             let st = m.batched_state(max_ctx, batch.max(1));
-            unsafe { *ENGINE.0.get() = Some((m, st)) };
+            *global() = Engine::Loaded((m, st), done.sha256);
             0
         }
         Err(Error::File) => 1,
         Err(_) => 2,
+    }
+}
+
+/// The loaded file's SHA-256: 32 bytes.
+#[unsafe(no_mangle)]
+pub extern "C" fn sha256() -> *const u8 {
+    match global() {
+        Engine::Loaded(_, sha) => sha.as_ptr(),
+        _ => panic!("load first"),
     }
 }
 

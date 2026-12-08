@@ -55,8 +55,12 @@ embedding at Q8_0, so Q8_0 kernels are always needed.
 - Q8_0 blocks are 34 bytes (fp16 scale `d`, then 32 × i8), so unaligned; read bytewise, and WASM
   loads need no alignment anyway.
 - Metadata is 1.8 MB of the file, nearly all the tokenizer.
-- **Streaming load** (Status: planned (Phase 2)): the bytes stream into the pre-allocated buffer,
-  hashed with a streaming SHA-256 on the way; the parser runs once the buffer is full.
+- **Streaming load** (`load.rs`, `Load` in [engine.md#api](engine.md#api)): one buffer of the
+  file's length is allocated first; the bytes stream into it in chunks of any size, each hashed
+  with SHA-256 (the `sha2` crate) as it lands; the parser runs once the buffer is full. Natively
+  the CLI and the tests read the file straight into the buffer; in WASM, JS writes each chunk of
+  the download into WASM memory, so the file is never held twice. Why:
+  [0034](../decisions/0034-streaming-load-sha2.md).
 
 ## Tokenizer
 

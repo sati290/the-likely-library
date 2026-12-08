@@ -1,7 +1,7 @@
 //! The Likely Library's engine: the forward pass, the arithmetic coder and the tokenizer, compiled
 //! natively and to WASM. How it computes: `docs/spec/engine.md`.
 //!
-//! The API: [`open`] a GGUF as a [`Model`], then make [`Decoder`]s and [`Encoder`]s from it. With
+//! The API: stream a GGUF in with [`Load`], [`open`] it as a [`Model`], then make [`Decoder`]s and [`Encoder`]s from it. With
 //! the `validation` feature (the CLI, the tests and the bench build; never the app), also the raw
 //! forward pass (`Model::state`, `State`), the logit fingerprint and the GGUF parser.
 
@@ -20,6 +20,7 @@ pub mod gguf;
 #[cfg(not(feature = "validation"))]
 mod gguf;
 pub mod kernels;
+mod load;
 pub mod math;
 mod model;
 pub mod par;
@@ -27,6 +28,7 @@ pub mod tokenizer;
 
 pub use codec::{CAP, Decoder, EOT, Encoder, End, Found, Token};
 pub use error::Error;
+pub use load::{Load, Loaded};
 #[cfg(feature = "validation")]
 pub use model::{Config, State};
 pub use model::{Model, open};

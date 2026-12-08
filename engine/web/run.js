@@ -5,9 +5,16 @@
 import { bench, benchPrefill, loadEngine } from "./likely.js";
 
 const [wasm, gguf, cmd = "fingerprint", arg] = Deno.args;
+// The GGUF streamed in from the file.
+const load = async (maxCtx, batch) => {
+  const e = await loadEngine(await Deno.readFile(wasm), (await Deno.open(gguf)).readable,
+    (await Deno.stat(gguf)).size, maxCtx, batch);
+  console.log(`SHA-256 ${e.sha256}`);
+  return e;
+};
 if (cmd === "fingerprint") {
   const steps = Number(arg ?? 4096);
-  const e = await loadEngine(await Deno.readFile(wasm), await Deno.readFile(gguf), steps);
+  const e = await load(steps);
   const t0 = performance.now();
   const fp = e.fingerprint(steps);
   console.log(`${e.simd ? "SIMD" : "scalar"}: ${steps} steps: fingerprint ${fp} ` +
@@ -15,7 +22,7 @@ if (cmd === "fingerprint") {
 } else if (cmd === "bench") {
   const depths = (arg ?? "16,1024,4076").split(",").map(Number);
   const steps = 20;
-  const e = await loadEngine(await Deno.readFile(wasm), await Deno.readFile(gguf), Math.max(...depths) + steps);
+  const e = await load(Math.max(...depths) + steps);
   console.log(`${e.simd ? "SIMD" : "scalar"}, 1 thread, memory ${(e.memoryBytes() / 1e6).toFixed(1)} MB`);
   await bench(e, depths, steps, () => performance.now(),
     (d, ms) => console.log(`  depth ${d}: ${ms.toFixed(2)} ms/token`));
@@ -24,7 +31,7 @@ if (cmd === "fingerprint") {
   const batches = (Deno.args[4] ?? "1,2,4,8,16,32").split(",").map(Number);
   const steps = 128;
   const maxCtx = Math.max(...depths) + steps;
-  const e = await loadEngine(await Deno.readFile(wasm), await Deno.readFile(gguf), maxCtx, Math.max(...batches));
+  const e = await load(maxCtx, Math.max(...batches));
   console.log(`${e.simd ? "SIMD" : "scalar"}, 1 thread, ${steps} tokens after each depth`);
   await benchPrefill(e, depths, batches, steps, () => performance.now(),
     (d, b, ms) => console.log(`  depth ${d}, batch ${b}: ${ms.toFixed(2)} ms/token`));

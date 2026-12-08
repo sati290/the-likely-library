@@ -1,19 +1,33 @@
 // The spike's WASM engine from JS: shared by the bench page and the Deno runner. Raw exports
 // (likely-wasm); Phase 3 replaces this with wasm-bindgen and a worker.
 
+// The GGUF, `len` bytes, comes as a stream of Uint8Arrays (a fetch body, a file's `readable`),
+// written straight into WASM memory and hashed there (docs/spec/model.md#gguf).
 // `batch`: the most tokens `prefill` may run at once.
-export async function loadEngine(wasmBytes, gguf, maxCtx, batch = 1) {
+export async function loadEngine(wasmBytes, gguf, len, maxCtx, batch = 1) {
   const { instance } = await WebAssembly.instantiate(wasmBytes, {});
   const x = instance.exports;
   batch = Math.max(1, batch | 0); // as `load` takes it
-  const ptr = x.alloc(gguf.byteLength);
-  new Uint8Array(x.memory.buffer, ptr, gguf.byteLength).set(new Uint8Array(gguf));
-  const r = x.load(ptr, gguf.byteLength, maxCtx, batch);
-  if (r !== 0) throw new Error(r === 1 ? "not a GGUF file" : "a model this engine can't run");
+  if (x.begin(len) !== 0) throw new Error(`no memory for ${len} bytes`);
+  for await (let chunk of gguf) {
+    while (chunk.length > 0) {
+      const n = Math.min(chunk.length, x.spare_len());
+      if (n === 0) throw new Error(`longer than ${len} bytes`);
+      // A fresh view each time: memory.buffer changes when memory grows.
+      new Uint8Array(x.memory.buffer, x.spare(), n).set(chunk.subarray(0, n));
+      x.filled(n);
+      chunk = chunk.subarray(n);
+    }
+  }
+  const r = x.load(maxCtx, batch);
+  if (r !== 0) throw new Error(r === 1 ? "not a GGUF file, or short" : "a model this engine can't run");
   const vocab = x.vocab();
+  const sha256 = [...new Uint8Array(x.memory.buffer, x.sha256(), 32)]
+    .map((b) => b.toString(16).padStart(2, "0")).join("");
   return {
     simd: x.simd() === 1,
     vocab,
+    sha256,
     memoryBytes: () => x.memory.buffer.byteLength,
     reset: () => x.reset(),
     step: (t) => new Float32Array(x.memory.buffer, x.step(t), vocab),

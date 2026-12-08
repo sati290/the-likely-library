@@ -4,10 +4,29 @@
 //! order (why not a crate: docs/decisions/0025-own-code-vs-crates.md).
 
 use std::fs;
+use std::io::Read;
+
+use likely_engine::{Load, Loaded};
 
 /// Reads a whole file, its path in the error.
-pub fn read(path: &str) -> Result<Vec<u8>, String> {
+fn read(path: &str) -> Result<Vec<u8>, String> {
     fs::read(path).map_err(|e| format!("{path}: {e}"))
+}
+
+/// Streams a GGUF into one buffer, hashing it on the way (docs/spec/model.md#gguf).
+pub fn load(path: &str) -> Result<Loaded, String> {
+    let err = |e: &dyn std::fmt::Display| format!("{path}: {e}");
+    let mut f = fs::File::open(path).map_err(|e| err(&e))?;
+    let len = f.metadata().map_err(|e| err(&e))?.len();
+    let mut l = Load::new(usize::try_from(len).map_err(|e| err(&e))?).map_err(|e| err(&e))?;
+    while !l.spare().is_empty() {
+        let n = f.read(l.spare()).map_err(|e| err(&e))?;
+        if n == 0 {
+            break;
+        }
+        l.filled(n);
+    }
+    l.finish().map_err(|_| err(&"shorter than its length"))
 }
 
 /// A reference dump: the input tokens and llama.cpp's logits after each.

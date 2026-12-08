@@ -12,7 +12,7 @@ which crates: [0025](../decisions/0025-own-code-vs-crates.md).
 
 | Crate | Kind | What |
 |---|---|---|
-| `likely-engine` | `no_std` + `alloc` | GGUF parsing, kernels, forward pass, KV cache, tokenizer, coder, the API. One dependency: `num-bigint` (with `num-integer` and `num-traits`), for the coder. Feature `validation`: the raw forward pass and the tools' hooks |
+| `likely-engine` | `no_std` + `alloc` | GGUF parsing, kernels, forward pass, KV cache, tokenizer, coder, the API. Two dependencies: `num-bigint` (with `num-integer` and `num-traits`), for the coder, and `sha2`, for the [streaming load](model.md#gguf). Feature `validation`: the raw forward pass and the tools' hooks |
 | `likely-cli` | native binary (`likely`) | `info`, `logits`, `compare`, `ppl`, `bench`, `fingerprint`, `trace`, `decode`, `encode`. Uses `rayon` and `lexopt` |
 | `likely-wasm` | `cdylib` | The WASM build: raw `extern "C"` exports for the bench page and the Deno runner (one-token steps, the fingerprint, a batched prefill). Status: planned (Phase 3): `wasm-bindgen` and the worker |
 
@@ -153,6 +153,11 @@ that it matches. The document rules ([library.md#mapping](library.md#mapping)) l
 so the CLI and the app share them. Pages are the app's business, not the engine's. Why:
 [0022](../decisions/0022-thin-api-owned-slots.md).
 
+- **`Load`**: the GGUF streamed in ([model.md#gguf](model.md#gguf), streaming load).
+  `Load::new(len)` allocates the file's buffer once (`Error::Memory` if it can't); the bytes go
+  into `spare()` then `filled(n)`, or through `write(chunk)`; `finish()` returns them as `Loaded`
+  (`bytes`, `sha256`), or `Error::File` if fewer came than `len`. The caller compares the hash
+  and passes `bytes` to `open`.
 - **`open(bytes) -> Box<dyn Model>`**: the one place a path is chosen, from the GGUF's token
   embedding: Q8_0, or F32 (only with `validation`; without it an F32 file is
   `Error::Unsupported`). The paths themselves (`Q8Model`, `F32Model`) are private. The weights
@@ -178,8 +183,8 @@ so the CLI and the app share them. Pages are the app's business, not the engine'
   report progress (`progress()`) and stop between calls.
   The last call returns `Found`: the shortest address, the token count, and `dropped` if bytes no
   token has were left out.
-- **`Error`**: `File` (not a GGUF we read), `Unsupported` (a model we can't run), `Cap`,
-  `TooLong { tokens }`. No parser detail; `likely info` shows it.
+- **`Error`**: `File` (not a GGUF we read, or a load with too few or too many bytes),
+  `Unsupported` (a model we can't run), `Memory` (no room for the file), `Cap`, `TooLong { tokens }`. No parser detail; `likely info` shows it.
 - **`validation` feature** (the CLI, the tests, the bench build; never the app's WASM): the F32
   path; `Model::state(max_ctx)`, the raw forward pass as a `State` (`step(token, par) -> logits`,
   `reset`, `step_traced` on the Q8_0 path for `likely trace`), and `Model::batched_state(max_ctx,
