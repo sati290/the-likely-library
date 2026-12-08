@@ -93,10 +93,10 @@ Fast tests run on every change with no download; the rest need the real GGUF.
   dropped. The CLI's `decode` and `encode`: round trip, stdin, `--tokens`, `--cap`, and errors.
 - **Streaming load** (`likely-engine/tests/load.rs`, natively and under wasmtime): the tiny model
   loaded in chunks of several sizes (1 byte, around SHA-256's 64-byte block, the whole file) gives
-  its bytes and its SHA-256, and opens; FIPS 180-2's two-block SHA-256 vector; too many bytes, too
-  few, and an allocation too large are errors. The CLI's `info` prints the hash.
+  its bytes and its SHA-256, and opens; FIPS 180-2's two-block SHA-256 vector; a short load and an
+  allocation too large are errors. The CLI's `info` prints the hash.
 - **Real model** (`likely-engine/tests/real.rs`, ignored by default; the GGUF streamed in by
-  `engine/testdata/weights.rs`, its SHA-256 checked against `editions/dev.toml`): natively and under wasmtime, scalar and SIMD128: the golden logit
+  `engine/testdata/weights.rs`, its SHA-256 checked against the one `editions/dev.toml` pins): natively and under wasmtime, scalar and SIMD128: the golden logit
   fingerprint over 256 greedy steps (natively also on 4 threads); golden coder fingerprints for
   two fixed addresses (a text's, which ends at end-of-text, and a random one, which runs to a cap
   of 64); round trips through find and decode (empty, English, Unicode,

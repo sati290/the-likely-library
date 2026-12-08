@@ -7,8 +7,8 @@ import { bench, benchPrefill, loadEngine } from "./likely.js";
 const [wasm, gguf, cmd = "fingerprint", arg] = Deno.args;
 // The GGUF streamed in from the file.
 const load = async (maxCtx, batch) => {
-  const e = await loadEngine(await Deno.readFile(wasm), (await Deno.open(gguf)).readable,
-    (await Deno.stat(gguf)).size, maxCtx, batch);
+  const [w, f] = await Promise.all([Deno.readFile(wasm), Deno.open(gguf)]);
+  const e = await loadEngine(w, f.readable, (await f.stat()).size, maxCtx, batch);
   console.log(`SHA-256 ${e.sha256}`);
   return e;
 };

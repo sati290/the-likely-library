@@ -216,8 +216,7 @@ fn gguf(buf: &[u8]) -> Result<Gguf<'_>, String> {
 
 fn cmd_info(a: &Args) -> Result<(), String> {
     let l = load(&a.pos[1])?;
-    let sha: String = l.sha256.iter().map(|b| format!("{b:02x}")).collect();
-    println!("SHA-256 {sha}");
+    println!("SHA-256 {}", l.sha256_hex());
     let buf = l.bytes;
     let g = gguf(&buf)?;
     println!(

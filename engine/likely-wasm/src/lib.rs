@@ -3,7 +3,8 @@
 //! `wasm-bindgen` and the worker.
 //!
 //! Protocol: the GGUF is streamed in (docs/spec/model.md#gguf): `begin(len)` allocates
-//! its buffer, then for each chunk `spare()` says where to write it and `filled(n)` hashes it; then
+//! its buffer and returns where it is, then after each chunk written there in order `filled(n)`
+//! hashes it; then
 //! `load(max_ctx, batch)` parses it and allocates the KV cache and scratch for `batch` tokens at
 //! once (0 on success), and `sha256()` points to the file's hash; then
 //! `step(token)` returns a pointer to the logits (`vocab()` f32s), `reset()` starts a new document,
@@ -14,14 +15,14 @@ use std::cell::UnsafeCell;
 
 use likely_engine::{Error, Load, Model, Serial, State};
 
-/// The model and its one state.
-type Loaded = (Box<dyn Model<'static>>, Box<dyn State>);
+/// The model, its one state, and the file's SHA-256.
+type Loaded = (Box<dyn Model<'static>>, Box<dyn State>, [u8; 32]);
 
 /// The instance's one load, then its engine.
 enum Engine {
     None,
     Loading(Load),
-    Loaded(Loaded, [u8; 32]),
+    Loaded(Loaded),
 }
 
 struct Global(UnsafeCell<Engine>);
@@ -43,37 +44,26 @@ fn loading() -> &'static mut Load {
 
 fn engine() -> &'static mut Loaded {
     match global() {
-        Engine::Loaded(e, _) => e,
+        Engine::Loaded(e) => e,
         _ => panic!("load first"),
     }
 }
 
-/// Starts loading a GGUF of `len` bytes: allocates its buffer, once per instance. 0 on success, 3
-/// if there isn't the memory.
+/// Starts loading a GGUF of `len` bytes: allocates its buffer, once per instance, and returns
+/// where it starts (it never moves); null if there isn't the memory.
 #[unsafe(no_mangle)]
-pub extern "C" fn begin(len: usize) -> u32 {
+pub extern "C" fn begin(len: usize) -> *mut u8 {
     assert!(matches!(global(), Engine::None), "one load per instance");
     match Load::new(len) {
         Ok(l) => {
             *global() = Engine::Loading(l);
-            0
+            loading().spare().as_mut_ptr()
         }
-        Err(_) => 3,
+        Err(_) => std::ptr::null_mut(),
     }
 }
 
-/// Where to write the next chunk; `spare_len()` bytes are left.
-#[unsafe(no_mangle)]
-pub extern "C" fn spare() -> *mut u8 {
-    loading().spare().as_mut_ptr()
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn spare_len() -> usize {
-    loading().spare().len()
-}
-
-/// The next `n` bytes at `spare()` are written: hashes them.
+/// The next `n` bytes of the buffer are written: hashes them.
 #[unsafe(no_mangle)]
 pub extern "C" fn filled(n: usize) {
     loading().filled(n);
@@ -95,7 +85,7 @@ pub extern "C" fn load(max_ctx: usize, batch: usize) -> u32 {
     match likely_engine::open(buf) {
         Ok(m) => {
             let st = m.batched_state(max_ctx, batch.max(1));
-            *global() = Engine::Loaded((m, st), done.sha256);
+            *global() = Engine::Loaded((m, st, done.sha256));
             0
         }
         Err(Error::File) => 1,
@@ -106,10 +96,7 @@ pub extern "C" fn load(max_ctx: usize, batch: usize) -> u32 {
 /// The loaded file's SHA-256: 32 bytes.
 #[unsafe(no_mangle)]
 pub extern "C" fn sha256() -> *const u8 {
-    match global() {
-        Engine::Loaded(_, sha) => sha.as_ptr(),
-        _ => panic!("load first"),
-    }
+    engine().2.as_ptr()
 }
 
 #[unsafe(no_mangle)]

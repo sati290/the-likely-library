@@ -154,9 +154,9 @@ so the CLI and the app share them. Pages are the app's business, not the engine'
 [0022](../decisions/0022-thin-api-owned-slots.md).
 
 - **`Load`**: the GGUF streamed in ([model.md#gguf](model.md#gguf), streaming load).
-  `Load::new(len)` allocates the file's buffer once (`Error::Memory` if it can't); the bytes go
-  into `spare()` then `filled(n)`, or through `write(chunk)`; `finish()` returns them as `Loaded`
-  (`bytes`, `sha256`), or `Error::File` if fewer came than `len`. The caller compares the hash
+  `Load::new(len)` allocates the file's buffer once (`Error::Memory` if it can't); each chunk is
+  written into `spare()` (the part not loaded yet) and marked with `filled(n)`; `finish()` returns
+  them as `Loaded` (`bytes`, `sha256`, `sha256_hex()`), or `Error::File` if fewer came than `len`. The caller compares the hash
   and passes `bytes` to `open`.
 - **`open(bytes) -> Box<dyn Model>`**: the one place a path is chosen, from the GGUF's token
   embedding: Q8_0, or F32 (only with `validation`; without it an F32 file is
@@ -183,7 +183,7 @@ so the CLI and the app share them. Pages are the app's business, not the engine'
   report progress (`progress()`) and stop between calls.
   The last call returns `Found`: the shortest address, the token count, and `dropped` if bytes no
   token has were left out.
-- **`Error`**: `File` (not a GGUF we read, or a load with too few or too many bytes),
+- **`Error`**: `File` (not a GGUF we read, or a short load),
   `Unsupported` (a model we can't run), `Memory` (no room for the file), `Cap`, `TooLong { tokens }`. No parser detail; `likely info` shows it.
 - **`validation` feature** (the CLI, the tests, the bench build; never the app's WASM): the F32
   path; `Model::state(max_ctx)`, the raw forward pass as a `State` (`step(token, par) -> logits`,

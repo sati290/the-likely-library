@@ -8,16 +8,15 @@ export async function loadEngine(wasmBytes, gguf, len, maxCtx, batch = 1) {
   const { instance } = await WebAssembly.instantiate(wasmBytes, {});
   const x = instance.exports;
   batch = Math.max(1, batch | 0); // as `load` takes it
-  if (x.begin(len) !== 0) throw new Error(`no memory for ${len} bytes`);
-  for await (let chunk of gguf) {
-    while (chunk.length > 0) {
-      const n = Math.min(chunk.length, x.spare_len());
-      if (n === 0) throw new Error(`longer than ${len} bytes`);
-      // A fresh view each time: memory.buffer changes when memory grows.
-      new Uint8Array(x.memory.buffer, x.spare(), n).set(chunk.subarray(0, n));
-      x.filled(n);
-      chunk = chunk.subarray(n);
-    }
+  const ptr = x.begin(len);
+  if (ptr === 0) throw new Error(`no memory for ${len} bytes`);
+  let at = 0;
+  for await (const chunk of gguf) {
+    if (at + chunk.length > len) throw new Error(`longer than ${len} bytes`);
+    // A fresh view each time: memory.buffer changes when memory grows.
+    new Uint8Array(x.memory.buffer, ptr + at, chunk.length).set(chunk);
+    x.filled(chunk.length);
+    at += chunk.length;
   }
   const r = x.load(maxCtx, batch);
   if (r !== 0) throw new Error(r === 1 ? "not a GGUF file, or short" : "a model this engine can't run");

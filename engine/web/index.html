@@ -15,22 +15,26 @@ import { bench, loadEngine } from "./likely.js";
 
 const log = (s) => { document.getElementById("log").textContent += s + "\n"; };
 const tick = () => new Promise((r) => setTimeout(r, 0));
-const engines = {};
+let loaded; // { kind, e }: one engine at a time, so the weights are in memory once
 
-// One engine per build, loaded once: the weights streamed into its memory as they download.
+// The chosen build's engine, the weights streamed into its memory as they download; switching
+// builds downloads them again.
 async function engine() {
   const kind = document.querySelector("input[name=k]:checked").value;
-  if (!engines[kind]) {
+  if (loaded?.kind !== kind) {
+    loaded = undefined;
     log("downloading weights…");
-    const wasm = await (await fetch(`/wasm/likely-${kind}.wasm`)).arrayBuffer();
-    const res = await fetch("/weights/SmolLM2-135M-Q8_0.gguf");
+    const [wasm, res] = await Promise.all([
+      fetch(`/wasm/likely-${kind}.wasm`).then((r) => r.arrayBuffer()),
+      fetch("/weights/SmolLM2-135M-Q8_0.gguf"),
+    ]);
     const len = Number(res.headers.get("Content-Length"));
     if (!res.ok || !len) throw new Error(`weights: HTTP ${res.status}, length ${len}`);
     const e = await loadEngine(wasm, res.body, len, 4096);
     log(`  SHA-256 ${e.sha256}`);
-    engines[kind] = e;
+    loaded = { kind, e };
   }
-  return engines[kind];
+  return loaded.e;
 }
 
 async function run(fn) {

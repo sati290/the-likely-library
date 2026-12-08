@@ -5,8 +5,15 @@
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-/// `SmolLM2-135M-Q8_0`'s `sha256` in `editions/dev.toml`.
-const SHA256: &str = "025c4d364533a98855ad06afecc834155e1f28059f165d3a38f1d69452370bf5";
+/// `SmolLM2-135M-Q8_0`'s `sha256` in `editions/dev.toml`: the first after its name.
+fn pinned_sha256() -> &'static str {
+    let toml = include_str!("../../editions/dev.toml");
+    let gguf = &toml[toml
+        .find("name = \"SmolLM2-135M-Q8_0\"")
+        .expect("in dev.toml")..];
+    let at = gguf.find("sha256 = \"").expect("a sha256") + 10;
+    &gguf[at..at + 64]
+}
 
 /// The file's bytes, streamed in once for all tests, its hash checked.
 pub fn gguf() -> &'static [u8] {
@@ -16,10 +23,9 @@ pub fn gguf() -> &'static [u8] {
             .map(PathBuf::from)
             .unwrap_or_else(default_path);
         let l = load(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-        let sha: String = l.sha256.iter().map(|b| format!("{b:02x}")).collect();
         assert_eq!(
-            sha,
-            SHA256,
+            l.sha256_hex(),
+            pinned_sha256(),
             "{}: not the dev edition's GGUF",
             path.display()
         );
