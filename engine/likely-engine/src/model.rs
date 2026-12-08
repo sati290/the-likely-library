@@ -61,7 +61,7 @@ pub trait Model<'a>: Send + Sync + sealed::Sealed<'a> {
     /// An encoder for texts of at most `cap` tokens, as [`Model::decoder`].
     fn encoder(&self, cap: usize) -> Result<Encoder<'a>, Error> {
         check_cap(self.config(), cap)?;
-        Encoder::new(self.new_state(cap, Encoder::BATCH), cap).ok_or(Error::Unsupported)
+        Encoder::new(self.new_state(cap, Encoder::BATCH.min(cap)), cap).ok_or(Error::Unsupported)
     }
 
     /// The model's shape.

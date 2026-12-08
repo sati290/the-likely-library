@@ -1,12 +1,13 @@
 // The spike's WASM engine from JS: shared by the bench page and the Deno runner. Raw exports
 // (likely-wasm); Phase 3 replaces this with wasm-bindgen and a worker.
 
-export async function loadEngine(wasmBytes, gguf, maxCtx) {
+// `batch`: the most tokens `prefill` may run at once.
+export async function loadEngine(wasmBytes, gguf, maxCtx, batch = 1) {
   const { instance } = await WebAssembly.instantiate(wasmBytes, {});
   const x = instance.exports;
   const ptr = x.alloc(gguf.byteLength);
   new Uint8Array(x.memory.buffer, ptr, gguf.byteLength).set(new Uint8Array(gguf));
-  const r = x.load(ptr, gguf.byteLength, maxCtx);
+  const r = x.load(ptr, gguf.byteLength, maxCtx, batch);
   if (r !== 0) throw new Error(r === 1 ? "not a GGUF file" : "a model this engine can't run");
   const vocab = x.vocab();
   return {
@@ -16,21 +17,23 @@ export async function loadEngine(wasmBytes, gguf, maxCtx) {
     reset: () => x.reset(),
     step: (t) => new Float32Array(x.memory.buffer, x.step(t), vocab),
     fingerprint: (steps) => (x.fingerprint(steps) >>> 0).toString(16).padStart(8, "0"),
-    // n tokens in batches of `batch` (1 to 32) on a second, batched state; from 0 if `reset`.
-    prefill: (reset, n, batch) => {
-      if (x.prefill(reset ? 1 : 0, n, batch) !== 0) throw new Error("bad batch or full cache");
+    batch,
+    // n more tokens in batches of `batch` (up to loadEngine's).
+    prefill: (n, b) => {
+      if (x.prefill(n, b) !== 0) throw new Error(`batch ${b}: 1 to ${batch}`);
     },
   };
 }
 
-// ms/token of the batched prefill: at each depth (filled in batches of 32), `steps` tokens in
-// batches of each size in `batches`.
+// ms/token of the batched prefill: for each depth and each size in `batches`, fill to the depth
+// (refilled each time: the cost per token grows with it), then time `steps` tokens in batches.
 export async function benchPrefill(engine, depths, batches, steps, now, report) {
   for (const depth of depths) {
     for (const batch of batches) {
-      engine.prefill(true, depth, 32);
+      engine.reset();
+      engine.prefill(depth, engine.batch);
       const t0 = now();
-      engine.prefill(false, steps, batch);
+      engine.prefill(steps, batch);
       const ms = (now() - t0) / steps;
       if (report) await report(depth, batch, ms);
     }

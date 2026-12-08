@@ -15,6 +15,8 @@ const TEXT: &str = "The library holds every text there is, and each one has an a
 /// numerics (then it's a new edition, docs/spec/editions.md#what-an-edition-is) or the tiny model.
 const FINGERPRINT: (u32, u32) = (0x45f8_9c1e, 102);
 
+#[path = "../../testdata/batched.rs"]
+mod batched;
 #[path = "../../testdata/npy.rs"]
 mod npy;
 
@@ -160,26 +162,7 @@ fn tokenizer_matches_llama_cpp() {
 #[test]
 fn batched_matches_steps() {
     let m = model();
-    let vocab = m.cfg().vocab;
-    let tokens = &forced(vocab)[..40];
-    let mut st = m.state(tokens.len());
-    let mut want = Vec::new();
-    for &t in tokens {
-        want.extend(st.step(t, &Serial).iter().map(|v| v.to_bits()));
-    }
+    let tokens = &forced(m.cfg().vocab)[..40];
     let full = likely_engine::Encoder::BATCH;
-    for batch in [1, 2, 5, full] {
-        let mut bst = m.batched_state(tokens.len(), batch);
-        assert_eq!(bst.batch(), batch);
-        for par in [&Serial as &dyn Parallel, &Reversed] {
-            bst.reset();
-            let mut got = Vec::new();
-            for chunk in tokens.chunks(batch) {
-                let l = bst.step_batch(chunk, par);
-                assert_eq!(l.len(), chunk.len() * vocab);
-                got.extend(l.iter().map(|v| v.to_bits()));
-            }
-            assert_eq!(got, want, "batch {batch}");
-        }
-    }
+    batched::assert_batched_matches(&*m, tokens, &[1, 2, 5, full], &[&Serial, &Reversed]);
 }

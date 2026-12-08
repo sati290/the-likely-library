@@ -368,14 +368,14 @@ fn cmd_ppl(a: &Args) -> Result<(), String> {
 }
 
 fn cmd_bench(a: &Args) -> Result<(), String> {
-    let buf = read(&a.pos[1])?;
-    let par = pool(a.threads);
-    let steps = a.steps.unwrap_or(20);
-    let max = a.depths.iter().max().copied().unwrap_or(0) + steps;
-    let batch = a.batches.iter().max().copied().unwrap_or(1).max(1);
     if a.batches.contains(&0) {
         return Err("--batch: at least 1".into());
     }
+    let buf = read(&a.pos[1])?;
+    let par = pool(a.threads);
+    let steps = a.steps.unwrap_or(20);
+    let batch = a.batches.iter().max().copied().unwrap_or(1);
+    let max = a.depths.iter().max().copied().unwrap_or(0) + steps;
     let m = open(&buf)?;
     let mut st = m.batched_state(max, batch);
     println!(
@@ -386,6 +386,7 @@ fn cmd_bench(a: &Args) -> Result<(), String> {
     // Any tokens in the vocabulary: speed doesn't depend on them.
     let vocab = m.cfg().vocab as u32;
     let tokens: Vec<u32> = (0..max as u32).map(|t| t % vocab).collect();
+    // Each batch size from the same depth, refilled each time: the cost per token grows with it.
     for &depth in &a.depths {
         for &b in &a.batches {
             st.reset();

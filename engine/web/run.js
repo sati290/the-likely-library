@@ -23,7 +23,8 @@ if (cmd === "fingerprint") {
   const depths = (arg ?? "16,1024").split(",").map(Number);
   const batches = (Deno.args[4] ?? "1,2,4,8,16,32").split(",").map(Number);
   const steps = 128;
-  const e = await loadEngine(await Deno.readFile(wasm), await Deno.readFile(gguf), Math.max(...depths) + steps);
+  const maxCtx = Math.max(...depths) + steps;
+  const e = await loadEngine(await Deno.readFile(wasm), await Deno.readFile(gguf), maxCtx, Math.max(...batches));
   console.log(`${e.simd ? "SIMD" : "scalar"}, 1 thread, ${steps} tokens after each depth`);
   await benchPrefill(e, depths, batches, steps, () => performance.now(),
     (d, b, ms) => console.log(`  depth ${d}, batch ${b}: ${ms.toFixed(2)} ms/token`));

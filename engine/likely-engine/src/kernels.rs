@@ -82,62 +82,60 @@ pub fn dot_row(w: &[u8], xq: &[i8], xd: &[f32], f16: &[f32]) -> f32 {
     sum
 }
 
-/// `out[r] = w[r] · x` for every row of a Q8_0 matrix (`out.len()` rows of `x.q.len()` values),
-/// rows split across threads: [`matmul`] for one token.
+/// `out[r] = w[r] · x` for every row of a Q8_0 matrix (`out.len()` rows), rows split across
+/// threads: [`matmul`] for one token.
 pub fn matvec(w: &[u8], x: &Q8Vec, out: &mut [f32], f16: &[f32], par: &dyn Parallel) {
-    matmul(w, &x.q, &x.d, out, out.len(), f16, par);
+    matmul(w, out.len(), x, 1, out, f16, par);
 }
 
 /// Weight bytes in one tile of a batched [`matmul`]: rows every token of the batch goes through
 /// while they're still in cache.
 const TILE_BYTES: usize = 32 * 1024;
 
-/// `out[t·rows + r] = w[r] · x_t` for each token `t` of a batch, `x` the tokens' quantized rows one
-/// after another (`xq`, their block scales `xd`): a [`matvec`] per token, rows split across threads,
-/// but a tile of rows at a time, every token through each tile, so the weights are read once per
-/// batch. Each value is [`matvec_rows`]'s, so the bits don't depend on the batch
+/// `out[t·rows + r] = w[r] · x_t` for the first `n` tokens of a batch, `w` a Q8_0 matrix of `rows`
+/// rows and `x` the tokens' quantized rows one after another: a [`matvec`] per token, rows split
+/// across threads, but a tile of rows at a time, every token through each tile, so the weights are
+/// read once per batch. Each value is [`matvec_rows`]'s, so the bits don't depend on the batch
 /// (docs/spec/editions.md#determinism-rules).
 pub fn matmul(
     w: &[u8],
-    xq: &[i8],
-    xd: &[f32],
-    out: &mut [f32],
     rows: usize,
+    x: &Q8Vec,
+    n: usize,
+    out: &mut [f32],
     f16: &[f32],
     par: &dyn Parallel,
 ) {
-    assert!(rows > 0 && out.len() >= rows);
-    let row_bytes = xd.len() / (out.len() / rows) * Q8_0_BYTES;
-    let tile = (TILE_BYTES / row_bytes.max(1)).max(4) / 4 * 4;
-    matmul_tiled(w, xq, xd, out, rows, f16, par, tile);
+    let tile = if n == 1 {
+        rows
+    } else {
+        (TILE_BYTES / (w.len() / rows)).max(4) / 4 * 4
+    };
+    matmul_tiled(w, rows, x, n, out, f16, par, tile);
 }
 
-/// [`matmul`] with tiles of `tile` rows (one tile per thread's share for a single token).
+/// [`matmul`] with tiles of `tile` rows.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn matmul_tiled(
     w: &[u8],
-    xq: &[i8],
-    xd: &[f32],
-    out: &mut [f32],
     rows: usize,
+    x: &Q8Vec,
+    n: usize,
+    out: &mut [f32],
     f16: &[f32],
     par: &dyn Parallel,
     tile: usize,
 ) {
-    assert!(rows > 0 && out.len().is_multiple_of(rows) && tile > 0);
-    let n = out.len() / rows;
-    assert!(n > 0 && xd.len().is_multiple_of(n));
-    let nb = xd.len() / n;
-    let row_bytes = nb * Q8_0_BYTES;
-    assert!(w.len() >= rows * row_bytes && xq.len() >= n * nb * QK);
-    let tile = if n == 1 { rows } else { tile };
+    assert!(rows > 0 && w.len().is_multiple_of(rows) && n > 0 && tile > 0);
+    let row_bytes = w.len() / rows;
+    let nb = row_bytes / Q8_0_BYTES;
+    assert!(x.d.len() >= n * nb && out.len() >= n * rows);
     let chunks = par.threads().min(rows.div_ceil(64)).max(1);
     let per = rows.div_ceil(chunks).next_multiple_of(4);
     let out_ptr = SyncPtr(out.as_mut_ptr());
     par.for_each(chunks, &|c| {
         let (start, end) = ((c * per).min(rows), ((c + 1) * per).min(rows));
-        let mut r0 = start;
-        while r0 < end {
+        for r0 in (start..end).step_by(tile) {
             let r1 = (r0 + tile).min(end);
             let wt = &w[r0 * row_bytes..r1 * row_bytes];
             for t in 0..n {
@@ -145,13 +143,9 @@ pub(crate) fn matmul_tiled(
                 let o = unsafe {
                     core::slice::from_raw_parts_mut(out_ptr.get().add(t * rows + r0), r1 - r0)
                 };
-                let (q, d) = (
-                    &xq[t * nb * QK..(t + 1) * nb * QK],
-                    &xd[t * nb..(t + 1) * nb],
-                );
-                matvec_rows(wt, q, d, o, f16);
+                let q = &x.q[t * nb * QK..(t + 1) * nb * QK];
+                matvec_rows(wt, q, &x.d[t * nb..(t + 1) * nb], o, f16);
             }
-            r0 = r1;
         }
     });
 }
@@ -517,7 +511,7 @@ mod tests {
                 for tile in [1, 4, 8, 36, 64] {
                     for par in [&Serial as &dyn Parallel, &Reversed(3)] {
                         let mut got = vec![0.0; n * rows];
-                        matmul_tiled(&w, &x.q, &x.d, &mut got, rows, &f16, par, tile);
+                        matmul_tiled(&w, rows, &x, n, &mut got, &f16, par, tile);
                         assert_eq!(
                             bits(&got),
                             bits(&want),

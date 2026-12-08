@@ -4,6 +4,8 @@
 
 use likely_engine::{End, Model, Serial, fingerprint, open};
 
+#[path = "../../testdata/batched.rs"]
+mod batched;
 #[path = "../../testdata/codec.rs"]
 mod codec;
 #[path = "../../testdata/weights.rs"]
@@ -127,29 +129,13 @@ fn round_trips() {
 #[ignore = "needs the 135M Q8_0 GGUF"]
 fn batched_matches_steps() {
     let m = model();
-    let vocab = m.cfg().vocab;
     let mut tokens = vec![0];
     m.tokenizer().unwrap().encode(TEXT, &mut tokens);
     tokens.truncate(40);
-    let mut st = m.state(tokens.len());
-    let mut want = Vec::new();
-    for &t in &tokens {
-        want.extend(st.step(t, &Serial).iter().map(|v| v.to_bits()));
-    }
     #[cfg(not(target_family = "wasm"))]
-    let pars: [&dyn likely_engine::Parallel; 2] = [&Serial, &Threads];
+    let pars: &[&dyn likely_engine::Parallel] = &[&Serial, &Threads];
     #[cfg(target_family = "wasm")]
-    let pars: [&dyn likely_engine::Parallel; 1] = [&Serial];
-    for batch in [1, 2, 7, likely_engine::Encoder::BATCH] {
-        let mut bst = m.batched_state(tokens.len(), batch);
-        for par in pars {
-            bst.reset();
-            let mut got = Vec::new();
-            for chunk in tokens.chunks(batch) {
-                got.extend(bst.step_batch(chunk, par).iter().map(|v| v.to_bits()));
-            }
-            assert!(got == want, "batch {batch}");
-        }
-    }
-    assert_eq!(want.len(), tokens.len() * vocab);
+    let pars: &[&dyn likely_engine::Parallel] = &[&Serial];
+    let full = likely_engine::Encoder::BATCH;
+    batched::assert_batched_matches(&*m, &tokens, &[1, 2, 7, full], pars);
 }

@@ -56,8 +56,8 @@ one-token step is a batch of one. Every row-wise step above (embedding, RMSNorm,
 RoPE at each token's position, SwiGLU, residual adds) runs per token. Matrix multiplies take the
 batch's rows together: each thread's rows go in tiles of 32 KB of weights, and every token of the
 batch runs the matvec kernel over a tile before the next, so each value is the one-token matvec's.
-Attention stores the whole batch's K and V first, then runs token by token, token i over
-positions 0..=pos + i, with the one-token kernels. The encoder runs 16 tokens per batch
+Attention stores the whole batch's K and V first; then each head (a job for threads) runs the
+batch's tokens in turn, token i over positions 0..=pos + i, with the one-token kernels. The encoder runs 16 tokens per batch
 (`Encoder::BATCH`); the decoder, one. The F32 path takes a batch one token at a time.
 
 ## Kernels and operation order

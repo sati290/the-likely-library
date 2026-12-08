@@ -17,6 +17,7 @@ use crate::tokenizer::Tokenizer;
 /// One document's F32 forward pass: its model, KV cache, position and scratch.
 pub(crate) struct F32State<'a> {
     model: F32Model<'a>,
+    batch: usize,
     buf: Buffers,
 }
 
@@ -69,7 +70,7 @@ impl<'a> F32State<'a> {
                 logits: vec![0.0; cfg.vocab * batch],
             }
         };
-        F32State { model, buf }
+        F32State { model, batch, buf }
     }
 }
 
@@ -81,12 +82,12 @@ impl SealedState for F32State<'_> {
 
 impl State for F32State<'_> {
     fn batch(&self) -> usize {
-        self.buf.logits.len() / self.model.0.cfg.vocab
+        self.batch
     }
 
     fn step_batch(&mut self, tokens: &[u32], par: &dyn Parallel) -> &[f32] {
         let vocab = self.model.0.cfg.vocab;
-        assert!(!tokens.is_empty() && tokens.len() * vocab <= self.buf.logits.len());
+        assert!(!tokens.is_empty() && tokens.len() <= self.batch);
         for (i, &t) in tokens.iter().enumerate() {
             self.model.0.forward(&mut self.buf, t, par, i * vocab);
         }

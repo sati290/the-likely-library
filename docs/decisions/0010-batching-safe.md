@@ -11,7 +11,7 @@ tokens per forward pass.
   differed by about 1.0 in a logit, forcing one token per call.
 - With per-row quantization a batched matrix multiply only reuses each weight row, and attention
   reads the same quantized bytes a one-token step reads. A test checks it bit for bit.
-- 16 tokens per batch makes find 1.5–2.7× faster in WASM; more gains under 5% and doesn't fit
+- 16 tokens per batch makes find 1.6–3× faster in WASM; more gains under 5% and doesn't fit
   the scratch left by the memory budget ([0026](0026-memory-budget.md)).
 
 **Rejected:**

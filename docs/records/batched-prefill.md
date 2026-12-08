@@ -20,18 +20,19 @@ ms/token:
 
 | Depth | 1 | 2 | 4 | 8 | 12 | 16 | 24 | 32 |
 |---|---|---|---|---|---|---|---|---|
-| 16 | 14.74 | 9.90 | 7.43 | 6.17 | 5.72 | 5.53 | 5.37 | 5.36 |
-| 1,024 | 17.32 | 12.86 | 10.17 | 8.95 | 8.57 | 8.35 | 8.19 | 8.04 |
-| 4,000 | 29.17 | 23.32 | 19.34 | 18.13 | 18.13 | 19.40 | 17.44 | 17.16 |
+| 16 | 17.60 | 11.31 | 7.73 | 6.38 | 5.96 | 5.88 | 5.96 | 5.66 |
+| 1,024 | 19.57 | 15.36 | 10.90 | 10.05 | 9.79 | 8.78 | 8.54 | 8.36 |
+| 3,968 | 27.86 | 22.70 | 19.58 | 19.75 | 18.13 | 17.85 | 17.24 | 17.16 |
 
-At 16 a find runs 2.7× faster near the start of a text and 1.5× near the cap, where attention
-(not batched) dominates. Past 16 the gain is under 5%.
+At 16 a find runs 2–3× faster near the start of a text and 1.6× near the cap, where attention
+(not batched) dominates. Past 16 the gain is under 5%. Run to run, single figures move by about
+1 ms/token at depth 16 and by up to 3 near the cap; the shape of each row holds.
 
 **Tile size** (weight bytes each tile of rows holds while every token of the batch goes through
 it), batch 16: 16 KB, 32 KB and 128 KB are within 0.5 ms/token of each other (5.76–5.89 at depth
 16, 8.64–9.12 at 1,024), within the run-to-run noise. 32 KB kept.
 
-**One-token steps** (the decoder's path) are unchanged against `main`: 14.5–17.1 ms/token at depth 16
+**One-token steps** (the decoder's path) are unchanged against `main`: 14.5–17.4 ms/token at depth 16
 on both, run to run, and the same 200.6 MB of WASM memory.
 
 ## Native, scalar
@@ -40,13 +41,15 @@ ms/token:
 
 | Threads | Depth | 1 | 4 | 8 | 16 | 32 |
 |---|---|---|---|---|---|---|
-| 1 | 16 | 10.00 | 10.12 | 9.92 | 9.84 | 9.81 |
-| 1 | 1,024 | 15.36 | 15.54 | 15.08 | 14.57 | 14.64 |
-| 4 | 16 | 6.47 | 4.29 | 3.39 | 3.22 | 3.21 |
-| 4 | 1,024 | 12.18 | 5.91 | 5.58 | 5.35 | 5.27 |
+| 1 | 16 | 11.13 | 10.39 | 9.96 | 9.84 | 9.79 |
+| 1 | 1,024 | 16.21 | 15.29 | 14.88 | 15.32 | 15.54 |
+| 4 | 16 | 6.64 | 3.98 | 3.39 | 3.06 | 2.92 |
+| 4 | 1,024 | 11.71 | 8.67 | 7.98 | 7.82 | 7.54 |
 
 On one thread the scalar integer dot is compute-bound, so reading the weights once per batch
-saves almost nothing; on four threads batching also spreads each thread's start-up over the batch.
+saves almost nothing. On four threads batching also spreads each fork and join over the batch.
+The four-thread figures vary by up to 50% between runs on this machine (batch 1 at depth 1,024:
+6.8–12.0), so only their ratios mean much.
 
 ## Scratch
 
