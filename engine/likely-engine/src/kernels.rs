@@ -2,7 +2,7 @@
 //! (WASM SIMD128, `simd` below) does the same float operations lane by lane as its scalar
 //! version in [`scalar`], so the two give the same bits; integer sums are exact in any order.
 
-use crate::f16::Table;
+use crate::f16::TABLE;
 use crate::gguf::{Q8_0_BYTES, QK};
 use crate::math;
 
@@ -32,7 +32,7 @@ pub fn quantize(x: &[f32], out: &mut Q8Vec) {
         for (j, &v) in xb.iter().enumerate() {
             out.q[b * QK + j] = math::round_even(v * id) as i8;
         }
-        out.d[b] = crate::f16::to_f32(d16);
+        out.d[b] = TABLE[d16 as usize];
     }
 }
 
@@ -60,8 +60,8 @@ fn block_scale(x: &[f32]) -> (u16, f32) {
 }
 
 #[inline(always)]
-pub fn scale_of(block: &[u8], f16: &Table) -> f32 {
-    f16[scale_bits(block) as usize]
+pub fn scale_of(block: &[u8]) -> f32 {
+    TABLE[scale_bits(block) as usize]
 }
 
 /// A Q8_0 block's f16 scale: its first two bytes, little-endian. Read as one array, so it compiles
@@ -74,7 +74,7 @@ fn scale_bits(block: &[u8]) -> u16 {
 /// One Q8_0 row (packed 34-byte blocks) · a quantized vector (`xq`, its block scales `xd`): per
 /// block the exact integer sum, then `sum += sumi × (dw × dx)`, blocks in order, in f32.
 #[inline]
-pub fn dot_row(w: &[u8], xq: &[i8], xd: &[f32], f16: &Table) -> f32 {
+pub fn dot_row(w: &[u8], xq: &[i8], xd: &[f32]) -> f32 {
     let mut sum = 0.0f32;
     for (b, &dx) in xd.iter().enumerate() {
         let blk = &w[b * Q8_0_BYTES..(b + 1) * Q8_0_BYTES];
@@ -84,7 +84,7 @@ pub fn dot_row(w: &[u8], xq: &[i8], xd: &[f32], f16: &Table) -> f32 {
         for j in 0..QK {
             sumi += qs[j] as i8 as i32 * xb[j] as i32;
         }
-        sum += sumi as f32 * (scale_of(blk, f16) * dx);
+        sum += sumi as f32 * (scale_of(blk) * dx);
     }
     sum
 }
@@ -98,25 +98,17 @@ const TILE_BYTES: usize = 32 * 1024;
 /// rows at a time, every token through each tile, so the weights are read once per batch. Each
 /// value is [`matvec_rows`]'s, so the bits don't depend on the batch
 /// (docs/spec/editions.md#determinism-rules).
-pub fn matmul(w: &[u8], rows: usize, x: &Q8Vec, n: usize, out: &mut [f32], f16: &Table) {
+pub fn matmul(w: &[u8], rows: usize, x: &Q8Vec, n: usize, out: &mut [f32]) {
     let tile = if n == 1 {
         rows
     } else {
         (TILE_BYTES / (w.len() / rows)).max(4) / 4 * 4
     };
-    matmul_tiled(w, rows, x, n, out, f16, tile);
+    matmul_tiled(w, rows, x, n, out, tile);
 }
 
 /// [`matmul`] with tiles of `tile` rows.
-fn matmul_tiled(
-    w: &[u8],
-    rows: usize,
-    x: &Q8Vec,
-    n: usize,
-    out: &mut [f32],
-    f16: &Table,
-    tile: usize,
-) {
+fn matmul_tiled(w: &[u8], rows: usize, x: &Q8Vec, n: usize, out: &mut [f32], tile: usize) {
     assert!(rows > 0 && w.len().is_multiple_of(rows) && n > 0 && tile > 0);
     let row_bytes = w.len() / rows;
     let nb = row_bytes / Q8_0_BYTES;
@@ -127,31 +119,31 @@ fn matmul_tiled(
         for t in 0..n {
             let q = &x.q[t * nb * QK..(t + 1) * nb * QK];
             let o = &mut out[t * rows + r0..t * rows + r1];
-            matvec_rows(wt, q, &x.d[t * nb..(t + 1) * nb], o, f16);
+            matvec_rows(wt, q, &x.d[t * nb..(t + 1) * nb], o);
         }
     }
 }
 
 /// `out[r] = dot_row(row r)` for consecutive rows.
-pub fn matvec_rows(w: &[u8], xq: &[i8], xd: &[f32], out: &mut [f32], f16: &Table) {
+pub fn matvec_rows(w: &[u8], xq: &[i8], xd: &[f32], out: &mut [f32]) {
     let row_bytes = xd.len() * Q8_0_BYTES;
     assert!(w.len() >= out.len() * row_bytes && xq.len() >= xd.len() * QK);
     #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
-    simd::matvec_rows(w, xq, xd, out, f16);
+    simd::matvec_rows(w, xq, xd, out);
     #[cfg(not(all(target_arch = "wasm32", target_feature = "simd128")))]
-    scalar::matvec_rows(w, xq, xd, out, f16);
+    scalar::matvec_rows(w, xq, xd, out);
 }
 
 /// Attention's output for one head: `o = Σ_t w[t] × deq(v_t)`, t in order, in f32 (each `v_t` the
 /// head's `o.len() / 32` packed blocks at position t).
-pub fn weighted_sum_q8(o: &mut [f32], w: &[f32], v: &[u8], f16: &Table) {
+pub fn weighted_sum_q8(o: &mut [f32], w: &[f32], v: &[u8]) {
     let bytes = o.len() / QK * Q8_0_BYTES;
     assert!(v.len() >= w.len() * bytes);
     #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
     if o.len() == 64 {
-        return simd::weighted_sum_64(o, w, v, f16);
+        return simd::weighted_sum_64(o, w, v);
     }
-    scalar::weighted_sum_q8(o, w, v, f16)
+    scalar::weighted_sum_q8(o, w, v)
 }
 
 /// f32 matvec for the reference path: `out[r] = Σ_j w[r][j] × x[j]`, j in order.
@@ -207,14 +199,14 @@ pub fn swiglu(g: &[f32], u: &[f32], out: &mut [f32]) {
 pub(crate) mod scalar {
     use super::*;
 
-    pub fn matvec_rows(w: &[u8], xq: &[i8], xd: &[f32], out: &mut [f32], f16: &Table) {
+    pub fn matvec_rows(w: &[u8], xq: &[i8], xd: &[f32], out: &mut [f32]) {
         let row_bytes = xd.len() * Q8_0_BYTES;
         for (r, o) in out.iter_mut().enumerate() {
-            *o = dot_row(&w[r * row_bytes..(r + 1) * row_bytes], xq, xd, f16);
+            *o = dot_row(&w[r * row_bytes..(r + 1) * row_bytes], xq, xd);
         }
     }
 
-    pub fn weighted_sum_q8(o: &mut [f32], w: &[f32], v: &[u8], f16: &Table) {
+    pub fn weighted_sum_q8(o: &mut [f32], w: &[f32], v: &[u8]) {
         let bytes = o.len() / QK * Q8_0_BYTES;
         o.fill(0.0);
         for (t, &wt) in w.iter().enumerate() {
@@ -222,7 +214,7 @@ pub(crate) mod scalar {
                 .chunks_exact(Q8_0_BYTES)
                 .enumerate()
             {
-                let d = scale_of(blk, f16);
+                let d = scale_of(blk);
                 for j in 0..QK {
                     o[b * QK + j] += wt * ((blk[2 + j] as i8 as f32) * d);
                 }
@@ -273,11 +265,11 @@ mod simd {
 
     /// Four rows at a time, one lane per row: per block, each row's exact integer sum, then
     /// `acc += f32(sumi) × (dw × dx)` lane-wise, the scalar kernel's operations.
-    pub fn matvec_rows(w: &[u8], xq: &[i8], xd: &[f32], out: &mut [f32], f16: &Table) {
+    pub fn matvec_rows(w: &[u8], xq: &[i8], xd: &[f32], out: &mut [f32]) {
         let nb = xd.len();
         // No blocks (`nb` 0): `chunks_exact(4 * nb)` below can't take it; every row is 0.
         if nb == 0 || nb * QK > MAX_X {
-            return scalar::matvec_rows(w, xq, xd, out, f16);
+            return scalar::matvec_rows(w, xq, xd, out);
         }
         // x widened to i16 once, four vectors per block.
         let mut x16 = [[i16x8_splat(0); 4]; MAX_X / QK];
@@ -321,10 +313,10 @@ mod simd {
                     i32x4_shuffle::<2, 3, 6, 7>(t0, t1),
                 );
                 let dw = f32x4(
-                    scale_of(&b0[b], f16),
-                    scale_of(&b1[b], f16),
-                    scale_of(&b2[b], f16),
-                    scale_of(&b3[b], f16),
+                    scale_of(&b0[b]),
+                    scale_of(&b1[b]),
+                    scale_of(&b2[b]),
+                    scale_of(&b3[b]),
                 );
                 let d = f32x4_mul(dw, f32x4_splat(xd[b]));
                 acc = f32x4_add(acc, f32x4_mul(f32x4_convert_i32x4(sumi), d));
@@ -333,19 +325,19 @@ mod simd {
         }
         if !tail.is_empty() {
             let done = o4.len() * 4 * nb * Q8_0_BYTES;
-            scalar::matvec_rows(&w[done..], xq, xd, tail, f16);
+            scalar::matvec_rows(&w[done..], xq, xd, tail);
         }
     }
 
     /// `weighted_sum_q8` for 64-value heads, the 64 sums held in 16 vectors across positions.
-    pub fn weighted_sum_64(o: &mut [f32], w: &[f32], v: &[u8], f16: &Table) {
+    pub fn weighted_sum_64(o: &mut [f32], w: &[f32], v: &[u8]) {
         let mut acc = [f32x4_splat(0.0); 16];
         let (vb, _) = v.as_chunks::<Q8_0_BYTES>();
         let (positions, _) = vb.as_chunks::<2>();
         for (&wt, p) in w.iter().zip(positions) {
             let wv = f32x4_splat(wt);
             for (blk, bp) in p.iter().enumerate() {
-                let d = f32x4_splat(scale_of(bp, f16));
+                let d = f32x4_splat(scale_of(bp));
                 for h in 0..2 {
                     let q = half(bp, h);
                     let lo = i16x8_extend_low_i8x16(q);
@@ -442,7 +434,6 @@ mod tests {
     /// A batched matmul gives each token's one-token matmul, bit for bit, at any tile.
     #[test]
     fn matmul_matches_matvec() {
-        let f16 = crate::f16::table();
         let mut rng = Rng(3);
         for nb in [1, 3] {
             let rows = 37;
@@ -455,11 +446,11 @@ mod tests {
                 for t in 0..n {
                     let mut xt = Q8Vec::new(nb * QK);
                     quantize(&xs[t * nb * QK..(t + 1) * nb * QK], &mut xt);
-                    matmul(&w, rows, &xt, 1, &mut want[t * rows..(t + 1) * rows], &f16);
+                    matmul(&w, rows, &xt, 1, &mut want[t * rows..(t + 1) * rows]);
                 }
                 for tile in [1, 4, 8, 36, 64] {
                     let mut got = vec![0.0; n * rows];
-                    matmul_tiled(&w, rows, &x, n, &mut got, &f16, tile);
+                    matmul_tiled(&w, rows, &x, n, &mut got, tile);
                     assert_eq!(
                         bits(&got),
                         bits(&want),
@@ -505,7 +496,6 @@ mod tests {
 
     #[test]
     fn matvec_rows_matches_scalar() {
-        let f16 = crate::f16::table();
         let mut rng = Rng(7);
         // 64 blocks is the SIMD kernel's longest x (2,048 values); 65 takes its fallback.
         for nb in [1, 2, 6, 64, 65] {
@@ -516,8 +506,8 @@ mod tests {
             for rows in [1, 3, 4, 5, 8, 13] {
                 let w = blocks(&mut rng, rows * nb);
                 let (mut a, mut b) = (vec![0.0; rows], vec![0.0; rows]);
-                matvec_rows(&w, &x.q, &x.d, &mut a, &f16);
-                scalar::matvec_rows(&w, &x.q, &x.d, &mut b, &f16);
+                matvec_rows(&w, &x.q, &x.d, &mut a);
+                scalar::matvec_rows(&w, &x.q, &x.d, &mut b);
                 assert_eq!(bits(&a), bits(&b), "{nb} blocks, {rows} rows");
             }
         }
@@ -525,7 +515,6 @@ mod tests {
 
     #[test]
     fn weighted_sum_matches_scalar() {
-        let f16 = crate::f16::table();
         let mut rng = Rng(11);
         // 64 values per head takes the SIMD kernel; the others the scalar one in either build.
         for hd in [32, 64, 128] {
@@ -533,8 +522,8 @@ mod tests {
                 let v = blocks(&mut rng, n * hd / QK);
                 let w: Vec<f32> = (0..n).map(|_| rng.f() + 0.5).collect();
                 let (mut a, mut b) = (vec![1.0; hd], vec![2.0; hd]);
-                weighted_sum_q8(&mut a, &w, &v, &f16);
-                scalar::weighted_sum_q8(&mut b, &w, &v, &f16);
+                weighted_sum_q8(&mut a, &w, &v);
+                scalar::weighted_sum_q8(&mut b, &w, &v);
                 assert_eq!(bits(&a), bits(&b), "head {hd}, {n} positions");
             }
         }

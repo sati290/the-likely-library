@@ -1,8 +1,8 @@
 //! IEEE half precision ↔ f32, by bits (Rust's `f16` isn't stable). Round to nearest even. The
 //! same bits as the `half` crate on every f32, NaN payloads aside (docs/decisions/0025-own-code-vs-crates.md).
 
-/// f16 bits → f32. Exact (every f16 is an f32).
-pub fn to_f32(h: u16) -> f32 {
+/// f16 bits → f32. Exact (every f16 is an f32). `const`, so [`TABLE`] is built at compile time.
+pub const fn to_f32(h: u16) -> f32 {
     let sign = ((h as u32) & 0x8000) << 16;
     let exp = ((h >> 10) & 0x1f) as u32;
     let man = (h & 0x3ff) as u32;
@@ -60,18 +60,29 @@ pub fn from_f32(x: f32) -> u16 {
     h
 }
 
-/// f16 bits → f32 for every bit pattern: indexed by a `u16`, it needs no bounds check.
-pub type Table = [f32; 1 << 16];
-
-/// All 65,536 conversions, for the kernels (256 KB, on the heap).
-pub fn table() -> alloc::boxed::Box<Table> {
-    let t: alloc::boxed::Box<[f32]> = (0..=u16::MAX).map(to_f32).collect();
-    t.try_into().expect("65,536 entries")
-}
+/// f16 bits → f32 for every bit pattern, for the kernels' Q8_0 block scales: 256 KB, built at
+/// compile time (docs/decisions/0038-f16-table-static.md). Indexed by a `u16`, it needs no bounds
+/// check.
+pub static TABLE: [f32; 1 << 16] = {
+    let mut t = [0.0; 1 << 16];
+    let mut h = 0;
+    while h < t.len() {
+        t[h] = to_f32(h as u16);
+        h += 1;
+    }
+    t
+};
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn table_is_to_f32() {
+        for h in 0..=u16::MAX {
+            assert_eq!(TABLE[h as usize].to_bits(), to_f32(h).to_bits(), "{h:#06x}");
+        }
+    }
 
     #[test]
     fn round_trips_every_f16() {

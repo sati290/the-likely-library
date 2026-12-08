@@ -67,8 +67,8 @@ Every float operation happens in one fixed order, the same natively and in WASM,
 ([editions.md](editions.md)). No FMA, no relaxed SIMD, no libm.
 
 - **f16 → f32 and f32 → f16:** our own bit conversions (round to nearest even); the kernels look
-  f16 → f32 up in a 65,536-entry table (`f16::Table`, an `[f32; 65536]`, so a `u16` index needs
-  no bounds check).
+  f16 → f32 up in a 65,536-entry table, `f16::TABLE`, a `static [f32; 65536]` built at compile
+  time ([0038](../decisions/0038-f16-table-static.md)).
 - **`quantize_q8_0`** (ggml's `quantize_row_q8_0`), per block of 32: `amax = max |x_j|`;
   `d = amax / 127`; `id = d ≠ 0 ? 1/d : 0`; `q_j = round(x_j × id)`; the block stores `f16(d)`.
   Rounding is **ties to even** (adding and subtracting 1.5 × 2²³, exact for |x| < 2²²), as in

@@ -84,7 +84,8 @@ Builds on Phase 1's crates ([spec/engine.md](spec/engine.md)), following [spec/c
 - [x] **No threads:** one thread natively too, no `Parallel`, rayon or `--threads`
   ([0037](decisions/0037-one-thread.md)); the rule that threads split by output row only stays
   ([spec/editions.md#determinism-rules](spec/editions.md#determinism-rules)).
-- [x] **The f16 table as `[f32; 65536]`** (`f16::Table`) through every kernel:
+- [x] **The f16 table as `[f32; 65536]`,** a static built at compile time
+  ([0038](decisions/0038-f16-table-static.md)):
   [spec/engine.md#kernels-and-operation-order](spec/engine.md#kernels-and-operation-order).
 - [ ] **Tests:** everything in [spec/validation.md#tests](spec/validation.md#tests), up to the
   browsers (Phase 3). Left: *Real model, more*.

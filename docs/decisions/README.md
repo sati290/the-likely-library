@@ -56,3 +56,4 @@ the topic you're changing; the specs link each from the section it shapes.
 | [0035](0035-no-unsafe-engine.md) | No `unsafe` in the engine | engine | accepted |
 | [0036](0036-load-caller-buffer.md) | Streaming load into the caller's buffer, hashed with the `sha2` crate | engine | accepted |
 | [0037](0037-one-thread.md) | One thread, natively too: no `Parallel`, no rayon | engine | accepted |
+| [0038](0038-f16-table-static.md) | The f16 table as a static, built at compile time | engine | accepted |

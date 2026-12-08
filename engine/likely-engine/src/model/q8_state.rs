@@ -71,7 +71,7 @@ impl Q8Weights<'_> {
             let row = &self.w.embd[token as usize * row_bytes..(token as usize + 1) * row_bytes];
             let x = &mut st.x[i * dim..(i + 1) * dim];
             for (b, blk) in row.chunks_exact(Q8_0_BYTES).enumerate() {
-                let d = kernels::scale_of(blk, &self.f16);
+                let d = kernels::scale_of(blk);
                 for j in 0..QK {
                     x[b * QK + j] = (blk[2 + j] as i8 as f32) * d;
                 }
@@ -90,14 +90,14 @@ impl Q8Weights<'_> {
             trace("ffn_inp", l, &st.x[..nd]);
             trace("ffn_norm", l, &st.h[..nd]);
             kernels::quantize(&st.h[..nd], &mut st.hq);
-            kernels::matmul(ly.gate, ffn, &st.hq, n, &mut st.g, &self.f16);
-            kernels::matmul(ly.up, ffn, &st.hq, n, &mut st.u, &self.f16);
+            kernels::matmul(ly.gate, ffn, &st.hq, n, &mut st.g);
+            kernels::matmul(ly.up, ffn, &st.hq, n, &mut st.u);
             trace("ffn_gate", l, &st.g[..nf]);
             trace("ffn_up", l, &st.u[..nf]);
             kernels::swiglu(&st.g[..nf], &st.u[..nf], &mut st.a[..nf]);
             trace("ffn_swiglu", l, &st.a[..nf]);
             kernels::quantize(&st.a[..nf], &mut st.aq);
-            kernels::matmul(ly.down, dim, &st.aq, n, &mut st.o, &self.f16);
+            kernels::matmul(ly.down, dim, &st.aq, n, &mut st.o);
             trace("ffn_out", l, &st.o[..nd]);
             for i in 0..nd {
                 st.x[i] += st.o[i];
@@ -106,7 +106,7 @@ impl Q8Weights<'_> {
         }
         rmsnorm_rows(&st.x[..nd], &self.w.output_norm, eps, &mut st.h[..nd]);
         kernels::quantize(&st.h[..nd], &mut st.hq);
-        kernels::matmul(self.w.embd, c.vocab, &st.hq, n, &mut st.logits, &self.f16);
+        kernels::matmul(self.w.embd, c.vocab, &st.hq, n, &mut st.logits);
         st.pos += n;
         &st.logits[..n * c.vocab]
     }
@@ -124,9 +124,9 @@ impl Q8Weights<'_> {
         let ly = &self.w.layers[l];
         rmsnorm_rows(&st.x[..nd], &ly.attn_norm, c.eps, &mut st.h[..nd]);
         kernels::quantize(&st.h[..nd], &mut st.hq);
-        kernels::matmul(ly.q, dim, &st.hq, n, &mut st.q, &self.f16);
-        kernels::matmul(ly.k, kvd, &st.hq, n, &mut st.k, &self.f16);
-        kernels::matmul(ly.v, kvd, &st.hq, n, &mut st.v, &self.f16);
+        kernels::matmul(ly.q, dim, &st.hq, n, &mut st.q);
+        kernels::matmul(ly.k, kvd, &st.hq, n, &mut st.k);
+        kernels::matmul(ly.v, kvd, &st.hq, n, &mut st.v);
         trace("attn_norm", l, &st.h[..nd]);
         trace("Qcur", l, &st.q[..nd]);
         trace("Vcur", l, &st.v[..n * kvd]);
@@ -161,7 +161,7 @@ impl Q8Weights<'_> {
                 let q = i * dim + h * hd;
                 let (hq, hdq) = (&st.qq.q[q..q + hd], &st.qq.d[q / QK..q / QK + bph]);
                 // A head's keys are a Q8_0 matrix with one row per position.
-                kernels::matvec_rows(&st.kv[kbase..kbase + len * kbytes], hq, hdq, s, &self.f16);
+                kernels::matvec_rows(&st.kv[kbase..kbase + len * kbytes], hq, hdq, s);
                 for v in s.iter_mut() {
                     *v *= scale;
                 }
@@ -176,12 +176,12 @@ impl Q8Weights<'_> {
                     *v /= sum;
                 }
                 let vs = &st.kv[vbase..vbase + len * kbytes];
-                kernels::weighted_sum_q8(&mut st.o[q..q + hd], s, vs, &self.f16);
+                kernels::weighted_sum_q8(&mut st.o[q..q + hd], s, vs);
             }
         }
         trace("kqv_out", l, &st.o[..nd]);
         kernels::quantize(&st.o[..nd], &mut st.hq);
-        kernels::matmul(ly.o, dim, &st.hq, n, &mut st.h, &self.f16); // h is free again
+        kernels::matmul(ly.o, dim, &st.hq, n, &mut st.h); // h is free again
         trace("attn_out", l, &st.h[..nd]);
         for i in 0..nd {
             st.x[i] += st.h[i];
