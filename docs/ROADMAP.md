@@ -57,12 +57,11 @@ Builds on Phase 1's crates ([spec/engine.md](spec/engine.md)), following [spec/c
   - [x] **`weights.py upload` and `download`,** run (2026-12-06): a second run skips all 11 files,
     and a delete or an overwrite with the upload token is refused.
   - [x] **The URL as a CI variable** (`LIKELY_R2_URL`, set 2026-12-08). Until the Worker (2.5), CI
-    reads the bucket's r2.dev URL. ggml-org's file stays a
-    cross-check only ([0015](decisions/0015-gguf-built-by-us.md)).
-- [x] **Drift check in CI,** in the `check` job's test steps rather than a job of its own, so
-  nothing is built twice ([0033](decisions/0033-drift-check-in-test-steps.md)): the real-model
-  tests and the tokenizer vectors, natively and under wasmtime, on the cached GGUF
-  ([spec/validation.md#tests](spec/validation.md#tests)).
+    reads the bucket's r2.dev URL. ggml-org's file stays a cross-check only
+    ([0015](decisions/0015-gguf-built-by-us.md)).
+- [x] **Drift check in CI,** in the `check` job's test steps
+  ([0033](decisions/0033-drift-check-in-test-steps.md)): what it runs is in
+  [spec/validation.md#tests](spec/validation.md#tests).
 - [ ] Optional: a 4,096-step run weekly or by hand, and a macOS ARM runner.
 - [x] **Numerics:** [spec/editions.md#determinism-rules](spec/editions.md#determinism-rules), and
   the coder's f64 `exp` ported from `coder.js`.

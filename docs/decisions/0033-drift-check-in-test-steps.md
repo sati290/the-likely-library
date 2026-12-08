@@ -4,8 +4,8 @@ Status: accepted (2026-12-08) · Topic: engine · Supersedes: — · Superseded 
 
 **Decision:** the real-model checks are `#[ignore]`d Rust tests (`likely-engine/tests/real.rs`),
 and CI's `check` job runs its test steps with `--include-ignored`, natively and under wasmtime
-(scalar and SIMD128), on the GGUF downloaded from R2 and cached under its pinned hash. The golden
-values are constants in the test, as the tiny model's are.
+(scalar and SIMD128), on the GGUF downloaded from R2 and cached with the edition record that pins
+its hash. The golden values are constants in the test, as the tiny model's are.
 
 **Why:**
 - No second build: the test binaries the job already builds run the checks, so the cost is the
