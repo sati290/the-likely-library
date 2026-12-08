@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The tiny test model: a Llama GGUF shaped like SmolLM2-135M, small enough to commit
-(docs/ENGINE.md, *Validation*).
+(docs/spec/validation.md#tiny-test-model).
 
     python tools/tiny.py                 write engine/testdata/tiny.gguf and print its SHA-256
 

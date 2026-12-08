@@ -1,6 +1,6 @@
 //! The API (`open`, `Model`, `Decoder`, `Encoder`) on the tiny test model, with no download and
 //! no `validation` feature: the document rules, round trips, errors, and that decoders and
-//! encoders never affect one another (ENGINE.md, *Validation*).
+//! encoders never affect one another (docs/spec/validation.md#tests).
 
 use likely_engine::coder::Address;
 use likely_engine::{Decoder, EOT, End, Error, Fnv, Found, Model, Serial, open};
@@ -9,7 +9,7 @@ const GGUF: &[u8] = include_bytes!("../../testdata/tiny.gguf");
 const TEXT: &str = "The library holds every text there is, and each one has an address of its own.";
 
 /// The coder fingerprints of two fixed addresses (one ends at end-of-text, one at a cap of 256):
-/// change only with the engine's numerics, the coder or the tiny model (ENGINE.md, *Validation*).
+/// change only with the engine's numerics, the coder or the tiny model (docs/spec/validation.md#tests).
 const GOLDEN: [(&str, usize, u32); 2] = [
     ("abc", 185, 0x207d_84c7),
     ("vutsrqponmlkjihgfedcba9876543210", 256, 0xc7e0_1dbc),

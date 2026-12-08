@@ -14,7 +14,7 @@ serde_json = "1"
 
 [features]
 # The raw forward pass (`Model::state`, `State`), the logit fingerprint, traces and the GGUF parser:
-# for the CLI, the tests and the bench build, never the app's WASM (ENGINE.md, *API*).
+# for the CLI, the tests and the bench build, never the app's WASM (docs/spec/engine.md#api).
 validation = []
 
 [[test]]

@@ -1,5 +1,5 @@
-//! The Q8_0 forward pass: one token per call, the KV cache appended in place (ENGINE.md, *Forward
-//! pass*, *KV cache*).
+//! The Q8_0 forward pass: one token per call, the KV cache appended in place (docs/spec/engine.md#forward-pass,
+//! docs/spec/engine.md#kv-cache).
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -231,7 +231,7 @@ impl State for Q8State<'_> {
     }
 
     /// The intermediate tensors under their llama.cpp names (`attn_norm`, `Qcur`, …, `l_out`), in
-    /// the order llama.cpp computes them (ENGINE.md, *Validation*).
+    /// the order llama.cpp computes them (docs/spec/validation.md).
     #[cfg(feature = "validation")]
     fn step_traced(
         &mut self,

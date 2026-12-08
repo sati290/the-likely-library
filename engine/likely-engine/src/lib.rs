@@ -1,5 +1,5 @@
 //! The Likely Library's engine: the forward pass, the arithmetic coder and the tokenizer, compiled
-//! natively and to WASM. How it computes: `docs/ENGINE.md`.
+//! natively and to WASM. How it computes: `docs/spec/engine.md`.
 //!
 //! The API: [`open`] a GGUF as a [`Model`], then make [`Decoder`]s and [`Encoder`]s from it. With
 //! the `validation` feature (the CLI, the tests and the bench build; never the app), also the raw
@@ -35,7 +35,7 @@ pub use par::{Parallel, Serial};
 /// The engine's version, as recorded in an edition.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// 32-bit FNV-1a over whole 32-bit words (ENGINE.md, *Validation*: the logit fingerprint XORs in
+/// 32-bit FNV-1a over whole 32-bit words (docs/spec/validation.md#tools: the logit fingerprint XORs in
 /// each logit's bit pattern).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Fnv(pub u32);
@@ -75,7 +75,7 @@ pub fn argmax(x: &[f32]) -> usize {
     best
 }
 
-/// The logit fingerprint (ENGINE.md, *Validation*): from a reset of `st`, `steps` greedy steps from
+/// The logit fingerprint (docs/spec/validation.md#tools): from a reset of `st`, `steps` greedy steps from
 /// token 0 (argmax, lowest id on ties), FNV-1a over every logit's bits. Returns it and the last
 /// token chosen.
 #[cfg(feature = "validation")]

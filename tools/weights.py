@@ -54,7 +54,7 @@ EXE = ".exe" if sys.platform == "win32" else ""
 # also samples through the shared library they're both built on (llama.dll / libllama.so).
 TOOLS = ["llama-quantize", "llama-perplexity"]
 
-# R2 (docs/DESIGN.md, *Stack and hosting*; buckets set up by tools/cloudflare.py). Keys are
+# R2 (docs/spec/hosting.md#r2; buckets set up by tools/cloudflare.py). Keys are
 # hash-named, in buckets locked against overwrites and deletes.
 PUBLIC_BUCKET = "likely-editions"  # <edition>/<sha256>.gguf and .LICENSE
 PRIVATE_BUCKET = "likely-sources"  # <sha256>: every file of a published GGUF's source

@@ -1,6 +1,6 @@
 //! The forward pass on the tiny test model (`testdata/tiny.gguf`, written by `tools/tiny.py`):
 //! against llama.cpp's logits on the same file, and its logit fingerprint, natively and in WASM
-//! (ENGINE.md, *Validation*). Also its tokenizer, against llama.cpp's tokens for the same text.
+//! (docs/spec/validation.md#tiny-test-model). Also its tokenizer, against llama.cpp's tokens for the same text.
 
 use likely_engine::{Fnv, Model, Parallel, Serial, State, argmax, fingerprint, open};
 
@@ -12,7 +12,7 @@ const LOGITS: &[u8] = include_bytes!("../../testdata/tiny.n32.logits.npy");
 const TEXT: &str = "The library holds every text there is, and each one has an address of its own.";
 
 /// The logit fingerprint over 256 greedy steps from token 0: changes only with the engine's
-/// numerics (then it's a new edition, ENGINE.md, *Validation*) or the tiny model.
+/// numerics (then it's a new edition, docs/spec/editions.md#what-an-edition-is) or the tiny model.
 const FINGERPRINT: (u32, u32) = (0x45f8_9c1e, 102);
 
 #[path = "../../testdata/npy.rs"]

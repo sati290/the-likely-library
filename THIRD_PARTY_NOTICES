@@ -19,7 +19,7 @@ SmolLM2 (base), by Hugging Face (HuggingFaceTB)
 Fonts
 -----
 
-Used by the UI reference in docs/design/. They will be bundled unmodified when the app is built
+Used by the UI reference in docs/ui/. They will be bundled unmodified when the app is built
 (docs/ROADMAP.md, phase 7). Check each Reserved Font Name before subsetting.
 
 VT323, by Peter Hull

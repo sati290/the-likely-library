@@ -1,4 +1,4 @@
-// The Likely Library: picks the page layout mode. Pair with crt.css; rules in docs/design/UI.md.
+// The Likely Library: picks the page layout mode. Pair with crt.css; rules in docs/ui/README.md.
 //
 //   desktop  the monitor is 4:3 and fits the window height (capped at --cap), bands beside it
 //   stacked  bands would be narrower than --band-min: they go under the monitor

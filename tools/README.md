@@ -74,7 +74,7 @@ each file pinned by an immutable URL and its SHA-256, downloaded once into `.cac
     unrelated document, which a library document never does.
 
   Large steps between contexts are real; differences of a few hundredths of a bit per token are
-  within these effects (MODEL-CHOICE.md, *Bits per token by context*). Cost by position from
+  within these effects ([model-choice.md](../docs/records/model-choice.md#bits-per-token-by-context)). Cost by position from
   token 0, within each document, would need a measurement of its own.
 - **Samples** start from token 0, as every document does, and draw at temperature 1 with nothing
   else (no top-k, top-p or penalties). `llama-completion` can't do that (it stops at once on a
@@ -91,7 +91,7 @@ run again; a changed one is. A full report takes a few hours on a desktop CPU, n
 
 ## `reference.py`: llama.cpp reference dumps for the engine (Phase 1)
 
-What the engine is checked against (docs/ENGINE.md, *Validation*), from the same pinned
+What the engine is checked against ([spec/validation.md](../docs/spec/validation.md#tools)), from the same pinned
 `llama.dll` that `measure.py` drives, into `.cache/reference/`:
 
 ```sh
@@ -101,7 +101,7 @@ python tools/reference.py trace                     # token 0 through llama.cpp 
 python tools/reference.py tiny                      # the tiny test model's golden logits, into engine/testdata/
 ```
 
-The files are `.npy` (layouts: docs/ENGINE.md, *Validation*). Then, from `engine/` after
+The files are `.npy` (layouts: [spec/validation.md](../docs/spec/validation.md#tools)). Then, from `engine/` after
 `cargo build --release`: `likely logits GGUF X.logits.npy...`, `likely compare A.logits.npy
 B.logits.npy` and `likely ppl GGUF SLICE.tokens.npy` (`likely --help`).
 
@@ -120,12 +120,12 @@ python tools/tokenizer_vectors.py                   # engine/likely-engine/tests
 
 `unicode_tables.py` needs no venv; it downloads the pinned UCD files into `.cache/ucd/`.
 `tokenizer_vectors.py` needs the venv, the 135M source and its Q8_0 GGUF. Both outputs are
-committed; what they hold and why: docs/ENGINE.md, *Tokenizer*.
+committed; what they hold: [spec/model.md](../docs/spec/model.md#tokenizer).
 
 ## `tiny.py`: the tiny test model
 
 Writes `engine/testdata/tiny.gguf`, the engine's test model (shape and what tests it:
-docs/ENGINE.md, *Validation*), with gguf-py from `tools/.venv` (the version the pinned llama.cpp
+[spec/validation.md](../docs/spec/validation.md#tiny-test-model)), with gguf-py from `tools/.venv` (the version the pinned llama.cpp
 has), and prints its SHA-256. Random weights from Python's `random.Random` with a fixed seed, whose
 stream Python keeps stable, so a rerun writes the same bytes: `git status` shows no change. After
 changing it, rerun `reference.py tiny` and update the golden fingerprint in
@@ -139,7 +139,7 @@ python tools/tiny.py
 
 Runs `poc/coder.js`, the coder's independent oracle, on a synthetic model and writes
 `engine/likely-engine/tests/coder-vectors.json`, which `cargo test` checks the engine's coder
-against (docs/ENGINE.md, *Validation*). Needs [Deno](https://deno.com):
+against ([spec/validation.md](../docs/spec/validation.md#tests)). Needs [Deno](https://deno.com):
 
 ```sh
 deno run --allow-read --allow-write tools/coder-vectors.js
@@ -153,8 +153,7 @@ Sets up the two buckets: `likely-editions`, public on its r2.dev URL, and `likel
 private archive of the source safetensors. Each gets an indefinite lock on all of it, so nothing
 in it can be overwritten or deleted. Every step is
 idempotent, so it's safe to run again; it resets any setting changed in the dashboard. Run it by
-hand, once before the first upload. Why a script and not Terraform: DESIGN.md, *Stack and
-hosting*.
+hand, once before the first upload. Why a script: [0028](../docs/decisions/0028-cloudflare-py.md).
 
 ```sh
 npx wrangler login            # once
@@ -184,7 +183,7 @@ python tools/weights.py download                    # the published GGUFs, into 
 
 `download` needs only the standard library (no venv) and checks each file against the record.
 
-R2's addresses and keys aren't in the repo (why: DESIGN.md, *Stack and hosting*). They come from
+R2's addresses and keys aren't in the repo (why: [0029](../docs/decisions/0029-r2-url-out-of-repo.md)). They come from
 the environment or from a git-ignored `.env` at the root, `KEY=value` lines, the environment
 winning:
 

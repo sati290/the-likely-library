@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""llama.cpp reference dumps for the engine (Phase 1, docs/ENGINE.md, *Validation*).
+"""llama.cpp reference dumps for the engine (Phase 1, docs/spec/validation.md).
 
     python tools/reference.py tokens                 each corpus slice's tokens, as llama-perplexity
                                                      tokenizes them (for `likely ppl`)
@@ -21,7 +21,7 @@ KV cache, and the attention output back. Our engine doesn't, so the dumps turn i
 (LLAMA_ATTN_ROT_DISABLE=1); --rot leaves it on, as measure.py ran, into files tagged `.rot`.
 
 Files, in .cache/reference/: <slice>.tokens.npy and, per GGUF and slice, <dump>.inputs.npy and
-<dump>.logits.npy (docs/ENGINE.md, *Validation*, *Tools*). `tiny` writes engine/testdata/tiny.n32.*.
+<dump>.logits.npy (docs/spec/validation.md#tools). `tiny` writes engine/testdata/tiny.n32.*.
 """
 
 import argparse

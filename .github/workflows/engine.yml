@@ -1,5 +1,5 @@
-# The engine's build, lints and tests (docs/ENGINE.md, *Building and testing*). No weights: the
-# fingerprint drift check (ROADMAP, Phase 2) extends this workflow.
+# The engine's build, lints and tests (engine/README.md#building-and-testing). No weights:
+# the fingerprint drift check (docs/ROADMAP.md, Phase 2) extends this workflow.
 name: engine
 
 # Pull requests only: a push to main would rerun what its PR ran, if the PR was up to date with main
@@ -21,7 +21,7 @@ defaults:
 
 env:
   CARGO_TERM_COLOR: always
-  # The one pin; docs/ENGINE.md points here.
+  # The one pin; engine/README.md points here.
   WASMTIME_VERSION: "51.0.0"
 
 jobs:
