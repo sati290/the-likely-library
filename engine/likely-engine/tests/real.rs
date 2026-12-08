@@ -44,10 +44,21 @@ impl likely_engine::Parallel for Threads {
     fn threads(&self) -> usize {
         Self::N
     }
-    fn for_each(&self, n: usize, f: &(dyn Fn(usize) + Sync)) {
+    fn for_each(
+        &self,
+        parts: &mut [&mut [f32]],
+        per: usize,
+        f: &(dyn Fn(usize, &mut [&mut [f32]]) + Sync),
+    ) {
+        let mut jobs: Vec<_> = parts.chunks_mut(per).enumerate().collect();
+        let share = jobs.len().div_ceil(Self::N).max(1);
         std::thread::scope(|s| {
-            for t in 0..Self::N {
-                s.spawn(move || (n * t / Self::N..n * (t + 1) / Self::N).for_each(f));
+            for mine in jobs.chunks_mut(share) {
+                s.spawn(move || {
+                    for (j, p) in mine {
+                        f(*j, p);
+                    }
+                });
             }
         });
     }

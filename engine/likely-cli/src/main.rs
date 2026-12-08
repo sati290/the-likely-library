@@ -2,6 +2,7 @@
 
 // `chunks_exact` reads more plainly than `as_chunks` here.
 #![allow(clippy::chunks_exact_to_as_chunks)]
+#![forbid(unsafe_code)]
 
 mod files;
 
@@ -94,9 +95,19 @@ impl Parallel for Pool {
     fn threads(&self) -> usize {
         self.0.current_num_threads()
     }
-    fn for_each(&self, n: usize, f: &(dyn Fn(usize) + Sync)) {
+    fn for_each(
+        &self,
+        parts: &mut [&mut [f32]],
+        per: usize,
+        f: &(dyn Fn(usize, &mut [&mut [f32]]) + Sync),
+    ) {
         use rayon::prelude::*;
-        self.0.install(|| (0..n).into_par_iter().for_each(f));
+        self.0.install(|| {
+            parts
+                .par_chunks_mut(per)
+                .enumerate()
+                .for_each(|(j, p)| f(j, p))
+        });
     }
 }
 

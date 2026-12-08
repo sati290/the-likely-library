@@ -77,13 +77,10 @@ Builds on Phase 1's crates ([spec/engine.md](spec/engine.md)), following [spec/c
 - [x] **API and native CLI:** [spec/engine.md#api](spec/engine.md#api). The real model's test
   vectors, which the CLI generates, are left to *Tests* (below).
 - [x] **Tiny test model** and the tests that run it: [spec/validation.md#tiny-test-model](spec/validation.md#tiny-test-model).
-- [ ] **No `unsafe` in `likely-engine`,** then `#![forbid(unsafe_code)]` in its `lib.rs`, so
-  clippy in CI refuses any that comes back. Today it has three kinds: `SyncPtr` for parallel jobs
-  writing disjoint rows and heads (`par.rs`, `kernels.rs`, `model/q8_state.rs`: `Parallel` could
-  hand out disjoint `&mut` chunks instead), the SIMD128 kernels' loads and stores (`kernels.rs`:
-  safe loads from arrays, kept only if the bench shows no loss), and `load.rs`'s zeroed allocation
-  (`try_reserve_exact` and `resize` instead, paying for the memset). The kernels' bits stay as
-  they are: the tests and the golden fingerprints must pass unchanged.
+- [x] **No `unsafe` in `likely-engine`** (nor in `likely-cli`), `#![forbid(unsafe_code)]` in
+  both: [0035](decisions/0035-no-unsafe-engine.md), no loss in
+  [records/no-unsafe.md](records/no-unsafe.md). `likely-wasm`'s goes with its raw exports
+  (Phase 3).
 - [ ] **Tests:** everything in [spec/validation.md#tests](spec/validation.md#tests), up to the
   browsers (Phase 3). Left: *Real model, more*.
 

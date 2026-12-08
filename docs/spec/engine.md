@@ -26,8 +26,9 @@ Source layout (`likely-engine/src`), one file per struct or trait:
   [model.md#tokenizer](model.md#tokenizer)), `gguf.rs` ([model.md#gguf](model.md#gguf)),
   `kernels.rs`, `math.rs`, `f16.rs`, `par.rs`.
 
-The engine is `no_std`; threads come from outside through `Parallel` (the CLI's is rayon). Why:
-[0025](../decisions/0025-own-code-vs-crates.md). Rust is pinned in `engine/rust-toolchain.toml`,
+The engine is `no_std`; threads come from outside through `Parallel` (the CLI's is rayon), which
+hands each job the `&mut` slices it writes. The engine and the CLI are `#![forbid(unsafe_code)]`.
+Why: [0025](../decisions/0025-own-code-vs-crates.md), [0035](../decisions/0035-no-unsafe-engine.md). Rust is pinned in `engine/rust-toolchain.toml`,
 part of the engine commit an edition pins ([editions.md#what-an-edition-is](editions.md#what-an-edition-is)).
 
 ## Forward pass
@@ -205,8 +206,8 @@ a pull-based protocol: `load` (progress), `open(addr)`, `next` (streams `{bytes,
 ## WASM build
 
 - `wasm32-unknown-unknown` with `-C target-feature=+simd128`; kernels use `core::arch::wasm32`
-  SIMD128 intrinsics behind `cfg(target_feature = "simd128")`, with a scalar path in the same
-  order (tests check both agree).
+  SIMD128 intrinsics behind `cfg(target_feature = "simd128")`, loading and storing through
+  `bytemuck`, with a scalar path in the same order (tests check both agree).
 - **One thread.** Threads remain a native-only option (the CLI's `--threads`), checked to give the
   same bits. Why: [0020](../decisions/0020-wasm-single-thread.md).
 - **Runs in:** a WASM runtime outside the browser (wasmtime in tests, Deno for the bench), and

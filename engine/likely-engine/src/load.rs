@@ -1,7 +1,6 @@
 //! [`Load`]: the GGUF streamed into one buffer allocated up front, hashed with SHA-256 on the way
 //! (docs/spec/model.md#gguf).
 
-use alloc::alloc::{Layout, alloc_zeroed};
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt::Write;
@@ -71,20 +70,11 @@ impl Load {
     }
 }
 
-/// `len` zero bytes, or `Error::Memory`. Zeroed by the allocator, which skips the work on fresh
-/// pages (WASM's grown memory, the OS's), where `vec![0; len]` would abort and a resize would
-/// write every byte.
+/// `len` zero bytes, or `Error::Memory`: reserved with `try_reserve_exact` (where `vec![0; len]`
+/// would abort), then zeroed, every byte written once.
 fn zeroed(len: usize) -> Result<Vec<u8>, Error> {
-    if len == 0 {
-        return Ok(Vec::new());
-    }
-    let layout = Layout::array::<u8>(len).map_err(|_| Error::Memory)?;
-    // Safety: `layout` isn't zero-sized.
-    let p = unsafe { alloc_zeroed(layout) };
-    if p.is_null() {
-        return Err(Error::Memory);
-    }
-    // Safety: `p` was allocated by the global allocator with this layout, and its `len` bytes are
-    // initialized (zero).
-    Ok(unsafe { Vec::from_raw_parts(p, len, len) })
+    let mut buf = Vec::new();
+    buf.try_reserve_exact(len).map_err(|_| Error::Memory)?;
+    buf.resize(len, 0);
+    Ok(buf)
 }

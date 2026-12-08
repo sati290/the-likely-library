@@ -27,9 +27,14 @@ impl Parallel for Reversed {
     fn threads(&self) -> usize {
         4
     }
-    fn for_each(&self, n: usize, f: &(dyn Fn(usize) + Sync)) {
-        for i in (0..n).rev() {
-            f(i);
+    fn for_each(
+        &self,
+        parts: &mut [&mut [f32]],
+        per: usize,
+        f: &(dyn Fn(usize, &mut [&mut [f32]]) + Sync),
+    ) {
+        for (j, p) in parts.chunks_mut(per).enumerate().rev() {
+            f(j, p);
         }
     }
 }
