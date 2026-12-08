@@ -444,9 +444,7 @@ mod simd {
             let res = v128_bitselect(f32x4_splat(f32::INFINITY), res, big);
             *xc = bytemuck::cast(res);
         }
-        for v in rest {
-            *v = math::exp(*v - m);
-        }
+        scalar::exp_sub(rest, m);
     }
 }
 
