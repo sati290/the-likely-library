@@ -209,7 +209,8 @@ python tools/check_docs.py
 ```
 
 It prints one line per problem and exits 1 if there are any. CI runs it on every pull request
-(`.github/workflows/docs.yml`).
+(`.github/workflows/docs.yml`), and a Claude Code Stop hook (`.claude/hooks/check_docs.py`) runs it
+at the end of each turn when `docs/` differs from `origin/main`, sending any problems back to Claude.
 
 ## The Python environment
 

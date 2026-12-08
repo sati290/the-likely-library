@@ -21,7 +21,6 @@ For anything that crosses components, read [docs/spec/overview.md](docs/spec/ove
 - When a phase is finished, move its checklist from `docs/ROADMAP.md` to `docs/records/phases.md`.
 - Every docs file starts with a one- or two-line header and is listed, with when to read it, in its folder's `README.md`. Keep files under about 200 lines (raw data in `docs/records/` excepted) and headings stable.
 - Cross-reference with links (`[spec/engine.md#kv-cache](…)`), not prose. Code comments cite paths like `docs/spec/engine.md#kv-cache`.
-- Run `python tools/check_docs.py` before pushing docs changes; CI runs it too.
 
 ## Git
 
