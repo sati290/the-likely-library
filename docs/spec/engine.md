@@ -14,7 +14,7 @@ which crates: [0025](../decisions/0025-own-code-vs-crates.md).
 |---|---|---|
 | `likely-engine` | `no_std` + `alloc` | GGUF parsing, kernels, forward pass, KV cache, tokenizer, coder, the API. Two dependencies: `num-bigint` (with `num-integer` and `num-traits`), for the coder, and `sha2`, for the [streaming load](model.md#gguf); in WASM a third, `bytemuck`, for the SIMD128 kernels' loads and stores ([WASM build](#wasm-build)). Feature `validation`: the raw forward pass and the tools' hooks, which it only makes available ([0039](../decisions/0039-validation-crate.md)) |
 | `likely-engine-validation` | `std` library | What checks the engine against llama.cpp: the reference files' readers, the logit comparison, bits per token, token 0's traces ([validation.md#tools](validation.md#tools)); and the tests that need them, with the logit fingerprints |
-| `likely-cli` | native binary (`likely`) | `info`, `logits`, `compare`, `ppl`, `bench`, `fingerprint`, `trace`, `decode`, `encode`, the first four on `likely-engine-validation`. Uses `lexopt` |
+| `likely-cli` | native binary (`likely`) | `info`, `logits`, `compare`, `ppl`, `bench`, `fingerprint`, `trace`, `decode`, `encode`; `logits`, `compare`, `ppl` and `trace` on `likely-engine-validation`. Uses `lexopt` |
 | `likely-wasm` | `cdylib` | The WASM build: raw `extern "C"` exports for the bench page and the Deno runner (one-token steps, the fingerprint, a batched prefill). Status: planned (Phase 3): `wasm-bindgen` and the worker |
 
 Source layout (`likely-engine/src`), one file per struct or trait:

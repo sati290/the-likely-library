@@ -108,7 +108,7 @@ Fast tests run on every change with no download; the rest need the real GGUF.
   tiles per batch.
 - **Logit fingerprints** (`likely-engine-validation/tests/fingerprints.rs`, ignored by default,
   the GGUF as above): golden values over 256, 1,024 and 4,096 greedy steps, natively and under
-  wasmtime, scalar and SIMD128. CI skips the 4,096 one (minutes under wasmtime); run it locally.
+  wasmtime, scalar and SIMD128. CI skips the 4,096 one; it runs locally.
 - **Against llama.cpp** (`likely-engine-validation/tests/reference.rs`, local only: `test =
   false`, since it needs the reference files and the F32 GGUF): the spike's criteria 1–3
   ([records/engine-spike.md](../records/engine-spike.md#criteria)) on fewer tokens. The F32 path

@@ -13,6 +13,7 @@ runner for the WASM tests (`.cargo/config.toml`). The checks:
 ```sh
 cargo fmt --check && cargo clippy --all-targets -- -D warnings
 cargo clippy -p likely-engine --all-targets -- -D warnings               # without `validation`
+cargo clippy -p likely-engine-validation --test reference -- -D warnings # `test = false`
 RUSTFLAGS="-C target-feature=+simd128" cargo clippy -p likely-engine \
     -p likely-engine-validation --features likely-engine/validation \
     --all-targets --target wasm32-wasip1 --target-dir target/simd \

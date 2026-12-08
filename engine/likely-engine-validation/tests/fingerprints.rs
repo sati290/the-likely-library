@@ -30,7 +30,7 @@ fn logit_fingerprint_1024() {
     check(1024, (0xea85_2a58, 3097));
 }
 
-/// The whole cap: about a minute natively, several under wasmtime, so CI skips it.
+/// The whole cap: CI skips it, as it takes minutes under wasmtime (engine/README.md).
 #[test]
 #[ignore = "needs the 135M Q8_0 GGUF"]
 fn logit_fingerprint_4096() {

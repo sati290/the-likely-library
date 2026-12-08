@@ -105,6 +105,9 @@ jobs:
         run: cargo fmt --check
       - name: Clippy
         run: cargo clippy --all-targets -- -D warnings
+      # `--all-targets` leaves out `test = false` targets: built here so they keep compiling.
+      - name: Clippy (reference tests)
+        run: cargo clippy -p likely-engine-validation --test reference -- -D warnings
       # The engine as the app gets it: no `validation` feature (the CLI turns it on above).
       - name: Clippy (engine without validation)
         run: cargo clippy -p likely-engine --all-targets -- -D warnings

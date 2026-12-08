@@ -66,6 +66,7 @@ fn f32_gguf() -> &'static [u8] {
 
 /// Our logits for a dump's first `n` inputs against its own.
 fn against(m: &dyn Model, d: &Dump, n: usize, s: &mut Stats) {
+    d.check_vocab(m.cfg().vocab).unwrap();
     let mut st = m.state(n);
     for (i, &t) in d.tokens[..n].iter().enumerate() {
         s.add(i, d.row(i), st.step(t));
@@ -97,6 +98,7 @@ fn q8_path_matches_llama_cpp() {
     for slice in SLICES {
         let (f, q) = (dump(F32, slice), dump("SmolLM2-135M-Q8_0", slice));
         f.check_same_run(&q).unwrap();
+        q.check_vocab(m.cfg().vocab).unwrap();
         let n = q.tokens.len();
         let mut st = m.state(n);
         for (i, &t) in q.tokens.iter().enumerate() {
@@ -154,9 +156,13 @@ fn bits_per_token_match_llama_cpp() {
     for (slice, llama) in LLAMA_PPL {
         let path = reference(&format!("{slice}.tokens.npy"));
         let tokens = read_tokens(&path).unwrap();
-        let ours = Perplexity::new(&*m, &g, &path, &tokens, 4096)
-            .unwrap()
-            .next_chunk();
+        let mut p = Perplexity::new(&*m, &g, &path, &tokens, 4096).unwrap();
+        assert!(
+            p.chunks() >= 1,
+            "{path}: {} tokens, fewer than a chunk",
+            tokens.len()
+        );
+        let ours = p.next_chunk();
         let d = (ours.log2() - llama.log2()).abs();
         assert!(
             d <= 0.005,
