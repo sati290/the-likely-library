@@ -11,6 +11,7 @@ Prints one line per problem and exits 1 if there are any.
 """
 
 import os
+import posixpath
 import re
 import subprocess
 import sys
@@ -18,13 +19,24 @@ from urllib.parse import unquote
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-FENCE = re.compile(r"^(```|~~~).*?^\1", re.S | re.M)
+# A fenced code block, also indented (in a list) or opened with more than three backticks.
+FENCE = re.compile(r"^[ \t]*(`{3,}|~{3,})[^\n]*\n.*?^[ \t]*\1[ \t]*$", re.S | re.M)
 INLINE_CODE = re.compile(r"`[^`\n]*`")
-# [text](target) or ![alt](target "title"), and reference definitions `[label]: target`.
+# [text](target) or ![alt](target "title"), and reference definitions `[label]: target`
+# (not footnotes, `[^1]: text`).
 INLINE_LINK = re.compile(r"\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
-REF_LINK = re.compile(r"^\s*\[[^\]]+\]:\s*<?(\S+?)>?(?:\s|$)", re.M)
+REF_LINK = re.compile(r"^\s*\[(?!\^)[^\]]+\]:\s*<?(\S+?)>?(?:\s|$)", re.M)
 # A repo path to a Markdown file cited outside Markdown, e.g. docs/spec/engine.md#kv-cache.
 CITED = re.compile(r"(?<![\w./-])((?:[\w.-]+/)+[\w.-]+\.md)(#[\w-]+)?")
+# ATX (`## Title`) and setext (`Title` over a line of = or -) headings.
+HEADING = re.compile(
+    r"^(?:#{1,6}[ \t]+(?P<atx>.*?)[ \t]*#*[ \t]*|(?P<setext>[^\n]*\S[^\n]*)\n[ \t]{0,3}(?:=+|-+)[ \t]*)$",
+    re.M,
+)
+
+# Tracked files and their folders, spelled as in git. Existence is checked against these, not the
+# filesystem, so a link with the wrong case fails on Windows and macOS just as it does on GitHub.
+FILES, DIRS = set(), {""}
 
 
 def tracked_files():
@@ -32,7 +44,22 @@ def tracked_files():
         ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
         cwd=ROOT, capture_output=True, text=True, check=True,
     ).stdout
-    return sorted(f for f in out.split("\0") if f and os.path.isfile(os.path.join(ROOT, f)))
+    files = sorted(f for f in out.split("\0") if f and os.path.isfile(os.path.join(ROOT, f)))
+    FILES.update(files)
+    for f in files:
+        while "/" in f:
+            f = f.rsplit("/", 1)[0]
+            DIRS.add(f)
+    return files
+
+
+def resolve(folder, path):
+    """`path` relative to `folder`, or to the repo root if it starts with /. None if it leaves the repo."""
+    joined = path.lstrip("/") if path.startswith("/") else posixpath.join(folder, path)
+    resolved = posixpath.normpath(joined) if joined else "."
+    if resolved == ".." or resolved.startswith("../"):
+        return None
+    return "" if resolved == "." else resolved
 
 
 def read(path):
@@ -56,8 +83,8 @@ def anchors(path):
     if path not in _anchors:
         found, seen = set(), {}
         body = FENCE.sub("", read(path))
-        for m in re.finditer(r"^#{1,6}\s+(.*?)\s*#*\s*$", body, re.M):
-            s = slug(m.group(1))
+        for m in HEADING.finditer(body):
+            s = slug(m.group("atx") if m.group("atx") is not None else m.group("setext"))
             n = seen.get(s, 0)
             seen[s] = n + 1
             found.add(s if n == 0 else f"{s}-{n}")
@@ -67,18 +94,13 @@ def anchors(path):
 
 
 def check_target(source, target, problems):
-    """`target` is relative to `source`'s folder, or to the repo root if it starts with /."""
     path, _, anchor = unquote(target).partition("#")
-    if path.startswith("/"):
-        resolved = path.lstrip("/")
-    elif path:
-        resolved = os.path.normpath(os.path.join(os.path.dirname(source), path)).replace(os.sep, "/")
-    else:
-        resolved = source
-    full = os.path.join(ROOT, resolved)
-    if not os.path.exists(full):
+    resolved = resolve(posixpath.dirname(source), path) if path else source
+    if resolved is None:
+        problems.append(f"{source}: link leaves the repo {target}")
+    elif resolved not in FILES and resolved not in DIRS:
         problems.append(f"{source}: broken link {target}")
-    elif anchor and resolved.endswith(".md") and os.path.isfile(full) and anchor not in anchors(resolved):
+    elif anchor and resolved in FILES and resolved.endswith(".md") and anchor not in anchors(resolved):
         problems.append(f"{source}: no heading for #{anchor} in {target}")
 
 
@@ -105,32 +127,32 @@ def check_citations(path, top_dirs, problems):
     for m in CITED.finditer(text):
         cited = m.group(1)
         if cited.split("/")[0] in top_dirs:
-            full = os.path.join(ROOT, cited)
-            if not os.path.isfile(full):
+            if cited not in FILES:
                 problems.append(f"{path}: cites missing {cited}")
             elif m.group(2) and m.group(2)[1:] not in anchors(cited):
                 problems.append(f"{path}: no heading for {m.group(2)} in {cited}")
 
 
-def listed_names(index):
-    """File names an index mentions: link targets and `code` spans."""
+def listed_paths(index):
+    """Paths an index names, resolved from its folder: link targets and `code` spans."""
     text = read(index)
-    names = {os.path.basename(unquote(t).partition("#")[0]) for t in links(text)}
-    names.update(os.path.basename(c) for c in re.findall(r"`([^`\n]+)`", text))
-    return names
+    folder = posixpath.dirname(index)
+    named = [unquote(t).partition("#")[0] for t in links(text) if not is_external(t)]
+    named += re.findall(r"`([^`\n]+)`", text)
+    return {resolve(folder, n) for n in named if n}
 
 
 def check_indexes(files, problems):
     for path in files:
         if not path.startswith("docs/"):
             continue
-        folder, name = os.path.split(path)
+        folder, name = posixpath.split(path)
         if name == "README.md" and folder != "docs":
             continue
         index = "CLAUDE.md" if folder == "docs" else f"{folder}/README.md"
-        if not os.path.isfile(os.path.join(ROOT, index)):
+        if index not in FILES:
             problems.append(f"{path}: its folder has no README.md index")
-        elif name not in listed_names(index):
+        elif path not in listed_paths(index):
             problems.append(f"{path}: not listed in {index}")
 
 

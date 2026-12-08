@@ -2,7 +2,7 @@
 
 Exit 2 sends the problems back to Claude, which keeps working until they're fixed. Once a stop
 has been blocked, the next one isn't (`stop_hook_active`), so a fix Claude can't make doesn't
-loop; CI still runs the check on the pull request.
+loop: problems left then are shown to the user instead. CI still runs the check on the pull request.
 """
 
 import json
@@ -30,13 +30,16 @@ def main():
         event = json.load(sys.stdin)
     except ValueError:
         event = {}
-    if event.get("stop_hook_active") or not docs_changed():
+    if not docs_changed():
         return 0
     r = subprocess.run(
         [sys.executable, os.path.join(ROOT, "tools", "check_docs.py")],
         cwd=ROOT, capture_output=True, text=True,
     )
     if r.returncode == 0:
+        return 0
+    if event.get("stop_hook_active"):
+        print(json.dumps({"systemMessage": "tools/check_docs.py still finds problems:\n" + r.stdout}))
         return 0
     print("docs/ changed and tools/check_docs.py found problems; fix them:\n" + r.stdout, file=sys.stderr)
     return 2
