@@ -18,8 +18,9 @@ export async function loadEngine(wasmBytes, gguf, len, maxCtx, batch = 1) {
     x.filled(chunk.length);
     at += chunk.length;
   }
+  if (at !== len) throw new Error(`short: ${at} of ${len} bytes`);
   const r = x.load(maxCtx, batch);
-  if (r !== 0) throw new Error(r === 1 ? "not a GGUF file, or short" : "a model this engine can't run");
+  if (r !== 0) throw new Error(r === 1 ? "not a GGUF file" : "a model this engine can't run");
   const vocab = x.vocab();
   const sha256 = [...new Uint8Array(x.memory.buffer, x.sha256(), 32)]
     .map((b) => b.toString(16).padStart(2, "0")).join("");

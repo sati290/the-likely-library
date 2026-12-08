@@ -59,7 +59,7 @@ embedding at Q8_0, so Q8_0 kernels are always needed.
   file's length is allocated first; the bytes stream into it in chunks of any size, each hashed
   with SHA-256 (the `sha2` crate) as it lands; the parser runs once the buffer is full. Natively
   the CLI and the tests read the file straight into the buffer; in WASM, JS writes each chunk of
-  the download into WASM memory, so the file is never held twice. Why:
+  the download into WASM memory. Why:
   [0034](../decisions/0034-streaming-load-sha2.md).
 
 ## Tokenizer

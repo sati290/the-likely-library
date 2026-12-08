@@ -12,7 +12,8 @@ caller compares it with the one it expects. Spec: [model.md#gguf](../spec/model.
   the download into WASM memory and drops it.
 - One code path natively and in WASM, so the CLI and the tests exercise the app's load.
 - SHA-256 is a standard with fixed bits, so a crate gives exactly what an edition needs
-  ([0025](0025-own-code-vs-crates.md)). `sha2` 0.11 brings five small crates and no proc macros.
+  ([0025](0025-own-code-vs-crates.md)). `sha2` 0.11 brings seven small crates (and `libc` natively on some targets) and no proc
+  macros.
 - Fast enough: natively 145 MB loads and hashes in about 0.1 s; in WASM (Deno, from memory) the
   whole load, hash and parse included, takes about 0.3 s after compilation, small next to the
   download.
