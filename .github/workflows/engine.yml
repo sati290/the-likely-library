@@ -32,8 +32,9 @@ env:
 
 jobs:
   # Whether engine/, editions/, tools/weights.py or this workflow changed. On a pull request, the
-  # checkout is the PR merged into its base, so its first parent is the base. Nightly, against the
-  # commit of the last successful nightly run (none, or not in main's history: run).
+  # checkout is the PR merged into its base, so its first parent is the base. Nightly, since the
+  # last successful nightly run, from the compare API (no history to fetch). Run when there's no
+  # such run, main no longer contains it, the API fails, or it lists 300 files (its limit).
   changes:
     runs-on: ubuntu-latest
     permissions:
@@ -44,24 +45,28 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: ${{ github.event_name == 'schedule' && '0' || '2' }}
+          fetch-depth: 2
       - id: diff
         working-directory: .
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
         run: |
+          # Unknown (and by hand): run.
+          known=false
           case "$EVENT" in
-            pull_request) base=HEAD^1 ;;
+            pull_request) files=$(git diff --name-only HEAD^1 HEAD) && known=true ;;
             schedule)
-              base=$(gh run list --workflow engine.yml --event schedule --branch main --status success \
-                --limit 1 --json headSha --jq '.[0].headSha // empty')
+              base=$(gh run list -R "$GITHUB_REPOSITORY" --workflow engine.yml --event schedule \
+                --branch main --status success --limit 1 --json headSha --jq '.[0].headSha // empty')
               echo "last successful nightly run: ${base:-none}"
-              [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null || base= ;;
-            *) base= ;;
+              if [ -n "$base" ] && files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$base...$GITHUB_SHA" --jq '
+                  if (.status == "ahead" or .status == "identical") and (.files | length) < 300
+                  then .files[].filename else error("cannot tell what changed") end'); then
+                known=true
+              fi ;;
           esac
-          if [ -z "$base" ] || git diff --name-only "$base" HEAD |
-              grep -qE '^(engine/|editions/|tools/weights\.py$|\.github/workflows/engine\.yml$)'; then
+          if [ $known = false ] || grep -qE '^(engine/|editions/|tools/weights\.py$|\.github/workflows/engine\.yml$)' <<< "$files"; then
             echo engine=true >> "$GITHUB_OUTPUT"
           else
             echo engine=false >> "$GITHUB_OUTPUT"
