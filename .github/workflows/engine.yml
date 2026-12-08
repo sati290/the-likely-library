@@ -3,8 +3,10 @@
 # (docs/spec/validation.md#tests).
 name: engine
 
-# When it builds and tests: engine/README.md#building-and-testing. Every pull request starts it, so
-# that the `engine` job (the one to require in branch protection) always reports. Nightly rather
+# It builds and tests on pull requests that change engine/, editions/, tools/weights.py or this
+# workflow; nightly on main (23:00 UTC) when those changed since the last successful nightly run;
+# and by hand, always. Every pull request starts it, so that the `engine` job (the one to require
+# in branch protection) always reports, passing when nothing needed to run. Nightly rather
 # than on each push to main, which would mostly rerun what the PR ran; the nightly run also saves
 # on main the caches every pull request can read (a pull request's own are its alone).
 on:

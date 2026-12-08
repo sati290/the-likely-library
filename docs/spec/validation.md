@@ -101,7 +101,7 @@ Fast tests run on every change with no download; the rest need the real GGUF.
 - **Drift check in CI:** the `check` job runs the ignored tests too (the real model's and the
   tokenizer vectors), natively and under wasmtime, on the 135M Q8_0 GGUF from R2
   (`LIKELY_R2_URL`, a repository variable), cached; when it runs:
-  [engine/README.md](../../engine/README.md#building-and-testing). An intended change to the
+  [.github/workflows/engine.yml](../../.github/workflows/engine.yml). An intended change to the
   numerics updates the golden values in the same commit. Why:
   [0033](../decisions/0033-drift-check-in-test-steps.md).
 - **Everywhere the same** (Status: planned (Phase 3)): the golden fingerprints natively, in Node

@@ -50,7 +50,7 @@ Builds on Phase 1's crates ([spec/engine.md](spec/engine.md)), following [spec/c
 
 - [x] **The spike's code cleaned up** before building on it, with tests for what it only checked
   by hand, crates where they're as good ([0025](decisions/0025-own-code-vs-crates.md)), and CI
-  for build, lints and tests ([engine/README.md](../engine/README.md#building-and-testing)).
+  for build, lints and tests ([engine.yml](../.github/workflows/engine.yml)).
 - [x] **R2 upload** (moved here from Phase 2.5, so CI tests the file the app will serve):
   [spec/hosting.md#r2](spec/hosting.md#r2).
   - [x] **The buckets** set up with `tools/cloudflare.py` on the real account (2026-12-06).

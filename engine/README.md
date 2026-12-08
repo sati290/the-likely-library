@@ -8,10 +8,7 @@ The Rust engine: how to build and test it, and the bench page. How it works:
 From `engine/`. Development tools, pinned: the Rust toolchain in `rust-toolchain.toml` (rustup
 installs it with its targets), and **wasmtime** at the version CI pins (`WASMTIME_VERSION` in
 `.github/workflows/engine.yml`; `cargo install wasmtime-cli --locked --version <that>`), the
-runner for the WASM tests (`.cargo/config.toml`). CI (`.github/workflows/engine.yml`) runs all of
-the following on every pull request that changes `engine/`, `editions/`, `tools/weights.py` or
-the workflow, and nightly on main (23:00 UTC) when those changed since the last successful nightly
-run; its `engine` job, the one for branch protection to require, passes when nothing changed:
+runner for the WASM tests (`.cargo/config.toml`). The checks:
 
 ```sh
 cargo fmt --check && cargo clippy --all-targets -- -D warnings
@@ -33,7 +30,7 @@ Natively the kernel tests compare `scalar` with itself; built with SIMD128 they 
 SIMD kernels.
 
 The ignored tests (`tests/real.rs`, `tests/tokenizer.rs`) need the dev edition's 135M Q8_0 GGUF:
-`python tools/weights.py download` (or `build`) puts it in `.cache/weights/`, where CI caches it.
+`python tools/weights.py download` (or `build`) puts it in `.cache/weights/`.
 Natively `$LIKELY_GGUF` can point elsewhere; under wasmtime it must be in `.cache/weights/` (the
 runner's `--dir` in `.cargo/config.toml` makes the repo readable). Without the GGUF, leave out
 `-- --include-ignored`. The real model's golden values change only with the numerics, the coder
