@@ -82,6 +82,10 @@ frozen edition's record pins its hashes (Status: planned,
 [Phase 6](roadmap/6-edition-freeze.md)). After the freeze, an engine change
 that alters any golden fingerprint is a new edition.
 
+`dev` is local only; before `v1`, the deployed site runs pinned release candidates (`v1-rc1`,
+…) ([0048](decisions/0048-deployed-site-on-v1-rc-editions.md); Status: planned,
+[Phase 4](roadmap/4-bare-app.md)).
+
 ## Validation
 
 Golden fingerprints (FNV-1a over every logit, or every frequency table) are checked natively and

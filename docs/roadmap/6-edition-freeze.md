@@ -13,10 +13,11 @@ edition.
   the 4,096 cap. The app shows the edition.
 - [ ] Upload the edition's weights and engine (a golden build's `.wasm` and glue, by hand, its
   hash pinned in the record: [0047](../decisions/0047-engine-wasm-and-glue-per-edition.md)) to
-  R2 under immutable, hash-named keys (`v1/…`, [0013](../decisions/0013-immutable-r2-keys.md)), and
-  the app reading an edition's engine hash from its record.
-- [ ] The URL's edition goes from `dev` to `v1`, and the unsupported-edition fallback and warning
-  go in.
+  R2 under immutable, hash-named keys (`v1/…`, [0013](../decisions/0013-immutable-r2-keys.md)):
+  the last `v1-rcN`'s build if the numerics didn't change since
+  ([0048](../decisions/0048-deployed-site-on-v1-rc-editions.md)).
+- [ ] The deployed site's edition goes from `v1-rcN` to `v1`, and the unsupported-edition fallback
+  and warning go in, so the candidates' links still open.
 - [ ] Publish the test vectors and the native CLI, so anyone can check an address offline.
 
 ## To decide

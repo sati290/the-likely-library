@@ -60,3 +60,4 @@ the topic you're changing; architecture.md and the code link the ones that shape
 | [0045](0045-app-typescript-vite.md) | The app: TypeScript + Vite, no UI framework | hosting | accepted |
 | [0046](0046-cloudflare-vite-plugin.md) | The Cloudflare Vite plugin, with `cloudflare.config.ts` | hosting | accepted |
 | [0047](0047-engine-wasm-and-glue-per-edition.md) | An edition's engine is its `.wasm` and glue in R2; the app is typed by the `.d.ts` | editions | accepted |
+| [0048](0048-deployed-site-on-v1-rc-editions.md) | Before `v1`, the deployed site runs `v1-rcN` editions; `dev` stays local | editions | accepted |
