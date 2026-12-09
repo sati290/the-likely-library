@@ -53,7 +53,7 @@ Dotted: planned.
 - **Edition record** (`editions/<edition>.toml`): what an edition's weights are built from, and
   their hashes.
 - **R2:** `<edition>/<sha256>.gguf`, and the engine as `<edition>/<sha256>.wasm` with its
-  wasm-bindgen glue `<edition>/<sha256>.js`, immutable ([0013](decisions/0013-immutable-r2-keys.md),
+  wasm-bindgen glue `<edition>/<sha256>.js`, both under the `.wasm`'s hash, immutable ([0013](decisions/0013-immutable-r2-keys.md),
   [0047](decisions/0047-engine-wasm-and-glue-per-edition.md)); the app imports the glue from `/w/`
   at runtime, typed by the `.d.ts` built with it. R2's URL and keys stay out of the repo
   ([0029](decisions/0029-r2-url-out-of-repo.md)).

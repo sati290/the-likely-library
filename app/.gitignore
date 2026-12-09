@@ -3,3 +3,4 @@ node_modules/
 .cloudflare/
 test-results/
 playwright-report/
+*.local

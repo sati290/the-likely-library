@@ -47,7 +47,8 @@ A GGUF whose hash isn't in the record yet is reported with its hash, to be added
 
 ## `engine.py`: the app's engine
 
-Builds the dev edition's engine for the app: `likely-wasm`, run through the wasm-bindgen CLI. The `.wasm` and its JS glue go together, named by SHA-256, as R2 serves them
+Builds the dev edition's engine for the app: `likely-wasm`, run through the wasm-bindgen CLI. The
+`.wasm` and its JS glue are one build, both named by the `.wasm`'s SHA-256, as R2 serves them
 ([0047](../docs/decisions/0047-engine-wasm-and-glue-per-edition.md)). Needs the pinned Rust
 toolchain, the wasm-bindgen CLI at the version in `engine/Cargo.lock` (the script checks:
 `cargo install wasm-bindgen-cli --locked --version <that>`), and `npm ci` in `app/`. Otherwise
@@ -57,11 +58,11 @@ standard library only.
 python tools/engine.py build
 ```
 
-It writes `.cache/engine/dev/<sha256>.wasm` and `.js`, their keys in `.cache/engine/dev.json` (the
-app imports it), and the generated types in `app/src/engine/likely_wasm.d.ts` (committed; CI checks
-it matches a fresh build). It
-then puts both files into the app's local R2 ([app/README.md](../app/README.md#the-local-r2)). The
-dev edition's hashes aren't pinned anywhere: every engine change gives new ones.
+It writes `.cache/engine/dev/<sha256>.wasm` and `.js`, sets `VITE_DEV_ENGINE_HASH=<sha256>` in
+`app/.env.local` (git-ignored; other lines are kept), and writes the generated types to
+`app/src/engine/likely_wasm.d.ts` (committed; CI checks it matches a fresh build). It then puts both
+files into the app's local R2 ([app/README.md](../app/README.md#the-local-r2)). The dev edition's
+hash isn't pinned anywhere: every engine change gives a new one.
 
 ## `measure.py`: comparing the candidates (Phase 0.5)
 

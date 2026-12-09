@@ -9,15 +9,14 @@ What it writes and why: tools/README.md#enginepy-the-apps-engine. `build`:
 1. checks the wasm-bindgen CLI is the version in engine/Cargo.lock (they must match exactly);
 2. builds likely-wasm from engine/, so .cargo/config.toml turns SIMD128 on
    (docs/decisions/0044-wasm-simd128-only.md), and runs `wasm-bindgen --target web`;
-3. names the `.wasm` and the glue by SHA-256 in .cache/engine/dev/, and writes their keys to
-   .cache/engine/dev.json;
+3. names the `.wasm` and its glue by the `.wasm`'s SHA-256 in .cache/engine/dev/, and sets
+   VITE_DEV_ENGINE_HASH to it in app/.env.local, keeping the file's other lines;
 4. copies the generated .d.ts to app/src/engine/likely_wasm.d.ts;
 5. puts both files into the app's local R2 (`cf r2 objects put --local`, from app/).
 """
 
 import argparse
 import hashlib
-import json
 import os
 import re
 import shutil
@@ -30,6 +29,8 @@ ENGINE = ROOT / "engine"
 APP = ROOT / "app"
 CACHE = ROOT / ".cache" / "engine"
 DTS = APP / "src" / "engine" / "likely_wasm.d.ts"
+ENV_FILE = APP / ".env.local"
+ENV_VAR = "VITE_DEV_ENGINE_HASH"
 BUCKET = "likely-editions"
 EDITION = "dev"
 
@@ -80,7 +81,7 @@ def sha256(path: Path) -> str:
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-def build() -> dict[str, str]:
+def build() -> list[str]:
     cli = check_bindgen_cli()
     # A RUSTFLAGS in the environment would replace .cargo/config.toml's SIMD128 flag.
     env = {k: v for k, v in os.environ.items() if k != "RUSTFLAGS"}
@@ -98,23 +99,31 @@ def build() -> dict[str, str]:
         ROOT,
     )
 
+    # One build, one name: the glue is generated with this `.wasm` and works with no other.
+    wasm = out / "likely_wasm_bg.wasm"
+    engine_hash = sha256(wasm)
     (CACHE / EDITION).mkdir(parents=True, exist_ok=True)
-    keys = {}
-    for name, source in [("wasm", out / "likely_wasm_bg.wasm"), ("glue", out / "likely_wasm.js")]:
-        key = f"{EDITION}/{sha256(source)}{source.suffix}"
-        shutil.copyfile(source, CACHE / key)
-        keys[name] = key
-        print(f"{name}: {key}")
-    (CACHE / f"{EDITION}.json").write_text(json.dumps(keys, indent=2) + "\n", encoding="utf-8")
+    keys = [f"{EDITION}/{engine_hash}.wasm", f"{EDITION}/{engine_hash}.js"]
+    shutil.copyfile(wasm, CACHE / keys[0])
+    shutil.copyfile(out / "likely_wasm.js", CACHE / keys[1])
+    print(f"engine: {EDITION}/{engine_hash}")
 
     # Newlines as wasm-bindgen writes them, whatever the platform.
     DTS.write_bytes((out / "likely_wasm.d.ts").read_bytes())
+    set_env(engine_hash)
     return keys
 
 
-def put_local(keys: dict[str, str]) -> None:
+def set_env(engine_hash: str) -> None:
+    """Sets the variable in app/.env.local, which Vite reads in every mode; other lines are kept."""
+    lines = ENV_FILE.read_text(encoding="utf-8").splitlines() if ENV_FILE.exists() else []
+    lines = [line for line in lines if not line.startswith(f"{ENV_VAR}=")]
+    ENV_FILE.write_text("\n".join([*lines, f"{ENV_VAR}={engine_hash}"]) + "\n", encoding="utf-8")
+
+
+def put_local(keys: list[str]) -> None:
     npx = tool("npx")
-    for key in keys.values():
+    for key in keys:
         path = CACHE / key
         run(
             [npx, "--no-install", "cf", "r2", "objects", "put", key, "--bucket-name", BUCKET,

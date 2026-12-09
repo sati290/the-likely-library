@@ -1,5 +1,4 @@
 // A skeleton page: cross-origin isolation, the dev edition's engine, and a probe of R2 under /w/.
-import { DEV_ENGINE } from "./engine/dev";
 import { loadEngine, r2Path } from "./engine/load";
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -7,10 +6,11 @@ const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) 
 byId<HTMLOutputElement>("isolated").value = String(self.crossOriginIsolated);
 
 const engine = byId<HTMLOutputElement>("engine");
-if (DEV_ENGINE === null) {
+const devEngine = import.meta.env.VITE_DEV_ENGINE_HASH;
+if (!devEngine) {
   engine.value = "not built: python tools/engine.py build";
 } else {
-  loadEngine(DEV_ENGINE).then(
+  loadEngine("dev", devEngine).then(
     (e) => (engine.value = `version ${e.engineVersion()}`),
     (error: unknown) => (engine.value = `failed: ${String(error)}`),
   );
