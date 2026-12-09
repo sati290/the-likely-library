@@ -8,7 +8,7 @@ RustCrypto's `sha2` crate (`no_std`, no default features) as it lands. It return
 caller compares it with the one it expects.
 
 **Why:**
-- The file is never held twice ([the memory budget](../roadmap.md#3-wasm-and-worker)): in WASM, JS copies each chunk of
+- The file is never held twice: in WASM, JS copies each chunk of
   the download into WASM memory and drops it.
 - One code path natively and in WASM, so the CLI and the tests exercise the app's load.
 - SHA-256 is a standard with fixed bits, so a crate gives exactly what an edition needs

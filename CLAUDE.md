@@ -14,6 +14,7 @@ A library of every possible text, where an address is an arithmetic-coded point 
 - Each docs folder's `README.md` holds its workflow and lists its files; the briefs are listed in `docs/roadmap.md`.
 - Update docs in the same PR as the change they describe. Nothing is kept "for reference": git is the archive.
 - What must hold on every change becomes a test or CI check; the docs give only the reason.
+- Living and permanent docs never link the roadmap or a brief, which are temporary, except from a `Status: planned` marker (this file, the index, excepted).
 - A significant decision (a choice between real alternatives that others will build on) gets a new ADR ([how](docs/decisions/README.md#rules)).
 - Keep files under about 200 lines (`docs/research/` excepted) and headings stable. Code comments cite paths like `docs/architecture.md#determinism`. `python tools/check_docs.py` checks links and indexes.
 

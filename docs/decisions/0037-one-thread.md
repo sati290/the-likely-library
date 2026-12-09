@@ -13,7 +13,7 @@ change.
   which stand).
 - Native threads only sped up offline tools (`ppl`, `bench`, the CLI's checks), by 1.5–2×.
 - `Parallel`'s job lists allocated a small `Vec` on every matmul and attention call, against
-  "allocated once at load" ([the memory budget](../roadmap.md#3-wasm-and-worker)), and its thread
+  "allocated once at load", and its thread
   variants doubled the tests that check them. Without them the attention scratch is one head's
   scores (`max_ctx` floats), not every head's.
 - One-thread speed is unchanged.

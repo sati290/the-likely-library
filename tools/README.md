@@ -199,7 +199,8 @@ to `likely-editions` and `likely-sources`); the locks stop it overwriting or del
 ## `check_docs.py`: links and indexes
 
 Checks the rules in [CLAUDE.md](../CLAUDE.md) that a script can: every relative Markdown link and
-`#anchor` resolves, every `docs/…md#anchor` cited in code or config resolves, and every file under
+`#anchor` resolves, every `docs/…md#anchor` cited in code or config resolves, no lasting doc links the roadmap except
+from a `Status: planned` marker, and every file under
 `docs/` is listed in its folder's `README.md` (`CLAUDE.md` for `docs/` itself, `docs/roadmap.md`
 for the briefs in `docs/roadmap/`). Standard library
 only; run it from anywhere, with any Python 3:

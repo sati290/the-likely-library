@@ -36,7 +36,7 @@ Set before the spike; the checks use the validation tools (`likely-engine-valida
    depth, and a profile at 4,096 puts the rise from depth 16 in attention. Estimate: reading
    every weight once per token bounds one thread at roughly 10–15 ms/token (145 MB), and
    attention at 4,096 adds about as much work again ([architecture.md#determinism](../architecture.md#determinism)).
-6. **Fits:** peak WASM memory ≤ 200 MB ([the memory budget](../roadmap.md#3-wasm-and-worker)).
+6. **Fits:** peak WASM memory ≤ 200 MB.
 
 A failed 1–4 is a bug to find, not a verdict, unless it turns out to be inherent to our
 approach. **No-go** if 5 or 6 can't be met after the spike's open choices are tried (block order,
@@ -82,4 +82,4 @@ against llama.cpp `v1.1.1`.
 6. **Met.** WASM memory 196.9 MB with the KV cache for 4,096 positions (weights 144.8, KV 50.1,
    the rest scratch, the f16 table and the allocator). Not counted: the bench page and the Deno
    runner also hold the whole GGUF in a JS buffer while loading (≈ 340 MB at peak); streaming it
-   into WASM memory ([roadmap.md](../roadmap.md), phases 2 and 3) removes that copy.
+   into WASM memory (roadmap phases 2 and 3) removes that copy.

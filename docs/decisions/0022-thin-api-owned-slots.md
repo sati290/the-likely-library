@@ -8,8 +8,7 @@ forward pass is public only to the tools, behind a feature.
 
 **Why:**
 - Nothing can be passed alongside the wrong thing, by construction.
-- Any number of slots costs nothing until made; how many the app holds is a memory question
-  ([the memory budget](../roadmap.md#3-wasm-and-worker)), not the API's.
+- Any number of slots costs nothing until made; how many the app holds is a memory question, not the API's.
 
 **Rejected:**
 - **One document slot owned by the engine** (open, decode and find sharing it, as the POC's memory

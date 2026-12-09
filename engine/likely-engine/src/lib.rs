@@ -1,5 +1,5 @@
 //! The Likely Library's engine: the forward pass, the arithmetic coder and the tokenizer, compiled
-//! natively and to WASM. How it computes: `docs/architecture.md`.
+//! natively and to WASM. The rules it keeps: `docs/architecture.md#determinism`.
 //!
 //! The API: stream a GGUF in with [`Load`], [`open`] it as a [`Model`], then make [`Decoder`]s and [`Encoder`]s from it. With
 //! the `validation` feature (the CLI, the tests and the bench build; never the app), also the raw

@@ -27,7 +27,7 @@ pub struct Encoder<'a> {
 }
 
 impl<'a> Encoder<'a> {
-    /// Tokens per forward pass (docs/roadmap.md#3-wasm-and-worker): scratch for this many tokens is
+    /// Tokens per forward pass (why 16: docs/research/batched-prefill.md): scratch for this many tokens is
     /// allocated with the encoder.
     pub const BATCH: usize = 16;
 

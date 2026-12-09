@@ -9,7 +9,7 @@ features) as it lands. It returns the hash; the caller compares it with the one 
 WASM build allocates with `alloc_zeroed`; natively, `vec![0; len]`.
 
 **Why:**
-- The file is never held twice ([the memory budget](../roadmap.md#3-wasm-and-worker)): in WASM, JS copies each chunk of
+- The file is never held twice: in WASM, JS copies each chunk of
   the download into WASM memory and drops it.
 - One code path natively and in WASM, so the CLI and the tests exercise the app's load.
 - The caller allocates. Zeroed pages come free from the allocator, which takes `unsafe`, and the
