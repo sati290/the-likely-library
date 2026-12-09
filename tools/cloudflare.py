@@ -14,7 +14,7 @@ Access comes from wrangler's login (`wrangler login`, read with `wrangler auth t
 CLOUDFLARE_API_TOKEN if set (an account token with Workers R2 Storage: Edit). The account is
 CLOUDFLARE_ACCOUNT_ID, or the only one the token can see. Standard library only, so any Python
 3.11+ runs it; wrangler is needed only for its login. The Worker, its R2 binding and the custom
-domain belong to wrangler's config (Phase 2.5).
+domain belong to app/cloudflare.config.ts.
 """
 
 import json

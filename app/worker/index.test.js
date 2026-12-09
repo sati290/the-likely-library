@@ -36,14 +36,7 @@ describe("static assets", () => {
     ]);
   });
 
-  it("serves the page through the Worker's fallback, cross-origin isolated", async () => {
-    const response = await get("/");
-    expect(response.status).toBe(200);
-    expect(await response.text()).toContain("The Likely Library");
-    expectIsolated(response);
-  });
-
-  it("isolates a missing path too", async () => {
+  it("passes other paths to the assets, cross-origin isolated", async () => {
     const response = await get("/nothing-here");
     expect(response.status).toBe(404);
     expectIsolated(response);

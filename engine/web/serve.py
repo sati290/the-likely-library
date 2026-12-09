@@ -14,7 +14,7 @@ WEB = Path(__file__).resolve().parent
 ROOT = WEB.parent.parent
 TARGET = WEB.parent / "target"
 ROUTES = {
-    "/wasm/likely.wasm": TARGET / "wasm32-unknown-unknown/release/likely_wasm.wasm",
+    "/wasm/likely.wasm": TARGET / "raw/wasm32-unknown-unknown/release/likely_wasm.wasm",
 }
 
 

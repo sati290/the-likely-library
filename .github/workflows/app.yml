@@ -1,10 +1,18 @@
-# The app's tests (app/README.md#commands): for now the Worker's, in the Workers runtime on a local R2.
+# The app's checks (app/README.md#commands), on the dev engine that tools/engine.py builds.
 name: app
 
 on:
   pull_request:
     paths:
       - "app/**"
+      # What goes into the app's .wasm.
+      - "engine/likely-wasm/**"
+      - "engine/likely-engine/**"
+      - "engine/Cargo.toml"
+      - "engine/Cargo.lock"
+      - "engine/rust-toolchain.toml"
+      - "engine/.cargo/**"
+      - "tools/engine.py"
       - ".github/workflows/app.yml"
 
 permissions:
@@ -23,10 +31,33 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      # rustup installs the pinned toolchain and targets from engine/rust-toolchain.toml.
+      - run: rustup toolchain install
+        working-directory: engine
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: engine
+      # The CLI must be the wasm-bindgen version in engine/Cargo.lock.
+      - id: bindgen
+        working-directory: .
+        run: echo "version=$(python3 tools/engine.py bindgen-version)" >> "$GITHUB_OUTPUT"
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@${{ steps.bindgen.outputs.version }}
       - uses: actions/setup-node@v5
         with:
           node-version-file: app/.node-version
           cache: npm
           cache-dependency-path: app/package-lock.json
       - run: npm ci
+      - name: Engine (dev)
+        working-directory: .
+        run: python3 tools/engine.py build
+      - name: The engine's .d.ts is committed as built
+        working-directory: .
+        run: git diff --exit-code -- app/src/engine/likely_wasm.d.ts
+      - run: npm run build
       - run: npm test
+      # Headless only, so the headless shell without full Chromium.
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run e2e

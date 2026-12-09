@@ -3,12 +3,21 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
-    "test": "vitest run"
+    "dev": "vite",
+    "deploy": "cf deploy --provision=false",
+    "test": "vitest run",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "e2e": "playwright test"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "2.0.1",
     "@cloudflare/vitest-plugin": "1.11.1",
+    "@playwright/test": "1.65.2",
+    "@types/node": "24.19.4",
+    "cf": "1.0.0",
+    "typescript": "7.0.2",
+    "vite": "8.4.2",
     "vitest": "4.1.12",
     "wrangler": "4.172.1"
   }

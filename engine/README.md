@@ -18,6 +18,10 @@ RUSTFLAGS="-C target-feature=+simd128" cargo clippy -p likely-engine \
     -p likely-engine-validation --features likely-engine/validation \
     --all-targets --target wasm32-wasip1 --target-dir target/simd \
     -- -D warnings                                                       # SIMD128
+cargo clippy -p likely-wasm --target wasm32-unknown-unknown \
+    -- -D warnings                                                       # the app's WASM
+cargo clippy -p likely-wasm --features raw \
+    --target wasm32-unknown-unknown -- -D warnings                       # the bench page's
 cargo build --release                                                    # native, `likely`
 cargo build --release --target wasm32-unknown-unknown -p likely-wasm     # WASM, SIMD128
 cargo test --release -- --include-ignored                                # native
@@ -63,17 +67,19 @@ cargo test --release -p likely-engine-validation --test reference
 ## Bench page and WASM runner
 
 The spike's WASM build, run outside the browser (Deno) and in browsers (the bench page). Raw
-`extern "C"` exports from `likely-wasm`; Phase 3 moves to `wasm-bindgen` and a worker. Both stream
+`extern "C"` exports from `likely-wasm`'s `raw` feature, in place of the wasm-bindgen API that
+`tools/engine.py` builds for the app; Phase 3 deletes them. Both stream
 the GGUF into WASM memory and print its SHA-256 (`likely info` prints it natively).
 
-Build it with the `likely-wasm` line in *Building and testing*.
+Build it into its own target directory, so the default build (the app's) doesn't overwrite it:
+`cargo build --release --target wasm32-unknown-unknown -p likely-wasm --features raw --target-dir target/raw`.
 
 Deno (WASM outside a browser; `W` is `.cache/weights/SmolLM2-135M-Q8_0.gguf`):
 
 ```sh
-deno run --allow-read web/run.js target/wasm32-unknown-unknown/release/likely_wasm.wasm $W fingerprint 4096
-deno run --allow-read web/run.js target/wasm32-unknown-unknown/release/likely_wasm.wasm $W bench
-deno run --allow-read web/run.js target/wasm32-unknown-unknown/release/likely_wasm.wasm $W prefill 16,1024 1,4,16
+deno run --allow-read web/run.js target/raw/wasm32-unknown-unknown/release/likely_wasm.wasm $W fingerprint 4096
+deno run --allow-read web/run.js target/raw/wasm32-unknown-unknown/release/likely_wasm.wasm $W bench
+deno run --allow-read web/run.js target/raw/wasm32-unknown-unknown/release/likely_wasm.wasm $W prefill 16,1024 1,4,16
 ```
 
 `prefill DEPTHS BATCHES` times find's batched prefill: 128 tokens after each depth, in batches of

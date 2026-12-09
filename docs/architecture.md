@@ -26,17 +26,19 @@ cap has an address.
 | Validation tools | `engine/likely-engine-validation` | [engine/README.md](../engine/README.md) |
 | Native CLI `likely` | `engine/likely-cli` | [engine/README.md](../engine/README.md) |
 | WASM build | `engine/likely-wasm`, `engine/web/` | [engine/README.md](../engine/README.md) |
+| Engine browser build: `.wasm`, glue and `.d.ts` | `tools/engine.py` | [tools/README.md](../tools/README.md) |
 | Weights pipeline, R2, reference dumps, test vectors | `tools/`, `editions/` | [tools/README.md](../tools/README.md) |
 | Proof of concept | `poc/` | [research/poc.md](research/poc.md) |
 | Cloudflare Worker | `app/worker/` | [app/README.md](../app/README.md) |
 | Web Worker | — | Status: planned ([Phase 3](roadmap/3-wasm-and-worker.md)) |
-| App | `app/` | Status: planned ([Phase 4](roadmap/4-bare-app.md)) |
+| App | `app/src/` | [app/README.md](../app/README.md) |
 
 ```mermaid
 flowchart LR
-  ED[editions/*.toml] --> T[tools/weights.py] -- upload --> R2[(R2: GGUF)]
+  ED[editions/*.toml] --> T[tools/weights.py] -- upload --> R2[(R2: GGUF, engine)]
+  TE[tools/engine.py] -- engine --> R2
   R2 -- download --> CLI[likely CLI, tests] -- engine API --> E[likely-engine]
-  R2 -- same origin --> CF[Cloudflare Worker] -.-> APP[App] -. worker protocol .-> W[Web Worker] -. engine API .-> EW[likely-engine WASM]
+  R2 -- same origin --> CF[Cloudflare Worker] --> APP[App] -. worker protocol .-> W[Web Worker] -. engine API .-> EW[likely-engine WASM]
 ```
 
 Dotted: planned.
@@ -50,16 +52,18 @@ Dotted: planned.
 - **URL:** carries the edition and the address (Status: planned, [Phase 4](roadmap/4-bare-app.md)).
 - **Edition record** (`editions/<edition>.toml`): what an edition's weights are built from, and
   their hashes.
-- **R2:** `<edition>/<sha256>.gguf`, immutable ([0013](decisions/0013-immutable-r2-keys.md)); its
-  URL and keys stay out of the repo ([0029](decisions/0029-r2-url-out-of-repo.md)).
+- **R2:** `<edition>/<sha256>.gguf`, and the engine as `<edition>/<sha256>.wasm` with its
+  wasm-bindgen glue `<edition>/<sha256>.js`, both under the `.wasm`'s hash, immutable ([0013](decisions/0013-immutable-r2-keys.md),
+  [0047](decisions/0047-engine-wasm-and-glue-per-edition.md)); the app imports the glue from `/w/`
+  at runtime, typed by the `.d.ts` built with it. R2's URL and keys stay out of the repo
+  ([0029](decisions/0029-r2-url-out-of-repo.md)).
 - **Site:** the app at `/`, R2's objects at `/w/<key>` ([Hosting](#hosting)).
 
 ## Hosting
 
-One Cloudflare Worker serves everything from one origin: the app from static assets, served
-directly, and the public R2 bucket's objects under `/w/<key>`, through the Worker. Every response is cross-origin isolated (COOP `same-origin`,
-COEP `require-corp`); R2's objects are served uncompressed, with `Content-Length`, byte ranges and
-an immutable `Cache-Control` ([0041](decisions/0041-one-worker-same-origin.md)).
+One Cloudflare Worker serves everything from one origin, cross-origin isolated: the app as static
+assets, and the public R2 bucket's objects under `/w/<key>`, unchanged and cached as immutable
+([0041](decisions/0041-one-worker-same-origin.md), [0046](decisions/0046-cloudflare-vite-plugin.md)).
 
 ## Determinism
 
@@ -72,7 +76,10 @@ never changes a result ([0010](decisions/0010-batching-safe.md)). Decoding never
 ## Editions
 
 An edition is everything that changes what an address opens: the weights (their hash covers the
-tokenizer), the engine commit, the pinned Rust and the token cap. After the freeze, an engine change
+tokenizer), the engine commit, the pinned Rust and the token cap. Its engine is served as one
+uploaded build, `.wasm` and glue ([0047](decisions/0047-engine-wasm-and-glue-per-edition.md)); a
+frozen edition's record pins its hashes (Status: planned,
+[Phase 6](roadmap/6-edition-freeze.md)). After the freeze, an engine change
 that alters any golden fingerprint is a new edition.
 
 ## Validation

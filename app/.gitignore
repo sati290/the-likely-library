@@ -1,2 +1,6 @@
 node_modules/
 .wrangler/
+.cloudflare/
+test-results/
+playwright-report/
+*.local
