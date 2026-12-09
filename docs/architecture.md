@@ -49,8 +49,10 @@ document. Read case-insensitively, skipping whitespace and `- . : /`
 - **Sub-intervals in token-id order,** every token's frequency at least 1, so every point decodes
   and there is no order of addresses to browse ([0002](decisions/0002-token-id-order.md),
   [0007](decisions/0007-coder-exp-and-frequencies.md)).
-- **Tokens are bytes:** a token can hold part of a UTF-8 character, so text is decoded from the
-  byte stream, never per token.
+- **Random document:** 2,048 random bits (`crypto.getRandomValues`), a 410-character address.
+- **Tokens are bytes:** a token can hold part of a UTF-8 character; the app decodes the stream with
+  a streaming `TextDecoder`. Pages are presentation only: page size changes no address
+  ([0004](decisions/0004-pages-and-url.md)).
 
 ## Components
 
@@ -63,6 +65,7 @@ document. Read case-insensitively, skipping whitespace and `- . : /`
 | Weights pipeline, R2 buckets, reference dumps, test vectors | `tools/`, `editions/` | [tools/README.md](../tools/README.md) |
 | UI reference: the CRT design and the CSS/JS to reuse | `docs/ui/` | [ui/README.md](ui/README.md) |
 | Proof of concept | `poc/` | [research/poc.md](research/poc.md) |
+| Web Worker, app (`app/`, TypeScript + Vite), Cloudflare Worker | Status: planned | [roadmap.md](roadmap.md) |
 
 The model is SmolLM2-135M base, Q8_0 weights and KV cache, context 4,096
 ([0014](decisions/0014-smollm2-135m-q8-0.md)), as a GGUF we build ourselves from pinned sources
@@ -72,33 +75,41 @@ The model is SmolLM2-135M base, Q8_0 weights and KV cache, context 4,096
 
 - **Engine API:** `Load` streams the GGUF into a caller-allocated buffer and hashes it (SHA-256);
   `open(bytes) → Model`; a model makes `Decoder` (address → tokens) and `Encoder` (text → address)
-  slots, each owning its KV cache for its cap. The document rules live in the engine, so every caller
-  shares them ([0022](decisions/0022-thin-api-owned-slots.md),
+  slots, each owning its KV cache for its cap. The document rules live in the engine, so the CLI and
+  the app share them; pages are the app's business ([0022](decisions/0022-thin-api-owned-slots.md),
   [0036](decisions/0036-load-caller-buffer.md)).
+- **Worker protocol** (Status: planned, Phase 3): `load` (progress), `open(addr)`, `next` (streams
+  `{bytes, bits}` per token), `stop`, `find(text)`, `selftest`. The UI thread never blocks.
+- **URL:** `#e=<edition>&a=<address>`, no page: shared links and reloads open page 1
+  ([0004](decisions/0004-pages-and-url.md)). Until `v1` the edition is `dev`.
 - **Edition record:** `editions/<edition>.toml`: sources (repo, commit, SHA-256 per file),
   llama.cpp tag and commit, the build commands, each GGUF's SHA-256, which GGUFs are published.
-- **R2:** bucket `likely-editions` (public) holds `<edition>/<sha256>.gguf` with its license;
-  bucket `likely-sources` (private) keeps every source file as `<sha256>`. Both carry an indefinite lock: nothing is overwritten or deleted
+- **R2:** bucket `likely-editions` (public) holds `<edition>/<sha256>.gguf` with its license, and
+  from `v1` the engine `.wasm`; bucket `likely-sources` (private) keeps every source file as
+  `<sha256>`. Both carry an indefinite lock: nothing is overwritten or deleted
   ([0013](decisions/0013-immutable-r2-keys.md)). The URL and keys stay out of the repo
   (`LIKELY_R2_URL`, a git-ignored `.env`; [0029](decisions/0029-r2-url-out-of-repo.md)).
 
 ## Flows
 
-- **Build and publish:** `tools/weights.py` builds each GGUF from the sources pinned in the edition
-  record, checks every hash, and uploads the published ones to R2.
-- **Load:** the GGUF is streamed into one caller-allocated buffer and hashed on the way, then opened
-  as a `Model`, which borrows the buffer: the weights are never copied.
-- **Decode:** the address is parsed into bits; the decoder runs the forward pass from token 0 and
-  the coder picks each token from the point, until end-of-text or the cap.
+- **Load:** the app streams the edition's GGUF into the worker's pre-allocated WASM memory, hashes
+  it on the way, and opens it; one decoder slot is allocated with it. Weights, one KV slot and
+  scratch fit a 200 MB budget, allocated once, so a device that can't afford it fails at boot
+  ([0026](decisions/0026-memory-budget.md)).
+- **Open:** the address is parsed into bits; the decoder runs the forward pass from token 0 and the
+  coder picks each token from the point, until end-of-text or the cap. The app pages the bytes.
 - **Find:** the text is tokenized, end-of-text appended, and the encoder narrows the interval, 16
   tokens per batch; its shortest point is the address.
 
 ```mermaid
 flowchart LR
-  ED[editions/*.toml] -- read by --> T[tools/weights.py]
-  T -- upload --> R2[(R2: GGUF)]
-  R2 -- download --> CLI[likely CLI, tests]
-  CLI -- engine API --> E[likely-engine, native or WASM]
+  UI[App, main thread] -- worker protocol --> W[Web Worker]
+  W -- engine API --> E[likely-engine WASM]
+  E --- G[(GGUF in WASM memory)]
+  R2[(R2: GGUF, .wasm)] -- Cloudflare Worker /w/ --> UI
+  T[tools/weights.py] -- upload --> R2
+  T -- reads --> ED[editions/*.toml]
+  CLI[likely CLI] -- engine API --> E2[likely-engine native]
 ```
 
 ## Determinism
@@ -130,7 +141,9 @@ covers the tokenizer), the engine commit (every kernel's operation order, `exp`,
 
 - **Frozen when its first address is shared** (`v1`, Phase 6). After that, an engine change must
   reproduce every `v1` golden fingerprint, or it is a new edition.
-- **Old editions might be kept,** no promises.
+- **Links carry the edition.** An unsupported edition opens the address in the current one with a
+  warning, and the URL switches to the current edition (Status: planned, Phase 6).
+- **The client checks the weights' hash** after download. Old editions might be kept, no promises.
 
 ## Validation
 
@@ -146,3 +159,5 @@ everywhere, which is what an edition needs.
   ([0033](decisions/0033-drift-check-in-test-steps.md)).
 - **Against llama.cpp,** locally: the engine spike's criteria as regression tests
   ([research/engine-spike.md](research/engine-spike.md#criteria)).
+- **Everywhere the same** (Status: planned, Phase 3): the same fingerprints in Node and headless
+  Chrome and Firefox in CI; Safari by hand.
