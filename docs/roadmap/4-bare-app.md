@@ -26,7 +26,8 @@ prove the engine, the worker, the hosting and the app logic together before any 
   Vitest, stays.
 
 **Done when:** on the deployed site, in Chrome, Firefox and Safari, a shared link opens the same
-document with the same self-test fingerprint, and find
+document with the same self-test fingerprint, and find → open
+round-trips.
 
 ## To decide
 
