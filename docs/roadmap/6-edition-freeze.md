@@ -10,12 +10,11 @@ edition.
 ## Tasks
 
 - [ ] Lock the `v1` edition record ([architecture.md#editions](../architecture.md#editions)), with
-  the 4,096 cap. The app shows the edition. → What defines an edition in
-  [architecture.md#editions](../architecture.md#editions), an ADR.
+  the 4,096 cap. The app shows the edition.
 - [ ] Upload the edition's weights and engine `.wasm` to R2 under immutable, hash-named keys
   (`v1/…`, [0013](../decisions/0013-immutable-r2-keys.md)).
 - [ ] The URL's edition goes from `dev` to `v1`, and the unsupported-edition fallback and warning
-  go in. → The fallback in [architecture.md#editions](../architecture.md#editions), an ADR.
+  go in.
 - [ ] Publish the test vectors and the native CLI, so anyone can check an address offline.
 
 ## To decide

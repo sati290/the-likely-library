@@ -15,7 +15,7 @@ the bare app's state machine, which stays as it is.
   here).
 - [ ] Layout modes (desktop, stacked, mobile), touch bar.
 - [ ] **Prefetch the next page in the background,** one page ahead only, while the reader reads the
-  current one. → An ADR for the prefetch depth.
+  current one.
 - [ ] Error state inside the normal UI (a decode failing after load): needs a small design pass.
 - [ ] Unsupported-edition warning: needs a small design pass (likely the status line or a line
   above the page).

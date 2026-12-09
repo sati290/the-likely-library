@@ -18,8 +18,7 @@ cheap moment to look at both.
   `Error`, and the public modules (`coder`, `f16`, `kernels`, `math`, `tokenizer`). Check that each
   is needed by a caller outside the crate, that names and errors read well from the worker's side,
   and that the `validation` feature gates everything the app must not see (`gguf`, `State`,
-  `Config`, the fingerprint). → Changes to the contract in
-  [architecture.md#contracts](../architecture.md#contracts).
+  `Config`, the fingerprint).
 - [ ] **The validation crate's API** (`compare`, `files`, `ppl`, `trace`): only what the CLI and
   the tests use, nothing the engine needs ([0039](../decisions/0039-validation-crate.md)).
 - [ ] **The CLI** (`likely-cli`): commands, arguments, output and exit codes; `decode` and
