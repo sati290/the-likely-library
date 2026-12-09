@@ -1,5 +1,5 @@
-// The site's Worker: static assets from public/, and the public R2 bucket under /w/ on the same
-// origin, every response through worker/index.js (README.md).
+// The site: static assets from public/, served directly with public/_headers, and the public R2
+// bucket under /w/ through worker/index.js, on the same origin (README.md).
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "likely-library",
@@ -8,8 +8,9 @@
   "assets": {
     "directory": "public",
     "binding": "ASSETS",
-    // Assets go through the Worker too, so it sets COOP/COEP on every response in one place.
-    "run_worker_first": true
+    // Only R2 goes through the Worker, so assets don't count as Worker requests; the Worker also
+    // answers any path no asset matches.
+    "run_worker_first": ["/w/*"]
   },
   "r2_buckets": [
     // tools/cloudflare.py creates it; tools/weights.py upload fills it.

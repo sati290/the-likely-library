@@ -56,8 +56,8 @@ Dotted: planned.
 
 ## Hosting
 
-One Cloudflare Worker serves everything from one origin: the app from static assets, and the public
-R2 bucket's objects under `/w/<key>`. Every response is cross-origin isolated (COOP `same-origin`,
+One Cloudflare Worker serves everything from one origin: the app from static assets, served
+directly, and the public R2 bucket's objects under `/w/<key>`, through the Worker. Every response is cross-origin isolated (COOP `same-origin`,
 COEP `require-corp`); R2's objects are served uncompressed, with `Content-Length`, byte ranges and
 an immutable `Cache-Control` ([0041](decisions/0041-one-worker-same-origin.md)).
 

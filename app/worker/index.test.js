@@ -1,6 +1,9 @@
-// The Worker's contract (docs/architecture.md#hosting), in the Workers runtime with a local R2.
+// The site's contract (docs/architecture.md#hosting), in the Workers runtime with a local R2. The
+// requests go to the Worker, not through the asset routing, so public/_headers is checked as text.
 import { env, exports } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
+import headersFile from "../public/_headers?raw";
+import { ISOLATION } from "./index.js";
 
 const KEY = "dev/0123abcd.gguf";
 const BYTES = new Uint8Array(1000).map((_, i) => i % 251);
@@ -23,14 +26,24 @@ function expectIsolated(response) {
 }
 
 describe("static assets", () => {
-  it("serves the page, cross-origin isolated", async () => {
+  it("are isolated by public/_headers, with the Worker's headers on every path", () => {
+    const rules = headersFile
+      .split(/\r?\n/)
+      .filter((line) => line.trim() && !line.startsWith("#"));
+    expect(rules).toEqual([
+      "/*",
+      ...Object.entries(ISOLATION).map(([name, value]) => `  ${name}: ${value}`),
+    ]);
+  });
+
+  it("serves the page through the Worker's fallback, cross-origin isolated", async () => {
     const response = await get("/");
     expect(response.status).toBe(200);
     expect(await response.text()).toContain("The Likely Library");
     expectIsolated(response);
   });
 
-  it("isolates a missing asset too", async () => {
+  it("isolates a missing path too", async () => {
     const response = await get("/nothing-here");
     expect(response.status).toBe(404);
     expectIsolated(response);

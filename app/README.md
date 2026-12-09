@@ -1,8 +1,8 @@
 # App
 
 The site: for now the Worker (`worker/`) and a placeholder page (`public/`); the app itself comes
-in Phase 4. The Worker serves the static assets and the public R2 bucket `likely-editions` under
-`/w/<key>`, on one origin, cross-origin isolated. What it serves and why:
+in Phase 4. Static assets are served directly, with `public/_headers`; the Worker serves the public
+R2 bucket `likely-editions` under `/w/<key>`, on the same origin. Both are cross-origin isolated. What it serves and why:
 [docs/architecture.md#hosting](../docs/architecture.md#hosting). The buckets themselves are set up
 by `tools/cloudflare.py` ([tools/README.md](../tools/README.md)).
 

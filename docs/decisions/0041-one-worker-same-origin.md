@@ -3,9 +3,9 @@
 Status: accepted (2026-12-09) · Topic: hosting · Supersedes: — · Superseded by: —
 
 **Decision:** the site is one Cloudflare Worker with static assets for the app and the public R2
-bucket bound to it, serving the bucket's objects under `/w/<key>` on the same origin. Every
-response, assets included, goes through the Worker (`run_worker_first`), which sets COOP/COEP on
-all of them. R2 objects are served uncompressed, with `Content-Length`, single byte ranges and
+bucket bound to it, serving the bucket's objects under `/w/<key>` on the same origin. Only `/w/*`
+runs the Worker first; assets are served directly, with COOP/COEP from a `_headers` file, and the
+Worker sets the same on its own responses. R2 objects are served uncompressed, with `Content-Length`, single byte ranges and
 `Cache-Control: public, max-age=31536000, immutable, no-transform`.
 
 **Why:**
@@ -15,8 +15,9 @@ all of them. R2 objects are served uncompressed, with `Content-Length`, single b
 - The same origin means COOP/COEP needs no CORP or CORS on a second origin. Cross-origin isolation
   costs nothing now and is awkward to add once pages are shared: WASM threads need it if they come
   back ([0037](0037-one-thread.md)), and it gives full-resolution timers to the bench page.
-- One place sets the headers: through the Worker, assets can't miss them, as they could with a
-  `_headers` file kept beside the Worker's own responses.
+- Assets served directly, not through the Worker: the free Workers plan caps requests at 100,000 a
+  day, and every page, script and font would count. The two places that set the headers are kept
+  in step by a test.
 - Uncompressed: compression on the fly drops `Content-Length` and breaks range requests;
   `no-transform` stops Cloudflare compressing it. The keys are immutable
   ([0013](0013-immutable-r2-keys.md)), so browsers can cache an object for good.
@@ -27,6 +28,8 @@ all of them. R2 objects are served uncompressed, with `Content-Length`, single b
 **Rejected:**
 - **The r2.dev URL** for the app (CORS and CORP on a second origin), or a custom domain on the
   bucket (a second hostname to manage). The r2.dev URL stays for `weights.py download`.
-- **A `_headers` file** for the assets' COOP/COEP: two places to keep in step.
+- **Every request through the Worker** (`run_worker_first: true`), so one place sets the headers:
+  every asset becomes a Worker request, against the daily cap, and a Worker bug takes the whole
+  site down.
 - **Cloudflare's edge cache** in front of R2 (the Cache API): not needed while R2 serves every
   request; worth a look if R2's operation counts or latency say so.

@@ -1,8 +1,9 @@
-// The site's Worker (docs/architecture.md#hosting): the app from static assets, and the public R2
-// bucket's objects under /w/<key>, on the same origin, with COOP/COEP on every response.
+// The site's Worker (docs/architecture.md#hosting): the public R2 bucket's objects under /w/<key>,
+// on the app's origin. Static assets are served without it, with public/_headers; it gets only
+// /w/ and the paths no asset matches, and sets COOP/COEP on what it returns.
 
-/** Cross-origin isolation, on every response. */
-const ISOLATION = {
+/** Cross-origin isolation, as public/_headers sets it on the assets. */
+export const ISOLATION = {
   "Cross-Origin-Opener-Policy": "same-origin",
   "Cross-Origin-Embedder-Policy": "require-corp",
 };
