@@ -44,8 +44,18 @@ fn path(p: &Path) -> &str {
 
 /// Fails cleanly: exit code 1 (a panic would be 101) and `want` in stderr.
 fn fails_with(out: &Output, want: &str) {
+    exits_with(out, 1, want);
+}
+
+/// Bad usage: exit code 2, `want` in stderr, then the usage.
+fn misused(out: &Output, want: &str) {
+    exits_with(out, 2, want);
+    assert!(String::from_utf8_lossy(&out.stderr).contains("likely info GGUF"));
+}
+
+fn exits_with(out: &Output, code: i32, want: &str) {
     let err = String::from_utf8_lossy(&out.stderr);
-    assert_eq!(out.status.code(), Some(1), "stderr: {err}");
+    assert_eq!(out.status.code(), Some(code), "stderr: {err}");
     assert!(err.contains(want), "stderr {err:?} lacks {want:?}");
 }
 
@@ -153,10 +163,21 @@ fn small_gguf() -> Vec<u8> {
 fn help_and_usage() {
     let out = likely(&["--help"]);
     assert!(stdout(&out).contains("likely info GGUF"));
-    fails_with(&likely(&[]), "likely info GGUF");
-    fails_with(&likely(&["info"]), "likely info GGUF");
-    fails_with(&likely(&["--bogus"]), "error: invalid option '--bogus'");
-    fails_with(&likely(&["bench", "x", "--steps", "two"]), "error:");
+    misused(&likely(&[]), "error: no command");
+    misused(&likely(&["nope"]), "error: unknown command 'nope'");
+    misused(&likely(&["info"]), "error: info takes 1 arguments, not 0");
+    misused(&likely(&["--bogus"]), "error: invalid option '--bogus'");
+    misused(&likely(&["bench", "x", "--steps", "two"]), "error:");
+    // Unquoted text would lose its other words: extra arguments are an error.
+    misused(
+        &likely(&["encode", "x", "two", "words"]),
+        "error: encode takes 1 to 2 arguments, not 3",
+    );
+    // An option the command doesn't use.
+    misused(
+        &likely(&["encode", "x", "a", "--tokens"]),
+        "error: encode takes no --tokens",
+    );
 }
 
 #[test]
@@ -479,6 +500,7 @@ fn decode_and_encode() {
         .args(["encode", &g])
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
         .spawn()
         .unwrap();
     std::io::Write::write_all(&mut child.stdin.take().unwrap(), text.as_bytes()).unwrap();
@@ -509,7 +531,7 @@ fn bad_decode_and_encode() {
         &likely(&["decode", &g, "xyz"]),
         "\"x\" is not an address character",
     );
-    fails_with(&likely(&["decode", &g]), "likely decode GGUF ADDRESS");
+    misused(&likely(&["decode", &g]), "likely decode GGUF ADDRESS");
     fails_with(&likely(&["decode", &g, "a", "--cap", "0"]), "token cap");
     fails_with(&likely(&["encode", &g, "a", "--cap", "9000"]), "token cap");
     fails_with(
