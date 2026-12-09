@@ -10,10 +10,21 @@ use core::fmt::{self, Write};
 
 use num_bigint::BigUint;
 
-use crate::{Fnv, argmax, math::dexp};
+use crate::{Fnv, math::dexp};
 
 /// The most a frequency table adds up to: 2²⁴.
 pub const FREQ_TOTAL: u32 = 1 << 24;
+
+/// Index of the largest logit, the lowest index on ties.
+pub fn argmax(x: &[f32]) -> usize {
+    let mut best = 0;
+    for (i, &v) in x.iter().enumerate() {
+        if v > x[best] {
+            best = i;
+        }
+    }
+    best
+}
 
 /// One step's frequency table: every token at least 1, the total at most [`FREQ_TOTAL`].
 pub struct Freqs {

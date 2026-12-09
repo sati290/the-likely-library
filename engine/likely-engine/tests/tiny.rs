@@ -2,7 +2,8 @@
 //! against llama.cpp's logits on the same file, and its logit fingerprint, natively and in WASM
 //! (docs/architecture.md#validation). Also its tokenizer, against llama.cpp's tokens for the same text.
 
-use likely_engine::{Fnv, Model, State, argmax, fingerprint, open};
+use likely_engine::coder::argmax;
+use likely_engine::{Fnv, Model, State, fingerprint, open};
 
 const GGUF: &[u8] = include_bytes!("../../testdata/tiny.gguf");
 /// llama.cpp's logits (`tools/reference.py tiny`), with their input tokens.

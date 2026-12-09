@@ -6,9 +6,8 @@ use std::fs;
 use std::process::ExitCode;
 use std::time::Instant;
 
-use likely_engine::coder::Address;
 use likely_engine::gguf::{Gguf, Value, type_name};
-use likely_engine::{CAP, End, Error, Fnv, Model};
+use likely_engine::{Address, CAP, End, Error, Fnv, Model};
 use likely_engine_validation::compare::Stats;
 use likely_engine_validation::files::{load, read_dump, read_tokens};
 use likely_engine_validation::ppl::Perplexity;

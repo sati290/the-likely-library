@@ -46,11 +46,11 @@ fn default_path() -> PathBuf {
 
 /// Streamed in (docs/decisions/0036-load-caller-buffer.md), in 1 MiB reads: wasmtime 51 fails one read of
 /// the whole file (WASI errno 48, `Out of memory`).
-fn load(path: &std::path::Path) -> Result<likely_engine::Loaded, String> {
+fn load(path: &std::path::Path) -> Result<likely_engine::ModelFile, String> {
     use std::io::Read;
     let mut f = std::fs::File::open(path).map_err(|e| e.to_string())?;
     let len = f.metadata().map_err(|e| e.to_string())?.len() as usize;
-    let mut l = likely_engine::Load::new(vec![0; len]);
+    let mut l = likely_engine::Loader::new(vec![0; len]);
     while !l.spare().is_empty() {
         let n = l.spare().len().min(1 << 20);
         f.read_exact(&mut l.spare()[..n])

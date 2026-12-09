@@ -1,9 +1,11 @@
 //! The Likely Library's engine: the forward pass, the arithmetic coder and the tokenizer, compiled
 //! natively and to WASM. The rules it keeps: `docs/architecture.md#determinism`.
 //!
-//! The API: stream a GGUF in with [`Load`], [`open`] it as a [`Model`], then make [`Decoder`]s and [`Encoder`]s from it. With
-//! the `validation` feature (the CLI, the tests and the bench build; never the app), also the raw
-//! forward pass (`Model::state`, `State`), the logit fingerprint and the GGUF parser.
+//! The API: stream a GGUF in with a [`Loader`] into a [`ModelFile`], [`open`] it as a [`Model`],
+//! then make [`Decoder`]s and [`Encoder`]s from it, which take and give [`Address`]es. With the
+//! `validation` feature (the CLI, the tests and the bench build; never the app), also the raw
+//! forward pass (`Model::state`, `State`), the logit fingerprint, and the GGUF parser, coder and
+//! tokenizer as modules.
 
 #![no_std]
 #![forbid(unsafe_code)]
@@ -13,28 +15,32 @@
 extern crate alloc;
 
 mod codec;
+#[cfg(feature = "validation")]
 pub mod coder;
+#[cfg(not(feature = "validation"))]
+mod coder;
 mod error;
-pub mod f16;
+mod f16;
 #[cfg(feature = "validation")]
 pub mod gguf;
 #[cfg(not(feature = "validation"))]
 mod gguf;
-pub mod kernels;
+mod kernels;
 mod load;
-pub mod math;
+mod math;
 mod model;
+#[cfg(feature = "validation")]
 pub mod tokenizer;
+#[cfg(not(feature = "validation"))]
+mod tokenizer;
 
 pub use codec::{CAP, Decoder, EOT, Encoder, End, Found, Token};
+pub use coder::{Address, BadChar};
 pub use error::Error;
-pub use load::{Load, Loaded};
+pub use load::{Loader, ModelFile};
 #[cfg(feature = "validation")]
 pub use model::{Config, State};
 pub use model::{Model, open};
-
-/// The engine's version, as recorded in an edition.
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// 32-bit FNV-1a over whole 32-bit words (docs/architecture.md#validation: the logit fingerprint XORs in
 /// each logit's bit pattern).
@@ -65,17 +71,6 @@ impl Fnv {
     }
 }
 
-/// Index of the largest logit, the lowest index on ties.
-pub fn argmax(x: &[f32]) -> usize {
-    let mut best = 0;
-    for (i, &v) in x.iter().enumerate() {
-        if v > x[best] {
-            best = i;
-        }
-    }
-    best
-}
-
 /// The logit fingerprint (docs/architecture.md#validation): from a reset of `st`, `steps` greedy steps from
 /// token 0 (argmax, lowest id on ties), FNV-1a over every logit's bits. Returns it and the last
 /// token chosen.
@@ -87,7 +82,7 @@ pub fn fingerprint(st: &mut dyn State, steps: usize) -> (Fnv, u32) {
     for _ in 0..steps {
         let l = st.step(t);
         fp.floats(l);
-        t = argmax(l) as u32;
+        t = coder::argmax(l) as u32;
     }
     (fp, t)
 }

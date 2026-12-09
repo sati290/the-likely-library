@@ -13,7 +13,7 @@
 
 use std::cell::UnsafeCell;
 
-use likely_engine::{Error, Load, Model, State};
+use likely_engine::{Error, Loader, Model, State};
 
 /// The model, its one state, and the file's SHA-256.
 type Loaded = (Box<dyn Model<'static>>, Box<dyn State>, [u8; 32]);
@@ -21,7 +21,7 @@ type Loaded = (Box<dyn Model<'static>>, Box<dyn State>, [u8; 32]);
 /// The instance's one load, then its engine.
 enum Engine {
     None,
-    Loading(Load),
+    Loading(Loader),
     Loaded(Loaded),
 }
 
@@ -35,7 +35,7 @@ fn global() -> &'static mut Engine {
     unsafe { &mut *ENGINE.0.get() }
 }
 
-fn loading() -> &'static mut Load {
+fn loading() -> &'static mut Loader {
     match global() {
         Engine::Loading(l) => l,
         _ => panic!("begin first"),
@@ -57,7 +57,7 @@ pub extern "C" fn begin(len: usize) -> *mut u8 {
     let Some(buf) = zeroed(len) else {
         return std::ptr::null_mut();
     };
-    *global() = Engine::Loading(Load::new(buf));
+    *global() = Engine::Loading(Loader::new(buf));
     loading().spare().as_mut_ptr()
 }
 

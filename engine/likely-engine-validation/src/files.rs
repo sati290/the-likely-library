@@ -7,7 +7,7 @@
 use std::fs;
 use std::io::Read;
 
-use likely_engine::{Load, Loaded};
+use likely_engine::{Loader, ModelFile};
 
 /// Reads a whole file, its path in the error.
 fn read(path: &str) -> Result<Vec<u8>, String> {
@@ -17,7 +17,7 @@ fn read(path: &str) -> Result<Vec<u8>, String> {
 /// Streams a GGUF into one buffer, hashing it on the way (docs/decisions/0036-load-caller-buffer.md), in 1 MiB reads
 /// (as `testdata/weights.rs` does), each hashed while still in cache. A pipe or a device has no
 /// length up front, so it is read whole first and loaded in one chunk.
-pub fn load(path: &str) -> Result<Loaded, String> {
+pub fn load(path: &str) -> Result<ModelFile, String> {
     let err = |e: &dyn std::fmt::Display| format!("{path}: {e}");
     let mut f = fs::File::open(path).map_err(|e| err(&e))?;
     let meta = f.metadata().map_err(|e| err(&e))?;
@@ -25,12 +25,12 @@ pub fn load(path: &str) -> Result<Loaded, String> {
         let mut bytes = Vec::new();
         f.read_to_end(&mut bytes).map_err(|e| err(&e))?;
         let n = bytes.len();
-        let mut l = Load::new(bytes);
+        let mut l = Loader::new(bytes);
         l.filled(n);
         return l.finish().map_err(|e| err(&e));
     }
     let len = usize::try_from(meta.len()).map_err(|e| err(&e))?;
-    let mut l = Load::new(vec![0; len]);
+    let mut l = Loader::new(vec![0; len]);
     while !l.spare().is_empty() {
         let n = l.spare().len().min(1 << 20);
         f.read_exact(&mut l.spare()[..n]).map_err(|e| err(&e))?;

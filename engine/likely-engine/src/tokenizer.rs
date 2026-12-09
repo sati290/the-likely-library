@@ -9,7 +9,6 @@ use core::cmp::Reverse;
 use crate::gguf::{Error, Gguf};
 
 mod unicode;
-pub use unicode::UNICODE_VERSION;
 
 /// A byte-level BPE vocabulary and its merges.
 pub struct Tokenizer {

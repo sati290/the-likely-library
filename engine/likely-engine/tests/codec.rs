@@ -2,8 +2,7 @@
 //! no `validation` feature: the document rules, round trips, errors, and that decoders and
 //! encoders never affect one another (docs/architecture.md#validation).
 
-use likely_engine::coder::Address;
-use likely_engine::{EOT, End, Error, Fnv, Model, open};
+use likely_engine::{Address, EOT, End, Error, Fnv, Model, open};
 
 #[path = "../../testdata/codec.rs"]
 mod codec;
