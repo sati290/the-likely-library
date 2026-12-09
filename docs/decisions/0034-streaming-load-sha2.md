@@ -5,7 +5,7 @@ Status: superseded by [0036](0036-load-caller-buffer.md) · Topic: engine · Sup
 **Decision:** the engine owns the load (`Load`): it allocates the GGUF's buffer once, takes the
 bytes in chunks written straight into that buffer, and hashes each chunk with SHA-256 from
 RustCrypto's `sha2` crate (`no_std`, no default features) as it lands. It returns the hash; the
-caller compares it with the one it expects. Spec: [model.md#gguf](0036-load-caller-buffer.md).
+caller compares it with the one it expects.
 
 **Why:**
 - The file is never held twice ([the memory budget](../roadmap.md#3-wasm-and-worker)): in WASM, JS copies each chunk of

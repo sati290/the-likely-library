@@ -1,7 +1,6 @@
 # Specs
 
-Temporary specs for work in progress: one folder per roadmap phase or feature, deleted when it
-ships. No folder is active right now.
+Specs for work in progress: one folder per roadmap phase or feature. No folder is active right now.
 
 ## Workflow
 
@@ -11,12 +10,12 @@ ships. No folder is active right now.
    folder from its phase in [roadmap.md](../roadmap.md), and point the phase's `Status: planned`
    links in [architecture.md](../architecture.md) at the spec.
 2. **Build.** Each session starts at `tasks.md`, does a task and leaves the build green. A change of
-   intent goes into `spec.md` first, then into the tasks. A choice still open sits under **To decide** in `spec.md`; once
-   it is built, it becomes an accepted ADR.
+   intent goes into `spec.md` first, then into the tasks. Open choices go under **To decide** in `spec.md`
+   ([rules](../decisions/README.md#rules)).
 3. **Finish.** The last task moves what lasts: acceptance criteria become tests, the choices made become ADRs,
    new contracts or rules go into [architecture.md](../architecture.md) (its `Status: planned` markers
    dropped), measurements behind a
    decision go into [research/](../research/README.md), and agent rules go into a `CLAUDE.md`. Then
    delete the folder in the same PR and mark the phase done in the roadmap.
 4. **Abandon.** Revert the work, or shrink the spec to what shipped and finish as above. Never leave
-   code without its spec.
+   half-built code without its spec.

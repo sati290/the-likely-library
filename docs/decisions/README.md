@@ -11,8 +11,8 @@ the topic you're changing; architecture.md and the code link the ones that shape
   in the [roadmap](../roadmap.md) task (or spec) that has to make it, and becomes an ADR when it's
   built.
 - An accepted ADR isn't rewritten. A change of mind gets a new ADR that supersedes it, and the old
-  one changes only its status line. Before `v1`, small corrections may still be made in place.
-- A rejected idea with no ADR of its own goes under the closest ADR's **Rejected** list.
+  one changes only its status line.
+- Rejected alternatives go under **Rejected** in the ADR that rejects them, when it's written.
 - Measurements stay in [research/README.md](../research/README.md); an ADR states the decided value and links
   the evidence.
 

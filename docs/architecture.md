@@ -34,7 +34,7 @@ cap has an address.
 
 ```mermaid
 flowchart LR
-  ED[editions/*.toml] --> T[tools/weights.py] -- upload --> R2[(R2: GGUF, .wasm)]
+  ED[editions/*.toml] --> T[tools/weights.py] -- upload --> R2[(R2: GGUF)]
   R2 -- download --> CLI[likely CLI, tests] -- engine API --> E[likely-engine]
   R2 -. same origin .-> CF[Cloudflare Worker] -.-> APP[App] -. worker protocol .-> W[Web Worker] -. engine API .-> EW[likely-engine WASM]
 ```
@@ -56,7 +56,8 @@ Dotted: planned.
 ## Determinism
 
 Every platform gives the same bits: no FMA, relaxed SIMD, split reductions or libm; one fixed
-operation order, natively and in WASM, scalar and SIMD; one thread
+operation order, natively and in WASM, scalar and SIMD; one thread, and if threads come back,
+they split work by output row or attention head only
 ([0009](decisions/0009-fixed-operation-order.md), [0037](decisions/0037-one-thread.md)). Batching
 never changes a result ([0010](decisions/0010-batching-safe.md)). Decoding never tokenizes.
 

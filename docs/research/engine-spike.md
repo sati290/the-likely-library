@@ -10,7 +10,7 @@ latest). The engine is ours; the llama.cpp fallback ([0019](../decisions/0019-ow
 
 ## Criteria
 
-Set before the spike; the checks use [architecture.md#validation](../architecture.md#validation).
+Set before the spike; the checks use the validation tools (`likely-engine-validation`).
 
 **Go** when all of these hold:
 

@@ -6,8 +6,7 @@ Status: accepted (2026-12-08) · Topic: engine · Supersedes: [0034](0034-stream
 caller allocates once and hands over. It takes the bytes in chunks written straight into that
 buffer, and hashes each chunk with SHA-256 from RustCrypto's `sha2` crate (`no_std`, no default
 features) as it lands. It returns the hash; the caller compares it with the one it expects. The
-WASM build allocates with `alloc_zeroed`; natively, `vec![0; len]`. Spec:
-[model.md#gguf](0036-load-caller-buffer.md).
+WASM build allocates with `alloc_zeroed`; natively, `vec![0; len]`.
 
 **Why:**
 - The file is never held twice ([the memory budget](../roadmap.md#3-wasm-and-worker)): in WASM, JS copies each chunk of

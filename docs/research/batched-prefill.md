@@ -12,7 +12,7 @@ tokens run in batches of the given size, after filling the KV cache to the given
 - **Native, scalar:** `likely bench --batch …`, on 1 and 4 threads.
 
 Batched logits equal one-token steps bit for bit in every build
-([architecture.md#validation](../architecture.md#validation)), so these figures are speed alone.
+([0010](../decisions/0010-batching-safe.md)), so these figures are speed alone.
 
 ## WASM, SIMD128, one thread
 

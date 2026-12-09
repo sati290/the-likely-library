@@ -124,8 +124,7 @@ committed; what they hold: [0017](../docs/decisions/0017-own-tokenizer.md).
 
 ## `tiny.py`: the tiny test model
 
-Writes `engine/testdata/tiny.gguf`, the engine's test model (shape and what tests it:
-[architecture.md#validation](../docs/architecture.md#validation)), with gguf-py from `tools/.venv` (the version the pinned llama.cpp
+Writes `engine/testdata/tiny.gguf`, the engine's test model (its shape: `tiny.py`'s docstring), with gguf-py from `tools/.venv` (the version the pinned llama.cpp
 has), and prints its SHA-256. Random weights from Python's `random.Random` with a fixed seed, whose
 stream Python keeps stable, so a rerun writes the same bytes: `git status` shows no change. After
 changing it, rerun `reference.py tiny` and update the golden fingerprint in

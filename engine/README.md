@@ -50,7 +50,7 @@ commit.
 ### Against llama.cpp (local only)
 
 `likely-engine-validation`'s `reference` tests check the engine against llama.cpp: the spike's
-criteria ([docs/architecture.md#validation](../docs/architecture.md#validation)). Not in a plain
+criteria ([research/engine-spike.md](../docs/research/engine-spike.md#criteria)). Not in a plain
 `cargo test` (`test = false`), since they need files only made locally, from the repo's root:
 `python tools/weights.py build` (the F32 GGUF), then `python tools/reference.py tokens`, `logits`
 and `trace` (the last runs `likely trace`, so build the CLI first). About 4 minutes:
