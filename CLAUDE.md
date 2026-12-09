@@ -10,7 +10,7 @@ A library of every possible text, where an address is an arithmetic-coded point 
   - `docs/roadmap/<phase>-<slug>.md`: a phase's brief (why, tasks, what's still to decide); start work there. Lifetime: until the phase is implemented ([workflow](docs/roadmap/README.md)).
   - [docs/decisions/](docs/decisions/README.md): why a choice was made, and what was rejected. Lifetime: permanent, superseded rather than edited. Check before choosing a library or pattern; propose a new ADR rather than contradicting one.
   - [docs/research/](docs/research/README.md): measurements behind decisions. Lifetime: while its decision stands. Read a study only when its decision is questioned.
-  - the `README.md` next to the code ([engine/](engine/README.md), [tools/](tools/README.md)): commands. How the code works: its own doc comments.
+  - the `README.md` next to the code ([engine/](engine/README.md), [tools/](tools/README.md), [app/](app/README.md)): commands. How the code works: its own doc comments.
 - Each docs folder's `README.md` holds its workflow and lists its files; the briefs are listed in `docs/roadmap.md`.
 - Update docs in the same PR as the change they describe. Nothing is kept "for reference": git is the archive.
 - What must hold on every change becomes a test or CI check; the docs give only the reason.

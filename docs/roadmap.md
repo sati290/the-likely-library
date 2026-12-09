@@ -19,7 +19,7 @@ hosting, end to end, before the CRT look is touched.
 | 0.5 | [Model and quantization](research/model-choice.md) | Model + GGUF chosen with llama.cpp's tools: 135M Q8_0, context 4,096 | **Choice made** | ✅ |
 | 1 | [Engine spike](research/engine-spike.md) | Go / no-go on our own Rust engine: **go** | **Go/no-go** | ✅ |
 | 2 | [Engine core](architecture.md#components) | Native CLI that decodes and encodes, test vectors | Tests green natively | ✅ |
-| 2.5 | Cloudflare skeleton | Worker + R2 serving the 145 MB GGUF with the right headers | — | |
+| 2.5 | [Cloudflare skeleton](architecture.md#hosting) | Worker + R2 serving the 145 MB GGUF with the right headers | — | ✅ |
 | 3 | WASM and worker | Engine in a Web Worker, bit-identical to native | **Cross-browser identical** | |
 | 4 | Bare app | Full loop in an unstyled page, deployed to Cloudflare | **Full loop works** | |
 | 5 | App: design | The [ui/](ui/README.md) states on top of the bare app | — | |
@@ -28,11 +28,6 @@ hosting, end to end, before the CRT look is touched.
 | 8 | Launch | Public site | — | |
 | 9 | Deep links (maybe) | `&p=` links with a loading bar; very low priority | — | |
 | 10 | Rolling context | Documents past 4,096 tokens, every `v1` address unchanged | — | |
-
-## 2.5. Cloudflare skeleton
-
-A Worker with static assets and R2 on the same origin, COOP/COEP, serving the GGUF uncompressed with
-range requests. Brief: [2.5-cloudflare-skeleton.md](roadmap/2.5-cloudflare-skeleton.md).
 
 ## 3. WASM and worker
 

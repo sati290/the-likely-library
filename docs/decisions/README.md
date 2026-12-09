@@ -52,3 +52,4 @@ the topic you're changing; architecture.md and the code link the ones that shape
 | [0038](0038-f16-table-static.md) | The f16 table as a static, built at compile time | engine | accepted |
 | [0039](0039-validation-crate.md) | The validation tools in a crate of their own; `validation` only gates | engine | accepted |
 | [0040](0040-model-owns-its-file.md) | The model owns its GGUF file, and the load gives the model | engine | accepted |
+| [0041](0041-one-worker-same-origin.md) | One Worker, R2 on the same origin, cross-origin isolated | hosting | accepted |

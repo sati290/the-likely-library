@@ -1,0 +1,5 @@
+# Cross-origin isolation on every static asset; worker/index.js sets the same on its own responses
+# (docs/architecture.md#hosting). worker/index.test.js checks both.
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
