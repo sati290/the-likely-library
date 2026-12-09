@@ -22,7 +22,8 @@ the gate is **cross-browser identical**, since an address must open the same doc
 
 - **The WASM API, before building it:** who owns the weights' buffer (today it's leaked, so a load
   that fails to parse keeps it and leaves the instance able to load again: a terminal failed state,
-  freeing it on failure, or a model that owns its bytes); whether a failed load retries in the same
+  freeing it on failure, or a model that owns its bytes: `open` returns a `Model<'a>` borrowing
+  `ModelFile::bytes`, and `wasm-bindgen` can't export a type with a lifetime); whether a failed load retries in the same
   instance or a new one; and whether the bench page and `run.js` move to a `validation` build of
   the `wasm-bindgen` API or go.
 - **Memory** (the plan so far): peak memory at most 200 MB (weights, one KV slot at the full cap,
