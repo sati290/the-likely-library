@@ -25,7 +25,6 @@ export async function loadEngine(wasmBytes, gguf, len, maxCtx, batch = 1) {
   const sha256 = [...new Uint8Array(x.memory.buffer, x.sha256(), 32)]
     .map((b) => b.toString(16).padStart(2, "0")).join("");
   return {
-    simd: x.simd() === 1,
     vocab,
     sha256,
     memoryBytes: () => x.memory.buffer.byteLength,

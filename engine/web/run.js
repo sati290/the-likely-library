@@ -17,13 +17,13 @@ if (cmd === "fingerprint") {
   const e = await load(steps);
   const t0 = performance.now();
   const fp = e.fingerprint(steps);
-  console.log(`${e.simd ? "SIMD" : "scalar"}: ${steps} steps: fingerprint ${fp} ` +
+  console.log(`${steps} steps: fingerprint ${fp} ` +
     `(${((performance.now() - t0) / steps).toFixed(2)} ms/token, memory ${(e.memoryBytes() / 1e6).toFixed(1)} MB)`);
 } else if (cmd === "bench") {
   const depths = (arg ?? "16,1024,4076").split(",").map(Number);
   const steps = 20;
   const e = await load(Math.max(...depths) + steps);
-  console.log(`${e.simd ? "SIMD" : "scalar"}, 1 thread, memory ${(e.memoryBytes() / 1e6).toFixed(1)} MB`);
+  console.log(`memory ${(e.memoryBytes() / 1e6).toFixed(1)} MB`);
   await bench(e, depths, steps, () => performance.now(),
     (d, ms) => console.log(`  depth ${d}: ${ms.toFixed(2)} ms/token`));
 } else if (cmd === "prefill") {
@@ -32,7 +32,7 @@ if (cmd === "fingerprint") {
   const steps = 128;
   const maxCtx = Math.max(...depths) + steps;
   const e = await load(maxCtx, Math.max(...batches));
-  console.log(`${e.simd ? "SIMD" : "scalar"}, 1 thread, ${steps} tokens after each depth`);
+  console.log(`${steps} tokens after each depth`);
   await benchPrefill(e, depths, batches, steps, () => performance.now(),
     (d, b, ms) => console.log(`  depth ${d}, batch ${b}: ${ms.toFixed(2)} ms/token`));
 } else {

@@ -66,8 +66,7 @@ The spike's WASM build, run outside the browser (Deno) and in browsers (the benc
 `extern "C"` exports from `likely-wasm`; Phase 3 moves to `wasm-bindgen` and a worker. Both stream
 the GGUF into WASM memory and print its SHA-256 (`likely info` prints it natively).
 
-Build it with the `likely-wasm` line in *Building and testing*: SIMD128 always, from
-`.cargo/config.toml` (the browser has no scalar build).
+Build it with the `likely-wasm` line in *Building and testing*.
 
 Deno (WASM outside a browser; `W` is `.cache/weights/SmolLM2-135M-Q8_0.gguf`):
 

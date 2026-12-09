@@ -118,7 +118,6 @@ jobs:
           RUSTFLAGS: -C target-feature=+simd128
       - name: Build (native)
         run: cargo build --release
-      # SIMD128 from .cargo/config.toml: the browser's one build.
       - name: Build (WASM)
         run: cargo build --release --target wasm32-unknown-unknown -p likely-wasm
       # Tests in release, reusing the builds above; with the ignored ones, which need the GGUF, but
