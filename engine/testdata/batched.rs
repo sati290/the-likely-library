@@ -5,8 +5,8 @@ use likely_engine::Model;
 
 /// `tokens` run one at a time, then in batches of each size in `batches`: every token's logits
 /// must be the same bits.
-pub fn assert_batched_matches(m: &dyn Model<'_>, tokens: &[u32], batches: &[usize]) {
-    let vocab = m.cfg().vocab;
+pub fn assert_batched_matches(m: &dyn Model, tokens: &[u32], batches: &[usize]) {
+    let vocab = m.config().vocab;
     let mut st = m.state(tokens.len());
     let mut want = Vec::new();
     for &t in tokens {

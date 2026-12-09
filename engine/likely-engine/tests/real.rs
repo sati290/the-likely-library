@@ -4,7 +4,7 @@
 //! by default, as they need the download; CI runs them natively and under wasmtime, as the drift
 //! check.
 
-use likely_engine::{End, Model, open};
+use likely_engine::{End, Model};
 
 #[path = "../../testdata/batched.rs"]
 mod batched;
@@ -23,8 +23,8 @@ const CODER: [(&str, usize, usize, End, u32); 2] = [
     ("vutsrqponmlkjihg", 64, 64, End::Cap, 0xdf91_4161),
 ];
 
-fn model() -> Box<dyn Model<'static>> {
-    open(weights::gguf()).unwrap()
+fn model() -> &'static dyn Model {
+    weights::model()
 }
 
 #[test]
@@ -66,20 +66,20 @@ fn round_trip(m: &dyn Model, cap: usize, text: &str) -> usize {
 #[ignore = "needs the 135M Q8_0 GGUF"]
 fn round_trips() {
     let m = model();
-    assert_eq!(round_trip(&*m, 256, ""), 0);
+    assert_eq!(round_trip(m, 256, ""), 0);
     round_trip(
-        &*m,
+        m,
         256,
         "Ünïcödé: 日本語のテキスト, Ελληνικά, Кириллица, emoji 🦀🌍 and math ∑∫√.",
     );
     round_trip(
-        &*m,
+        m,
         256,
         "qzx vbnm,,, 0x3f!! ~~kjhg 9 9 9 ## zzZZzz\tµ§ ¿qué? )))((( xkcd",
     );
     // Then exactly at the cap: no end-of-text.
-    let n = round_trip(&*m, 256, TEXT);
-    assert_eq!(round_trip(&*m, n, TEXT), n);
+    let n = round_trip(m, 256, TEXT);
+    assert_eq!(round_trip(m, n, TEXT), n);
 }
 
 /// Batched logits equal one-token steps bit for bit on the real model, whose matrices take
@@ -93,5 +93,5 @@ fn batched_matches_steps() {
     m.tokenizer().encode(TEXT, &mut tokens);
     tokens.truncate(40);
     let full = likely_engine::Encoder::BATCH;
-    batched::assert_batched_matches(&*m, &tokens, &[1, 2, 7, full]);
+    batched::assert_batched_matches(m, &tokens, &[1, 2, 7, full]);
 }

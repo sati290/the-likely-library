@@ -9,9 +9,9 @@ use crate::error::Error;
 use crate::model::State;
 
 /// Text → address, a few tokens per [`Encoder::step`]. Made by `Model::encoder`.
-pub struct Encoder<'a> {
+pub struct Encoder {
     /// Its model's tokenizer too (`SealedState::tokenizer`).
-    st: Box<dyn State + 'a>,
+    st: Box<dyn State>,
     freqs: Freqs,
     /// The cap `st`'s KV cache is sized for.
     cap: usize,
@@ -26,13 +26,13 @@ pub struct Encoder<'a> {
     dropped: bool,
 }
 
-impl<'a> Encoder<'a> {
+impl Encoder {
     /// Tokens per forward pass (why 16: docs/research/batched-prefill.md): scratch for this many tokens is
     /// allocated with the encoder.
     pub const BATCH: usize = 16;
 
     /// Idle. `st` has a KV cache for `cap`.
-    pub(crate) fn new(st: Box<dyn State + 'a>, cap: usize) -> Self {
+    pub(crate) fn new(st: Box<dyn State>, cap: usize) -> Self {
         let vocab = st.tokenizer().n_tokens();
         Encoder {
             st,

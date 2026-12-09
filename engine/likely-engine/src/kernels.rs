@@ -147,6 +147,7 @@ pub fn weighted_sum_q8(o: &mut [f32], w: &[f32], v: &[u8]) {
 }
 
 /// f32 matvec for the reference path: `out[r] = Σ_j w[r][j] × x[j]`, j in order.
+#[cfg(feature = "validation")]
 pub fn matvec_f32(w: &[u8], x: &[f32], out: &mut [f32]) {
     let n = x.len();
     assert!(n > 0 && w.len() >= out.len() * n * 4);

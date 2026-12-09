@@ -13,15 +13,15 @@
 
 use std::cell::UnsafeCell;
 
-use likely_engine::{Error, Load, Model, State};
+use likely_engine::{Error, Loader, Model, State};
 
 /// The model, its one state, and the file's SHA-256.
-type Loaded = (Box<dyn Model<'static>>, Box<dyn State>, [u8; 32]);
+type Loaded = (Box<dyn Model>, Box<dyn State>, [u8; 32]);
 
 /// The instance's one load, then its engine.
 enum Engine {
     None,
-    Loading(Load),
+    Loading(Loader),
     Loaded(Loaded),
 }
 
@@ -35,7 +35,7 @@ fn global() -> &'static mut Engine {
     unsafe { &mut *ENGINE.0.get() }
 }
 
-fn loading() -> &'static mut Load {
+fn loading() -> &'static mut Loader {
     match global() {
         Engine::Loading(l) => l,
         _ => panic!("begin first"),
@@ -57,7 +57,7 @@ pub extern "C" fn begin(len: usize) -> *mut u8 {
     let Some(buf) = zeroed(len) else {
         return std::ptr::null_mut();
     };
-    *global() = Engine::Loading(Load::new(buf));
+    *global() = Engine::Loading(Loader::new(buf));
     loading().spare().as_mut_ptr()
 }
 
@@ -79,10 +79,11 @@ fn zeroed(len: usize) -> Option<Vec<u8>> {
     Some(unsafe { Vec::from_raw_parts(p, len, len) })
 }
 
-/// The next `n` bytes of the buffer are written: hashes them.
+/// The next `n` bytes of the buffer are written: hashes them. 0 on success, 1 if `n` is past the
+/// end (then nothing moves).
 #[unsafe(no_mangle)]
-pub extern "C" fn filled(n: usize) {
-    loading().filled(n);
+pub extern "C" fn filled(n: usize) -> u32 {
+    loading().filled(n).map_or(1, |()| 0)
 }
 
 /// Parses the loaded GGUF and opens its model, with a state for `max_ctx` positions taking up to
@@ -93,15 +94,11 @@ pub extern "C" fn load(max_ctx: usize, batch: usize) -> u32 {
     let Engine::Loading(l) = std::mem::replace(global(), Engine::None) else {
         panic!("begin first");
     };
-    let Ok(done) = l.finish() else {
-        return 1;
-    };
-    // The weights live for the rest of the instance.
-    let buf: &'static [u8] = done.bytes.leak();
-    match likely_engine::open(buf) {
+    match l.finish() {
         Ok(m) => {
             let st = m.batched_state(max_ctx, batch.max(1));
-            *global() = Engine::Loaded((m, st, done.sha256));
+            let sha256 = m.sha256().0;
+            *global() = Engine::Loaded((m, st, sha256));
             0
         }
         Err(Error::File) => 1,
@@ -117,7 +114,7 @@ pub extern "C" fn sha256() -> *const u8 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn vocab() -> u32 {
-    engine().0.cfg().vocab as u32
+    engine().0.config().vocab as u32
 }
 
 #[unsafe(no_mangle)]

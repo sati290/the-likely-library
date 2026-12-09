@@ -13,19 +13,20 @@ cheap moment to look at both.
 
 ## Tasks
 
-- [ ] **The engine API** (`likely-engine`'s public items, [architecture.md#contracts](../architecture.md#contracts)):
-  `Load`/`Loaded`, `open`/`Model`, `Decoder`, `Encoder`, `Token`, `End`, `Found`, `CAP`, `EOT`,
-  `Error`, and the public modules (`coder`, `f16`, `kernels`, `math`, `tokenizer`). Check that each
-  is needed by a caller outside the crate, that names and errors read well from the worker's side,
-  and that the `validation` feature gates everything the app must not see (`gguf`, `State`,
-  `Config`, the fingerprint).
+- [x] **The engine API** (`likely-engine`'s public items, [architecture.md#contracts](../architecture.md#contracts)):
+  `Loader`, `open`, `Model`, `Sha256`, `Decoder`, `Encoder`, `Address`, `Token`, `End`, `Found`,
+  `CAP`, `EOT`, `Error`. Done: `f16`, `kernels` and `math` private; `coder` and `tokenizer` behind
+  `validation`, with `Address` at the root; `VERSION` and `UNICODE_VERSION` gone (no caller);
+  `Load` is `Loader`, and its `finish` gives the model, which owns the file
+  ([0040](../decisions/0040-model-owns-its-file.md)); one error type (`BadChar` is
+  `Error::Address`, and `Loader::filled` past the end is `Error::File`).
 - [ ] **The CLI** (`likely-cli`): commands, arguments, output and exit codes; `decode` and
   `encode` are what Phase 6 publishes for checking an address offline, so their interface is the
   one to get right.
 - [ ] **Validation map:** a table of what is tested where (tiny model, real model, native, wasmtime
   scalar and SIMD128, CI or local only, against llama.cpp), and the gaps that matter before
   Phase 3. Candidates to check: the encoder's edge cases (empty text, text at the cap, bytes no
-  token has), `Load` fed in odd chunk sizes, every `Error` path reachable from the API.
+  token has), `Loader` fed in odd chunk sizes, every `Error` path reachable from the API.
 - [ ] **Obsolete tests:** tests superseded by more complete ones (a case a later, wider test covers
   on the same model and platforms, a spike-era check a golden fingerprint now pins) go. Keep a test
   that is narrower but fails closer to the cause, or runs where the wider one doesn't (the tiny
@@ -35,8 +36,6 @@ cheap moment to look at both.
 
 ## To decide
 
-- Whether `coder`, `kernels`, `math` and `f16` stay public outside the `validation` feature, or
-  only the codec types do.
 - **The validation map:** whether it's needed after the review at all, and if so where it lives:
   [engine/README.md](../../engine/README.md) next to the test commands, the test files' doc
   comments, or nowhere (it goes with this brief). Not in architecture.md, which keeps only the

@@ -3,8 +3,7 @@
 
 #![allow(dead_code)] // Each test file uses its own share.
 
-use likely_engine::coder::Address;
-use likely_engine::{Decoder, EOT, End, Fnv, Found, Model};
+use likely_engine::{Address, Decoder, EOT, End, Fnv, Found, Model};
 
 pub const TEXT: &str =
     "The library holds every text there is, and each one has an address of its own.";

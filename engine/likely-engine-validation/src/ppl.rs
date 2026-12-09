@@ -10,8 +10,8 @@ use crate::compare::log_softmax;
 use crate::files::check_tokens;
 
 /// The running perplexity over a slice's tokens, one chunk at a time.
-pub struct Perplexity<'t, 'a> {
-    st: Box<dyn State + 'a>,
+pub struct Perplexity<'t> {
+    st: Box<dyn State>,
     tokens: &'t [u32],
     n_ctx: usize,
     /// The token a chunk starts with, if the tokenizer adds one.
@@ -21,10 +21,10 @@ pub struct Perplexity<'t, 'a> {
     count: usize,
 }
 
-impl<'t, 'a> Perplexity<'t, 'a> {
+impl<'t> Perplexity<'t> {
     /// Over `tokens` (from `path`, for errors), with `m` loaded from `g`, in chunks of `n_ctx`.
     pub fn new(
-        m: &dyn Model<'a>,
+        m: &dyn Model,
         g: &Gguf,
         path: &str,
         tokens: &'t [u32],
@@ -34,7 +34,7 @@ impl<'t, 'a> Perplexity<'t, 'a> {
         if n_ctx < 3 {
             return Err("--ctx must be at least 3".into());
         }
-        let vocab = m.cfg().vocab;
+        let vocab = m.config().vocab;
         check_tokens(path, tokens, vocab)?;
         Ok(Perplexity {
             st: m.state(n_ctx),
@@ -104,7 +104,7 @@ mod tests {
 
     #[test]
     fn chunks() {
-        let m = likely_engine::open(TINY).unwrap();
+        let m = likely_engine::open(TINY.to_vec()).unwrap();
         let g = Gguf::parse(TINY).unwrap();
         let tokens: Vec<u32> = (0..35).collect();
         let mut p = Perplexity::new(&*m, &g, "t", &tokens, 8).unwrap();

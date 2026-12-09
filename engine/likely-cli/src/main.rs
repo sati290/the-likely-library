@@ -6,11 +6,10 @@ use std::fs;
 use std::process::ExitCode;
 use std::time::Instant;
 
-use likely_engine::coder::Address;
 use likely_engine::gguf::{Gguf, Value, type_name};
-use likely_engine::{CAP, End, Error, Fnv, Model};
+use likely_engine::{Address, CAP, End, Error, Fnv};
 use likely_engine_validation::compare::Stats;
-use likely_engine_validation::files::{load, read_dump, read_tokens};
+use likely_engine_validation::files::{gguf as read_gguf, model, read_dump, read_tokens};
 use likely_engine_validation::ppl::Perplexity;
 use likely_engine_validation::trace;
 
@@ -84,11 +83,6 @@ fn list(s: String) -> Result<Vec<usize>, String> {
         .collect()
 }
 
-/// The model in a GGUF file's bytes ([`likely_engine::open`]).
-fn open(buf: &[u8]) -> Result<Box<dyn Model<'_> + '_>, String> {
-    likely_engine::open(buf).map_err(|e| e.to_string())
-}
-
 /// The comparison's line, then each top-1 difference with whether it's a near-tie.
 fn print_stats(s: &Stats, label: &str) {
     println!(
@@ -122,9 +116,8 @@ fn gguf(buf: &[u8]) -> Result<Gguf<'_>, String> {
 }
 
 fn cmd_info(a: &Args) -> Result<(), String> {
-    let l = load(&a.pos[1])?;
-    println!("SHA-256 {}", l.sha256_hex());
-    let buf = l.bytes;
+    let (buf, sha256) = read_gguf(&a.pos[1])?;
+    println!("SHA-256 {sha256}");
     let g = gguf(&buf)?;
     println!(
         "GGUF v{}, {} metadata keys, {} tensors, alignment {}, data at {}",
@@ -167,16 +160,15 @@ fn cmd_info(a: &Args) -> Result<(), String> {
 }
 
 fn cmd_logits(a: &Args) -> Result<(), String> {
-    let buf = load(&a.pos[1])?.bytes;
+    let m = model(&a.pos[1])?;
     let dumps = a.pos[2..]
         .iter()
         .map(|p| read_dump(p))
         .collect::<Result<Vec<_>, _>>()?;
     let max_n = dumps.iter().map(|d| d.tokens.len()).max().unwrap_or(0);
-    let m = open(&buf)?;
     let mut st = m.state(max_n);
     for d in &dumps {
-        d.check_vocab(m.cfg().vocab)?;
+        d.check_vocab(m.config().vocab)?;
     }
     println!("{} path", m.name());
     let mut all = Stats::default();
@@ -217,10 +209,9 @@ fn cmd_compare(a: &Args) -> Result<(), String> {
 
 /// llama-perplexity's procedure (`likely_engine_validation::ppl`).
 fn cmd_ppl(a: &Args) -> Result<(), String> {
-    let buf = load(&a.pos[1])?.bytes;
-    let g = gguf(&buf)?;
+    let m = model(&a.pos[1])?;
+    let g = gguf(m.file())?;
     let tokens = read_tokens(&a.pos[2])?;
-    let m = open(&buf)?;
     let mut p = Perplexity::new(&*m, &g, &a.pos[2], &tokens, a.ctx)?;
     let chunks = a.chunks.min(p.chunks());
     println!("{} path, {chunks} chunks of {}", m.name(), a.ctx);
@@ -241,18 +232,17 @@ fn cmd_bench(a: &Args) -> Result<(), String> {
     if a.batches.contains(&0) {
         return Err("--batch: at least 1".into());
     }
-    let buf = load(&a.pos[1])?.bytes;
+    let m = model(&a.pos[1])?;
     let steps = a.steps.unwrap_or(20);
     if steps == 0 {
         return Err("--steps: at least 1".into());
     }
     let batch = a.batches.iter().max().copied().unwrap_or(1);
     let max = a.depths.iter().max().copied().unwrap_or(0) + steps;
-    let m = open(&buf)?;
     let mut st = m.batched_state(max, batch);
     println!("{} path, {steps} steps after each depth", m.name());
     // Any tokens in the vocabulary: speed doesn't depend on them.
-    let vocab = m.cfg().vocab as u32;
+    let vocab = m.config().vocab as u32;
     let tokens: Vec<u32> = (0..max as u32).map(|t| t % vocab).collect();
     // Each batch size from the same depth, refilled each time: the cost per token grows with it.
     for &depth in &a.depths {
@@ -275,16 +265,14 @@ fn cmd_bench(a: &Args) -> Result<(), String> {
 /// Token 0 through the Q8_0 path, its intermediate tensors into OUT, in order
 /// (`likely_engine_validation::trace`; `tools/reference.py trace` reads it).
 fn cmd_trace(a: &Args) -> Result<(), String> {
-    let buf = load(&a.pos[1])?.bytes;
-    let m = open(&buf)?;
+    let m = model(&a.pos[1])?;
     let t = trace::run(&*m).ok_or_else(|| format!("the {} path has no trace", m.name()))?;
     fs::write(&a.pos[2], trace::write(&t)).map_err(|e| format!("{}: {e}", a.pos[2]))
 }
 
 fn cmd_fingerprint(a: &Args) -> Result<(), String> {
-    let buf = load(&a.pos[1])?.bytes;
+    let m = model(&a.pos[1])?;
     let steps = a.steps.unwrap_or(4096);
-    let m = open(&buf)?;
     let mut st = m.state(steps);
     let (fp, last) = likely_engine::fingerprint(&mut *st, steps);
     println!("{} steps: fingerprint {fp} (last token {last})", steps);
@@ -298,9 +286,8 @@ fn bits(freq: u32, total: u64) -> f64 {
 
 fn cmd_decode(a: &Args) -> Result<(), String> {
     use std::io::Write;
-    let buf = load(&a.pos[1])?.bytes;
+    let m = model(&a.pos[1])?;
     let address = Address::parse(&a.pos[2]).map_err(|e| e.to_string())?;
-    let m = open(&buf)?;
     let mut dec = m.decoder(a.cap).map_err(|e| e.to_string())?;
     dec.start(address);
     let mut out = std::io::stdout().lock();
@@ -334,7 +321,7 @@ fn cmd_decode(a: &Args) -> Result<(), String> {
 }
 
 fn cmd_encode(a: &Args) -> Result<(), String> {
-    let buf = load(&a.pos[1])?.bytes;
+    let m = model(&a.pos[1])?;
     let text = match a.pos.get(2) {
         Some(t) => t.clone(),
         None => {
@@ -344,7 +331,6 @@ fn cmd_encode(a: &Args) -> Result<(), String> {
             String::from_utf8(b).map_err(|_| "stdin is not UTF-8")?
         }
     };
-    let m = open(&buf)?;
     let mut enc = m.encoder(a.cap).map_err(|e| e.to_string())?;
     enc.start(&text).map_err(|e| match e {
         Error::TooLong { tokens } => format!(

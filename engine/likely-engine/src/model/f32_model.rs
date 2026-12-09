@@ -2,52 +2,25 @@
 
 use alloc::boxed::Box;
 use alloc::sync::Arc;
-use alloc::vec::Vec;
 
 use super::f32_state::F32State;
-use super::weights::{Weights, tokenizer};
-use super::{Config, Model, State, sealed::Sealed};
-use crate::gguf::{Error, GGML_TYPE_F32, Gguf};
-use crate::tokenizer::Tokenizer;
+use super::weights::Shared;
+use super::{Model, State, sealed::Sealed};
 
-/// The F32 path: a handle on its weights and tokenizer, shared by every [`F32State`] made from it.
+/// The F32 path: a handle on what its states share.
 #[derive(Clone)]
-pub(crate) struct F32Model<'a>(pub(super) Arc<F32Weights<'a>>);
+pub(crate) struct F32Model(pub(super) Arc<Shared>);
 
-/// What an [`F32Model`] shares: never changed after loading.
-pub(crate) struct F32Weights<'a> {
-    pub cfg: Config,
-    pub inv_freq: Vec<f64>,
-    pub w: Weights<'a>,
-    pub tokenizer: Tokenizer,
-}
-
-impl<'a> F32Model<'a> {
-    /// The weights borrow the GGUF buffer.
-    pub fn open(g: &Gguf<'a>) -> Result<Self, Error> {
-        let cfg = Config::from_gguf(g)?;
-        Ok(F32Model(Arc::new(F32Weights {
-            inv_freq: cfg.inv_freq(),
-            w: Weights::load(g, &cfg, GGML_TYPE_F32)?,
-            tokenizer: tokenizer(g, &cfg)?,
-            cfg,
-        })))
+impl Sealed for F32Model {
+    fn shared(&self) -> &Shared {
+        &self.0
     }
-}
-
-impl<'a> Sealed<'a> for F32Model<'a> {
-    fn config(&self) -> &Config {
-        &self.0.cfg
-    }
-    fn shared_tokenizer(&self) -> &Tokenizer {
-        &self.0.tokenizer
-    }
-    fn new_state(&self, max_ctx: usize, batch: usize) -> Box<dyn State + 'a> {
+    fn new_state(&self, max_ctx: usize, batch: usize) -> Box<dyn State> {
         Box::new(F32State::new(self.clone(), max_ctx, batch))
     }
 }
 
-impl<'a> Model<'a> for F32Model<'a> {
+impl Model for F32Model {
     fn name(&self) -> &'static str {
         "F32"
     }

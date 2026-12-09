@@ -4,9 +4,9 @@
 use alloc::vec;
 use alloc::vec::Vec;
 
-use super::q8_model::{Q8Model, Q8Weights};
+use super::q8_model::Q8Model;
 use super::sealed::SealedState;
-use super::weights::{rope, rope_table};
+use super::weights::{Shared, rope, rope_table};
 use super::{Config, State};
 use crate::gguf::{Q8_0_BYTES, QK};
 use crate::kernels::{self, Q8Vec};
@@ -47,7 +47,7 @@ fn kv_at(c: &Config, max_ctx: usize, layer: usize, which: usize, head: usize, t:
     ((((layer * 2 + which) * c.n_kv_head + head) * max_ctx + t) * bph) * Q8_0_BYTES
 }
 
-impl Q8Weights<'_> {
+impl Shared {
     /// A batch of tokens at the next positions, each as a one-token step would run it
     /// (docs/architecture.md#determinism): every row-wise operation per token, the matrix
     /// multiplies batched, attention token by token after the batch's K and V are stored. Returns
@@ -68,7 +68,8 @@ impl Q8Weights<'_> {
         let half = c.head_dim / 2;
         for (i, &token) in tokens.iter().enumerate() {
             assert!((token as usize) < c.vocab);
-            let row = &self.w.embd[token as usize * row_bytes..(token as usize + 1) * row_bytes];
+            let row = &self.w.data(self.w.embd)
+                [token as usize * row_bytes..(token as usize + 1) * row_bytes];
             let x = &mut st.x[i * dim..(i + 1) * dim];
             for (b, blk) in row.chunks_exact(Q8_0_BYTES).enumerate() {
                 let d = kernels::scale_of(blk);
@@ -90,14 +91,14 @@ impl Q8Weights<'_> {
             trace("ffn_inp", l, &st.x[..nd]);
             trace("ffn_norm", l, &st.h[..nd]);
             kernels::quantize(&st.h[..nd], &mut st.hq);
-            kernels::matmul(ly.gate, ffn, &st.hq, n, &mut st.g);
-            kernels::matmul(ly.up, ffn, &st.hq, n, &mut st.u);
+            kernels::matmul(self.w.data(ly.gate), ffn, &st.hq, n, &mut st.g);
+            kernels::matmul(self.w.data(ly.up), ffn, &st.hq, n, &mut st.u);
             trace("ffn_gate", l, &st.g[..nf]);
             trace("ffn_up", l, &st.u[..nf]);
             kernels::swiglu(&st.g[..nf], &st.u[..nf], &mut st.a[..nf]);
             trace("ffn_swiglu", l, &st.a[..nf]);
             kernels::quantize(&st.a[..nf], &mut st.aq);
-            kernels::matmul(ly.down, dim, &st.aq, n, &mut st.o);
+            kernels::matmul(self.w.data(ly.down), dim, &st.aq, n, &mut st.o);
             trace("ffn_out", l, &st.o[..nd]);
             for i in 0..nd {
                 st.x[i] += st.o[i];
@@ -106,7 +107,7 @@ impl Q8Weights<'_> {
         }
         rmsnorm_rows(&st.x[..nd], &self.w.output_norm, eps, &mut st.h[..nd]);
         kernels::quantize(&st.h[..nd], &mut st.hq);
-        kernels::matmul(self.w.embd, c.vocab, &st.hq, n, &mut st.logits);
+        kernels::matmul(self.w.data(self.w.embd), c.vocab, &st.hq, n, &mut st.logits);
         st.pos += n;
         &st.logits[..n * c.vocab]
     }
@@ -124,9 +125,9 @@ impl Q8Weights<'_> {
         let ly = &self.w.layers[l];
         rmsnorm_rows(&st.x[..nd], &ly.attn_norm, c.eps, &mut st.h[..nd]);
         kernels::quantize(&st.h[..nd], &mut st.hq);
-        kernels::matmul(ly.q, dim, &st.hq, n, &mut st.q);
-        kernels::matmul(ly.k, kvd, &st.hq, n, &mut st.k);
-        kernels::matmul(ly.v, kvd, &st.hq, n, &mut st.v);
+        kernels::matmul(self.w.data(ly.q), dim, &st.hq, n, &mut st.q);
+        kernels::matmul(self.w.data(ly.k), kvd, &st.hq, n, &mut st.k);
+        kernels::matmul(self.w.data(ly.v), kvd, &st.hq, n, &mut st.v);
         trace("attn_norm", l, &st.h[..nd]);
         trace("Qcur", l, &st.q[..nd]);
         trace("Vcur", l, &st.v[..n * kvd]);
@@ -181,7 +182,7 @@ impl Q8Weights<'_> {
         }
         trace("kqv_out", l, &st.o[..nd]);
         kernels::quantize(&st.o[..nd], &mut st.hq);
-        kernels::matmul(ly.o, dim, &st.hq, n, &mut st.h); // h is free again
+        kernels::matmul(self.w.data(ly.o), dim, &st.hq, n, &mut st.h); // h is free again
         trace("attn_out", l, &st.h[..nd]);
         for i in 0..nd {
             st.x[i] += st.h[i];
@@ -205,15 +206,15 @@ fn store_kv(kv: &mut [u8], at: usize, x: &[f32]) {
 }
 
 /// One document's Q8_0 forward pass: its model, KV cache, position and scratch.
-pub(crate) struct Q8State<'a> {
-    model: Q8Model<'a>,
+pub(crate) struct Q8State {
+    model: Q8Model,
     buf: Buffers,
 }
 
-impl<'a> Q8State<'a> {
+impl Q8State {
     /// A state at position 0 with a KV cache for `max_ctx` positions and scratch for `batch`
     /// tokens at once, allocated here, once.
-    pub fn new(model: Q8Model<'a>, max_ctx: usize, batch: usize) -> Self {
+    pub fn new(model: Q8Model, max_ctx: usize, batch: usize) -> Self {
         assert!(batch >= 1);
         let buf = {
             let cfg = &model.0.cfg;
@@ -244,13 +245,13 @@ impl<'a> Q8State<'a> {
     }
 }
 
-impl SealedState for Q8State<'_> {
+impl SealedState for Q8State {
     fn tokenizer(&self) -> &Tokenizer {
         &self.model.0.tokenizer
     }
 }
 
-impl State for Q8State<'_> {
+impl State for Q8State {
     fn batch(&self) -> usize {
         self.buf.batch
     }

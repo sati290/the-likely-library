@@ -2,8 +2,8 @@
 //! (docs/architecture.md#validation), plus round trips. No model: the frequency tables come from the
 //! script's synthetic model, rebuilt here bit for bit.
 
-use likely_engine::Fnv;
 use likely_engine::coder::{Address, FREQ_TOTAL, Freqs, IntervalDecoder, IntervalEncoder};
+use likely_engine::{Error, Fnv};
 use serde_json::Value;
 
 const VECTORS: &str = include_str!("coder-vectors.json");
@@ -161,8 +161,8 @@ fn addresses_match_the_vectors() {
         let canonical = Address::parse(text(&c, "canonical")).unwrap();
         assert_eq!(canonical.to_string(), text(&c, "canonical"), "{c}");
     }
-    assert_eq!(Address::parse("0w").unwrap_err().0, 'w');
-    assert_eq!(Address::parse("é").unwrap_err().0, 'é');
+    assert_eq!(Address::parse("0w"), Err(Error::Address('w')));
+    assert_eq!(Address::parse("é"), Err(Error::Address('é')));
     assert_eq!(Address::from_bytes(&[0x84, 0x20]).to_string(), "ggg");
     assert_eq!(Address::from_bytes(&[]).to_string(), "");
 }

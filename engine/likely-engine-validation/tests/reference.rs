@@ -6,12 +6,11 @@
 //! `$LIKELY_GGUF_F32`.
 
 use std::path::PathBuf;
-use std::sync::OnceLock;
 
+use likely_engine::Model;
 use likely_engine::gguf::Gguf;
-use likely_engine::{Model, open};
 use likely_engine_validation::compare::Stats;
-use likely_engine_validation::files::{Dump, load, read_dump, read_tokens};
+use likely_engine_validation::files::{Dump, model, read_dump, read_tokens};
 use likely_engine_validation::ppl::Perplexity;
 use likely_engine_validation::trace;
 
@@ -45,28 +44,29 @@ fn dump(gguf: &str, slice: &str) -> Dump {
     read_dump(&reference(&format!("{tag}.{slice}.n512.logits.npy"))).unwrap()
 }
 
-fn q8() -> Box<dyn Model<'static>> {
-    open(weights::gguf()).unwrap()
+fn q8() -> &'static dyn Model {
+    weights::model()
 }
 
-/// The F32 GGUF, its hash checked.
-fn f32_gguf() -> &'static [u8] {
-    static B: OnceLock<Vec<u8>> = OnceLock::new();
-    B.get_or_init(|| {
-        let path = std::env::var_os("LIKELY_GGUF_F32")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| root().join(format!(".cache/weights/{F32}.gguf")));
-        let path = path.to_string_lossy();
-        let l =
-            load(&path).unwrap_or_else(|e| panic!("{e}; `python tools/weights.py build` makes it"));
-        assert_eq!(l.sha256_hex(), weights::pinned_sha256(F32), "{path}");
-        l.bytes
-    })
+/// The F32 GGUF's model, its hash checked.
+fn f32_model() -> Box<dyn Model> {
+    let path = std::env::var_os("LIKELY_GGUF_F32")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| root().join(format!(".cache/weights/{F32}.gguf")));
+    let path = path.to_string_lossy();
+    let m =
+        model(&path).unwrap_or_else(|e| panic!("{e}; `python tools/weights.py build` makes it"));
+    assert_eq!(
+        m.sha256().to_string(),
+        weights::pinned_sha256(F32),
+        "{path}"
+    );
+    m
 }
 
 /// Our logits for a dump's first `n` inputs against its own.
 fn against(m: &dyn Model, d: &Dump, n: usize, s: &mut Stats) {
-    d.check_vocab(m.cfg().vocab).unwrap();
+    d.check_vocab(m.config().vocab).unwrap();
     let mut st = m.state(n);
     for (i, &t) in d.tokens[..n].iter().enumerate() {
         s.add(i, d.row(i), st.step(t));
@@ -78,7 +78,7 @@ fn against(m: &dyn Model, d: &Dump, n: usize, s: &mut Stats) {
 /// summation order (measured: 4e-4 over 512 positions).
 #[test]
 fn f32_path_matches_llama_cpp() {
-    let m = open(f32_gguf()).unwrap();
+    let m = f32_model();
     assert_eq!(m.name(), "F32");
     let mut s = Stats::default();
     for slice in SLICES {
@@ -98,7 +98,7 @@ fn q8_path_matches_llama_cpp() {
     for slice in SLICES {
         let (f, q) = (dump(F32, slice), dump("SmolLM2-135M-Q8_0", slice));
         f.check_same_run(&q).unwrap();
-        q.check_vocab(m.cfg().vocab).unwrap();
+        q.check_vocab(m.config().vocab).unwrap();
         let n = q.tokens.len();
         let mut st = m.state(n);
         for (i, &t) in q.tokens.iter().enumerate() {
@@ -122,7 +122,7 @@ fn q8_path_matches_llama_cpp() {
 #[test]
 fn token0_trace_matches_llama_cpp() {
     let llama = trace::read(&std::fs::read(reference("token0.llama.trace")).unwrap()).unwrap();
-    let ours = trace::run(&*q8()).unwrap();
+    let ours = trace::run(q8()).unwrap();
     let diffs = trace::compare(&llama, &ours).unwrap();
     assert!(diffs.len() > 10, "only {} tensors in common", diffs.len());
     for d in &diffs {
@@ -151,12 +151,12 @@ const LLAMA_PPL: [(&str, f64); 3] = [("wiki", 14.8083), ("fiction", 14.2237), ("
 /// on the same chunk (for scale, a Q8_0 instead of an f16 KV cache costs 0.002).
 #[test]
 fn bits_per_token_match_llama_cpp() {
-    let buf = weights::gguf();
-    let (m, g) = (q8(), Gguf::parse(buf).unwrap());
+    let m = q8();
+    let g = Gguf::parse(m.file()).unwrap();
     for (slice, llama) in LLAMA_PPL {
         let path = reference(&format!("{slice}.tokens.npy"));
         let tokens = read_tokens(&path).unwrap();
-        let mut p = Perplexity::new(&*m, &g, &path, &tokens, 4096).unwrap();
+        let mut p = Perplexity::new(m, &g, &path, &tokens, 4096).unwrap();
         assert!(
             p.chunks() >= 1,
             "{path}: {} tokens, fewer than a chunk",

@@ -2,52 +2,25 @@
 
 use alloc::boxed::Box;
 use alloc::sync::Arc;
-use alloc::vec::Vec;
 
 use super::q8_state::Q8State;
-use super::weights::{Weights, tokenizer};
-use super::{Config, Model, State, sealed::Sealed};
-use crate::gguf::{Error, GGML_TYPE_Q8_0, Gguf};
-use crate::tokenizer::Tokenizer;
+use super::weights::Shared;
+use super::{Model, State, sealed::Sealed};
 
-/// The Q8_0 path: a handle on its weights and tokenizer, shared by every [`Q8State`] made from it.
+/// The Q8_0 path: a handle on what its states share.
 #[derive(Clone)]
-pub(crate) struct Q8Model<'a>(pub(super) Arc<Q8Weights<'a>>);
+pub(crate) struct Q8Model(pub(super) Arc<Shared>);
 
-/// What a [`Q8Model`] shares: never changed after loading, so any number of states can step at once.
-pub(crate) struct Q8Weights<'a> {
-    pub cfg: Config,
-    pub inv_freq: Vec<f64>,
-    pub w: Weights<'a>,
-    pub tokenizer: Tokenizer,
-}
-
-impl<'a> Q8Model<'a> {
-    /// The weights borrow the GGUF buffer.
-    pub fn open(g: &Gguf<'a>) -> Result<Self, Error> {
-        let cfg = Config::from_gguf(g)?;
-        Ok(Q8Model(Arc::new(Q8Weights {
-            inv_freq: cfg.inv_freq(),
-            w: Weights::load(g, &cfg, GGML_TYPE_Q8_0)?,
-            tokenizer: tokenizer(g, &cfg)?,
-            cfg,
-        })))
+impl Sealed for Q8Model {
+    fn shared(&self) -> &Shared {
+        &self.0
     }
-}
-
-impl<'a> Sealed<'a> for Q8Model<'a> {
-    fn config(&self) -> &Config {
-        &self.0.cfg
-    }
-    fn shared_tokenizer(&self) -> &Tokenizer {
-        &self.0.tokenizer
-    }
-    fn new_state(&self, max_ctx: usize, batch: usize) -> Box<dyn State + 'a> {
+    fn new_state(&self, max_ctx: usize, batch: usize) -> Box<dyn State> {
         Box::new(Q8State::new(self.clone(), max_ctx, batch))
     }
 }
 
-impl<'a> Model<'a> for Q8Model<'a> {
+impl Model for Q8Model {
     fn name(&self) -> &'static str {
         "Q8_0"
     }

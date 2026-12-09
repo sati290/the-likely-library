@@ -18,11 +18,19 @@ bytemuck = { version = "1", default-features = false, features = ["wasm_simd"] }
 serde_json = "1"
 
 [features]
-# The raw forward pass (`Model::state`, `State`), the F32 path, the logit fingerprint, traces and the
-# GGUF parser: for likely-engine-validation, the CLI, the tests and the bench build, never the app's
+# The raw forward pass (`Model::state`, `State`), the F32 path, the logit fingerprint, traces, and the
+# GGUF parser, coder and tokenizer as modules: for likely-engine-validation, the CLI, the tests and the bench build, never the app's
 # WASM (docs/architecture.md#contracts). It only makes these available: what the rest does never depends
 # on it (docs/decisions/0039-validation-crate.md).
 validation = []
+
+[[test]]
+name = "load"
+required-features = ["validation"]
+
+[[test]]
+name = "coder"
+required-features = ["validation"]
 
 [[test]]
 name = "tiny"

@@ -4,12 +4,15 @@ use core::fmt;
 
 use crate::gguf;
 
-/// Why a model couldn't be opened or a decoder, encoder or find started.
+/// Why a model couldn't be opened, an address read, or a decoder, encoder or find started.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Error {
     /// Not a GGUF file this engine can read.
     File,
+    /// A character in an address that is neither an address character (`0-9`, `a-v`) nor a
+    /// separator.
+    Address(char),
     /// A model this engine can't run (its architecture, shape, tensor types or tokenizer).
     Unsupported,
     /// A token cap of 0, or past the context the model was trained for.
@@ -22,6 +25,9 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Error::File => write!(f, "not a GGUF file this engine can read"),
+            Error::Address(c) => {
+                write!(f, "\"{c}\" is not an address character (use 0-9, a-v)")
+            }
             Error::Unsupported => write!(f, "a model this engine can't run"),
             Error::Cap => write!(f, "a token cap of 0, or past the model's context"),
             Error::TooLong { tokens } => {

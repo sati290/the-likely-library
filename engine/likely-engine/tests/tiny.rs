@@ -2,7 +2,8 @@
 //! against llama.cpp's logits on the same file, and its logit fingerprint, natively and in WASM
 //! (docs/architecture.md#validation). Also its tokenizer, against llama.cpp's tokens for the same text.
 
-use likely_engine::{Fnv, Model, State, argmax, fingerprint, open};
+use likely_engine::coder::argmax;
+use likely_engine::{Fnv, Model, State, fingerprint, open};
 
 const GGUF: &[u8] = include_bytes!("../../testdata/tiny.gguf");
 /// llama.cpp's logits (`tools/reference.py tiny`), with their input tokens.
@@ -20,15 +21,15 @@ mod batched;
 #[path = "../../testdata/npy.rs"]
 mod npy;
 
-fn model() -> Box<dyn Model<'static>> {
-    open(GGUF).unwrap()
+fn model() -> Box<dyn Model> {
+    open(GGUF.to_vec()).unwrap()
 }
 
 #[test]
 fn shape() {
     let m = model();
     assert_eq!(m.name(), "Q8_0");
-    let c = m.cfg();
+    let c = m.config();
     assert_eq!(
         (
             c.n_layer,
@@ -49,7 +50,7 @@ fn matches_llama_cpp() {
     let golden = npy::f32s(LOGITS);
     let m = model();
     let mut st = m.state(inputs.len());
-    let vocab = m.cfg().vocab;
+    let vocab = m.config().vocab;
     assert_eq!(golden.len(), inputs.len() * vocab);
     for (i, (&t, want)) in inputs.iter().zip(golden.chunks_exact(vocab)).enumerate() {
         let got = st.step(t as u32);
@@ -97,7 +98,7 @@ fn forced_run(st: &mut dyn State, tokens: &[u32]) -> (u32, usize) {
 fn forced_fingerprint() {
     let m = model();
     let mut st = m.state(256);
-    let tokens = forced(m.cfg().vocab);
+    let tokens = forced(m.config().vocab);
     // Guards against a sequence or model that stops exercising varied inputs and outputs.
     let inputs = tokens
         .iter()
@@ -144,7 +145,7 @@ fn tokenizer_matches_llama_cpp() {
 #[test]
 fn batched_matches_steps() {
     let m = model();
-    let tokens = &forced(m.cfg().vocab)[..40];
+    let tokens = &forced(m.config().vocab)[..40];
     let full = likely_engine::Encoder::BATCH;
     batched::assert_batched_matches(&*m, tokens, &[1, 2, 5, full]);
 }
