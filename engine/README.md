@@ -71,14 +71,15 @@ The spike's WASM build, run outside the browser (Deno) and in browsers (the benc
 `tools/engine.py` builds for the app; Phase 3 deletes them. Both stream
 the GGUF into WASM memory and print its SHA-256 (`likely info` prints it natively).
 
-Build it with `cargo build --release --target wasm32-unknown-unknown -p likely-wasm --features raw`.
+Build it into its own target directory, so the default build (the app's) doesn't overwrite it:
+`cargo build --release --target wasm32-unknown-unknown -p likely-wasm --features raw --target-dir target/raw`.
 
 Deno (WASM outside a browser; `W` is `.cache/weights/SmolLM2-135M-Q8_0.gguf`):
 
 ```sh
-deno run --allow-read web/run.js target/wasm32-unknown-unknown/release/likely_wasm.wasm $W fingerprint 4096
-deno run --allow-read web/run.js target/wasm32-unknown-unknown/release/likely_wasm.wasm $W bench
-deno run --allow-read web/run.js target/wasm32-unknown-unknown/release/likely_wasm.wasm $W prefill 16,1024 1,4,16
+deno run --allow-read web/run.js target/raw/wasm32-unknown-unknown/release/likely_wasm.wasm $W fingerprint 4096
+deno run --allow-read web/run.js target/raw/wasm32-unknown-unknown/release/likely_wasm.wasm $W bench
+deno run --allow-read web/run.js target/raw/wasm32-unknown-unknown/release/likely_wasm.wasm $W prefill 16,1024 1,4,16
 ```
 
 `prefill DEPTHS BATCHES` times find's batched prefill: 128 tokens after each depth, in batches of

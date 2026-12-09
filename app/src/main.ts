@@ -19,12 +19,17 @@ if (DEV_ENGINE === null) {
 byId<HTMLFormElement>("probe").addEventListener("submit", async (event) => {
   event.preventDefault();
   const key = String(new FormData(event.target as HTMLFormElement).get("key"));
-  const response = await fetch(r2Path(key), { headers: { Range: "bytes=0-3" } });
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  byId("result").textContent = [
-    `${response.status} ${response.statusText}`,
-    ...[...response.headers].map(([name, value]) => `${name}: ${value}`),
-    "",
-    `bytes: ${JSON.stringify(new TextDecoder().decode(bytes))}`,
-  ].join("\n");
+  const result = byId("result");
+  try {
+    const response = await fetch(r2Path(key), { headers: { Range: "bytes=0-3" } });
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    result.textContent = [
+      `${response.status} ${response.statusText}`,
+      ...[...response.headers].map(([name, value]) => `${name}: ${value}`),
+      "",
+      `bytes: ${JSON.stringify(new TextDecoder().decode(bytes))}`,
+    ].join("\n");
+  } catch (error) {
+    result.textContent = `failed: ${String(error)}`;
+  }
 });

@@ -16,8 +16,11 @@ export const r2Path = (key: string): string => `/w/${key.split("/").map(encodeUR
 
 /** Imports the engine's glue and instantiates its `.wasm`, fetched alongside. */
 export async function loadEngine(keys: EngineKeys): Promise<Engine> {
-  const wasm = fetch(r2Path(keys.wasm));
-  const engine = (await import(/* @vite-ignore */ r2Path(keys.glue))) as Engine;
+  // Both at once; awaited together, so a failed import doesn't leave the fetch's rejection unhandled.
+  const [engine, wasm] = await Promise.all([
+    import(/* @vite-ignore */ r2Path(keys.glue)) as Promise<Engine>,
+    fetch(r2Path(keys.wasm)),
+  ]);
   await engine.default({ module_or_path: wasm });
   return engine;
 }
