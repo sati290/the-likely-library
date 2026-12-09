@@ -1,8 +1,8 @@
 # Roadmap
 
-The plan and its status: phases, gates and open questions. Detail fades with distance: the phase in
-progress links its spec folder in [specs/](specs/README.md), the next ones have bullets, later ones
-a line. Finished phases keep one line here; their work is in git and their evidence in
+The plan and its status: phases, gates and open questions. Each phase's section is its brief: intent,
+rough scope and open questions, with detail fading with distance. When a phase starts, its brief
+moves into a spec folder in [specs/](specs/README.md) and the section keeps only a link. Finished phases keep one line here; their work is in git and their evidence in
 [research/](research/README.md). The principles that shape the plan:
 [architecture.md](architecture.md#principles).
 
@@ -48,8 +48,9 @@ on them.
 ## 3. WASM and worker
 
 - [ ] `wasm32` build with SIMD128, one thread ([0037](decisions/0037-one-thread.md)).
-- [ ] **The worker** and its protocol ([architecture.md#contracts](architecture.md#contracts)), on the `wasm-bindgen` build of the
-  engine without the `validation` feature.
+- [ ] **The worker** on the `wasm-bindgen` build of the engine without the `validation` feature,
+  with a pull-based protocol: `load` (progress), `open(addr)`, `next` (streams `{bytes, bits}` per
+  token), `stop`, `find(text)`, `selftest`. The UI thread never blocks.
 - [ ] **The WASM API finalized:** `likely-wasm`'s raw `extern "C"` exports (the spike's, for the
   bench page and `engine/web/run.js`) replaced or retired. **Decide first:** who owns the
   weights' buffer (today it's leaked, so a load that fails to parse keeps it and leaves the
@@ -73,12 +74,17 @@ prove the engine, the worker, the hosting and the app logic together before any 
   Vitest and Playwright.
 - [ ] Served from Cloudflare (`wrangler dev`, then a real deploy): app from static assets, weights and
   engine `.wasm` from R2 through the Worker, with COOP/COEP.
-- [ ] Load: download with progress, Cache API, hash check; a load error shown as text.
-- [ ] Open an address, a random document, find a text and open its address; Prev / Next / Stop;
-  end-of-text, and the token limit; self-test with fingerprints.
-- [ ] Pages and URL as in [0004](decisions/0004-pages-and-url.md) and [0005](decisions/0005-prefetch-one-page.md): no page in the URL,
-  back/forward, keyboard keys, cuts on characters. Prefetch waits for Phase 5. The URL carries a
-  development edition tag (`e=dev`); Phase 6 makes it `v1`.
+- [ ] Load: download with progress, Cache API, the weights' hash checked against the edition
+  record; a load error shown as text.
+- [ ] Open an address, a random document (2,048 bits from `crypto.getRandomValues`, a 410-character
+  address), find a text and open its address; Prev / Next / Stop; end-of-text, and the token
+  limit; self-test with fingerprints. Text decoded from the byte stream with a streaming
+  `TextDecoder`.
+- [ ] Pages and URL as in [0004](decisions/0004-pages-and-url.md) and [0005](decisions/0005-prefetch-one-page.md):
+  the URL is `#e=<edition>&a=<address>`, no page, so shared links and reloads open page 1; pages are
+  presentation only (page size changes no address), cut on characters; back/forward and keyboard
+  keys. Prefetch waits for Phase 5. The URL carries a development edition tag (`e=dev`); Phase 6
+  makes it `v1`.
 - [ ] **How many KV slots the app holds:** one decoder, and an encoder only for a find, or both
   at once, over the memory budget ([0026](decisions/0026-memory-budget.md)).
 - [ ] Per-token bits available to the page (a plain number or `title` is enough here).
@@ -111,7 +117,8 @@ Build on `ui/crt.css` and `ui/crt-layout.js` (ported to TS); match
 - [ ] Upload the edition's weights and engine `.wasm` to R2 under immutable, hash-named keys
   (`v1/…`).
 - [ ] The URL's edition goes from `dev` to `v1`, and the unsupported-edition fallback and warning go
-  in.
+  in: an unsupported edition opens the address in the current one with a warning that the page
+  differs from what was shared, and the URL switches to the current edition.
 - [ ] Publish the test vectors and the native CLI, so anyone can check an address offline.
 
 ## 7. App: the rest

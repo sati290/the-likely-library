@@ -7,8 +7,8 @@ ships. No folder is active right now.
 
 1. **Plan.** Create `docs/specs/<phase>-<slug>/` with `spec.md` and `tasks.md`, copied from
    [TEMPLATE-spec.md](TEMPLATE-spec.md) and [TEMPLATE-tasks.md](TEMPLATE-tasks.md); check the design against
-   [architecture.md#principles](../architecture.md#principles) and the ADRs it touches, and link the
-   folder from its phase in [roadmap.md](../roadmap.md).
+   [architecture.md#principles](../architecture.md#principles) and the ADRs it touches, and move the phase's
+   brief from [roadmap.md](../roadmap.md) into `spec.md`, leaving a link in its place.
 2. **Build.** Each session starts at `tasks.md`, does a task and leaves the build green. A change of
    intent goes into `spec.md` first, then into the tasks. A choice worth keeping gets an ADR,
    `proposed` until built.
