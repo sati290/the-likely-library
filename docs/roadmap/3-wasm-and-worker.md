@@ -13,19 +13,10 @@ the gate is **cross-browser identical**, since an address must open the same doc
   token), `stop`, `find(text)`, `selftest`. The UI thread never blocks.
 - [ ] **The WASM API finalized:** `likely-wasm`'s raw `extern "C"` exports (the spike's, for the
   bench page and `engine/web/run.js`) replaced or retired.
-- [ ] **Memory:** one KV slot, retrieved text kept, everything allocated once at load, the download
-  streamed into it; a device that can't afford it fails on the boot screen. Peak memory between
-  200 and 300 MB, kept near the low end; no hard cap.
-  - WASM memory never shrinks, so a fixed pool makes peak memory independent of what the reader does.
-  - 135M Q8_0 takes 144.8 + 50.1 = 194.9 MB (weights, one KV slot at the full cap) before scratch:
-    a one-token step needs under 1 MB, the encoder's batch of 16 3.67 MB
-    ([research/batched-prefill.md](../research/batched-prefill.md)).
-  - Holding the GGUF whole in a JS buffer first would add 145 MB at load, so it streams into place.
-  - Rejected: caching other documents' decoder state, a full KV each for little gain. Retrieved
-    text (tiny) is kept instead.
-- [ ] **A failed load starts a new instance:** the worker drops the failed WASM instance and
-  instantiates a fresh one to retry, since WASM memory never shrinks and a retry in place would
-  keep the failed attempt's pages.
+- [ ] **Memory** ([0043](../decisions/0043-memory-200-to-300-mb.md)): one KV slot, retrieved text
+  kept, everything allocated once at load, the download streamed into it; a device that can't
+  afford it fails on the boot screen.
+- [ ] **A failed load starts a new instance** ([0042](../decisions/0042-failed-load-new-instance.md)).
 - [ ] **Cross-platform check in CI:** native vs Node (WASM) vs headless Chrome and Firefox, same
   fingerprints. Safari checked by hand: Playwright's WebKit is a useful extra, but it isn't Safari.
 
