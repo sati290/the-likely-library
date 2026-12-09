@@ -6,6 +6,9 @@ a line. Finished phases keep one line here; their work is in git and their evide
 [research/](research/README.md). The principles that shape the plan:
 [architecture.md](architecture.md#principles).
 
+**The full loop works before any design:** an unstyled app runs the real engine from the real
+hosting, end to end, before the CRT look is touched.
+
 ## Phases at a glance
 
 | # | Phase | Ends with | Gate | |

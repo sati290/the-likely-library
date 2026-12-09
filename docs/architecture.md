@@ -11,7 +11,6 @@ works is in its code; why, in [decisions/](decisions/README.md).
 3. **Prefer standards** (formats, conventions, tools) unless they cost significant runtime or
    implementation effort.
 4. **A toy first and foremost:** no long-term promises, and no address is stable before `v1`.
-5. **The full loop works before any design.**
 
 ## The library
 
