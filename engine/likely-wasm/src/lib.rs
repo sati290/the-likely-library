@@ -13,6 +13,18 @@
 
 use std::cell::UnsafeCell;
 
+// The browser's build is SIMD128 only (docs/decisions/0044-wasm-simd128-only.md): a `RUSTFLAGS`
+// in the environment replaces `.cargo/config.toml`'s, so fail rather than build scalar.
+#[cfg(all(
+    target_arch = "wasm32",
+    target_os = "unknown",
+    not(target_feature = "simd128")
+))]
+compile_error!(
+    "the browser's build needs SIMD128: build from engine/ (.cargo/config.toml turns it on), \
+     with no RUSTFLAGS set, or with -C target-feature=+simd128 in them"
+);
+
 use likely_engine::{Error, Loader, Model, State};
 
 /// The model, its one state, and the file's SHA-256.
@@ -154,10 +166,4 @@ pub extern "C" fn prefill(n: u32, batch: u32) -> u32 {
         left -= k;
     }
     0
-}
-
-/// 1 if built with SIMD128 kernels.
-#[unsafe(no_mangle)]
-pub extern "C" fn simd() -> u32 {
-    cfg!(target_feature = "simd128") as u32
 }

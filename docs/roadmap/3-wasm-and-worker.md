@@ -7,7 +7,11 @@ the gate is **cross-browser identical**, since an address must open the same doc
 
 ## Tasks
 
-- [ ] `wasm32` build with SIMD128, one thread ([0037](../decisions/0037-one-thread.md)).
+- [x] `wasm32` build with SIMD128, one thread ([0037](../decisions/0037-one-thread.md)), and no
+  scalar fallback ([0044](../decisions/0044-wasm-simd128-only.md)).
+- [ ] **App scaffold** (moved here from Phase 4, since the worker needs it): `app/` with
+  TypeScript + Vite and no UI framework ([0045](../decisions/0045-app-typescript-vite.md)),
+  `wasm-bindgen` output wired in, one build script (WASM, then the app), Vitest and Playwright.
 - [ ] **The worker** on the `wasm-bindgen` build of the engine without the `validation` feature,
   with a pull-based protocol: `load` (progress), `open(addr)`, `next` (streams `{bytes, bits}` per
   token), `stop`, `find(text)`, `selftest`. The UI thread never blocks.

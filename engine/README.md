@@ -19,9 +19,7 @@ RUSTFLAGS="-C target-feature=+simd128" cargo clippy -p likely-engine \
     --all-targets --target wasm32-wasip1 --target-dir target/simd \
     -- -D warnings                                                       # SIMD128
 cargo build --release                                                    # native, `likely`
-cargo build --release --target wasm32-unknown-unknown -p likely-wasm     # WASM, scalar
-RUSTFLAGS="-C target-feature=+simd128" cargo build --release \
-    --target wasm32-unknown-unknown -p likely-wasm --target-dir target/simd
+cargo build --release --target wasm32-unknown-unknown -p likely-wasm     # WASM, SIMD128
 cargo test --release -- --include-ignored                                # native
 cargo test --release -p likely-engine --test codec                       # without `validation`
 cargo test --release -p likely-engine -p likely-engine-validation \
@@ -68,21 +66,21 @@ The spike's WASM build, run outside the browser (Deno) and in browsers (the benc
 `extern "C"` exports from `likely-wasm`; Phase 3 moves to `wasm-bindgen` and a worker. Both stream
 the GGUF into WASM memory and print its SHA-256 (`likely info` prints it natively).
 
-Build both kernels' versions with the two `likely-wasm` lines in *Building and testing*.
+Build it with the `likely-wasm` line in *Building and testing*.
 
 Deno (WASM outside a browser; `W` is `.cache/weights/SmolLM2-135M-Q8_0.gguf`):
 
 ```sh
-deno run --allow-read web/run.js target/simd/wasm32-unknown-unknown/release/likely_wasm.wasm $W fingerprint 4096
-deno run --allow-read web/run.js target/simd/wasm32-unknown-unknown/release/likely_wasm.wasm $W bench
-deno run --allow-read web/run.js target/simd/wasm32-unknown-unknown/release/likely_wasm.wasm $W prefill 16,1024 1,4,16
+deno run --allow-read web/run.js target/wasm32-unknown-unknown/release/likely_wasm.wasm $W fingerprint 4096
+deno run --allow-read web/run.js target/wasm32-unknown-unknown/release/likely_wasm.wasm $W bench
+deno run --allow-read web/run.js target/wasm32-unknown-unknown/release/likely_wasm.wasm $W prefill 16,1024 1,4,16
 ```
 
 `prefill DEPTHS BATCHES` times find's batched prefill: 128 tokens after each depth, in batches of
 each size. Natively, `likely bench GGUF --depth 16,1024 --steps 128 --batch 1,4,16` does the same.
 
 Browsers: `python engine/web/serve.py`, then <http://127.0.0.1:8766/>. It serves this folder, the
-GGUFs from `.cache/weights/` and both WASM builds, cross-origin isolated (COOP/COEP). The page runs
+GGUFs from `.cache/weights/` and the WASM build, cross-origin isolated (COOP/COEP). The page runs
 the same fingerprint and bench as `run.js` (not `prefill`) and shows WASM memory.
 
 The fingerprint is greedy from token 0 (argmax, lowest id on ties), FNV-1a over every logit's bits:

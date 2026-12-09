@@ -2,8 +2,8 @@
 
     python engine/web/serve.py [port]
 
-Serves engine/web/ at /, the GGUFs from .cache/weights/ at /weights/, and the two WASM builds at
-/wasm/likely-simd.wasm and /wasm/likely-scalar.wasm (build them first: engine/README.md).
+Serves engine/web/ at /, the GGUFs from .cache/weights/ at /weights/, and the WASM build at
+/wasm/likely.wasm (build it first: engine/README.md).
 """
 import sys
 from functools import partial
@@ -14,8 +14,7 @@ WEB = Path(__file__).resolve().parent
 ROOT = WEB.parent.parent
 TARGET = WEB.parent / "target"
 ROUTES = {
-    "/wasm/likely-simd.wasm": TARGET / "simd/wasm32-unknown-unknown/release/likely_wasm.wasm",
-    "/wasm/likely-scalar.wasm": TARGET / "wasm32-unknown-unknown/release/likely_wasm.wasm",
+    "/wasm/likely.wasm": TARGET / "wasm32-unknown-unknown/release/likely_wasm.wasm",
 }
 
 

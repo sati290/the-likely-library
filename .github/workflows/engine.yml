@@ -118,12 +118,8 @@ jobs:
           RUSTFLAGS: -C target-feature=+simd128
       - name: Build (native)
         run: cargo build --release
-      - name: Build (WASM, scalar)
+      - name: Build (WASM)
         run: cargo build --release --target wasm32-unknown-unknown -p likely-wasm
-      - name: Build (WASM, SIMD128)
-        run: cargo build --release --target wasm32-unknown-unknown -p likely-wasm --target-dir target/simd
-        env:
-          RUSTFLAGS: -C target-feature=+simd128
       # Tests in release, reusing the builds above; with the ignored ones, which need the GGUF, but
       # the 4,096-step fingerprint (minutes under wasmtime; run locally).
       - name: Test (native)
