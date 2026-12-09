@@ -15,7 +15,9 @@ edition.
   (`v1/…`, [0013](../decisions/0013-immutable-r2-keys.md)).
 - [ ] The URL's edition goes from `dev` to `v1`, and the unsupported-edition fallback and warning
   go in.
-- [ ] Publish the test vectors and the native CLI, so anyone can check an address offline.
+- [ ] Publish the test vectors and the native CLI, so anyone can check an address offline. Its
+  `decode` and `encode` take any GGUF today: they check its SHA-256 against the edition record
+  (or say which edition it is), so a wrong file can't give a wrong document without a word.
 
 ## To decide
 

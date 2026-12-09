@@ -20,9 +20,11 @@ cheap moment to look at both.
   `Load` is `Loader`, and its `finish` gives the model, which owns the file
   ([0040](../decisions/0040-model-owns-its-file.md)); one error type (`BadChar` is
   `Error::Address`, and `Loader::filled` past the end is `Error::File`).
-- [ ] **The CLI** (`likely-cli`): commands, arguments, output and exit codes; `decode` and
-  `encode` are what Phase 6 publishes for checking an address offline, so their interface is the
-  one to get right.
+- [x] **The CLI** (`likely-cli`): commands, arguments, output and exit codes. Done: each command
+  takes an exact number of arguments and only its own options (an unquoted `encode` text lost its
+  other words); exit code 2 for bad usage, 1 for a failure; a closed pipe ends `decode` and
+  `encode` quietly; the usage says decode's bytes and encode's stdin are exact. The check that a
+  GGUF is the edition's moved to [Phase 6](6-edition-freeze.md).
 - [ ] **Validation map:** a table of what is tested where (tiny model, real model, native, wasmtime
   scalar and SIMD128, CI or local only, against llama.cpp), and the gaps that matter before
   Phase 3. Candidates to check: the encoder's edge cases (empty text, text at the cap, bytes no

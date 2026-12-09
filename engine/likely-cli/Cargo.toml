@@ -1,6 +1,6 @@
 [package]
 name = "likely-cli"
-description = "The Likely Library's native command line: model info, logit checks, bits per token, benchmarks."
+description = "The Likely Library's native command line: decode and encode addresses, model info, logit checks, bits per token, benchmarks."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

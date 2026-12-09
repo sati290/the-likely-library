@@ -31,11 +31,16 @@ Options: --chunks N (ppl, default 4), --ctx N (ppl, default 4096),
 --steps N (fingerprint: default 4096; bench: default 20), --depth A,B,... (bench),
 --batch A,B,... (bench: tokens per forward pass, default 1),
 --cap N (decode, encode: the token cap, default 4096), --tokens (decode: one line per token).
-decode and encode report tokens, bits, the shortest address and the fingerprint on stderr.
-A GGUF whose token_embd is F32 runs on the F32 path, otherwise on the Q8_0 path.";
+decode writes the document's bytes exactly, with no newline added; encode reads TEXT, or stdin
+exactly (a trailing newline is part of the text). Both report tokens, bits and the shortest
+address (decode: and the coder fingerprint) on stderr.
+A GGUF whose token_embd is F32 runs on the F32 path, otherwise on the Q8_0 path.
+Exit codes: 0 done, 1 failed (a file, a model, an address or a text), 2 bad usage.";
 
 struct Args {
     pos: Vec<String>,
+    /// The options given, by name, to check them against the command's.
+    given: Vec<String>,
     chunks: usize,
     ctx: usize,
     steps: Option<usize>,
@@ -50,6 +55,7 @@ fn parse() -> Result<Option<Args>, lexopt::Error> {
     use lexopt::prelude::*;
     let mut a = Args {
         pos: vec![],
+        given: vec![],
         chunks: 4,
         ctx: 4096,
         steps: None,
@@ -61,19 +67,92 @@ fn parse() -> Result<Option<Args>, lexopt::Error> {
     let mut p = lexopt::Parser::from_env();
     while let Some(arg) = p.next()? {
         match arg {
-            Long("chunks") => a.chunks = p.value()?.parse()?,
-            Long("ctx") => a.ctx = p.value()?.parse()?,
-            Long("steps") => a.steps = Some(p.value()?.parse()?),
-            Long("cap") => a.cap = p.value()?.parse()?,
-            Long("tokens") => a.tokens = true,
-            Long("depth") => a.depths = list(p.value()?.string()?)?,
-            Long("batch") => a.batches = list(p.value()?.string()?)?,
             Short('h') | Long("help") => return Ok(None),
+            Long(name) => {
+                let name = name.to_owned();
+                match name.as_str() {
+                    "chunks" => a.chunks = p.value()?.parse()?,
+                    "ctx" => a.ctx = p.value()?.parse()?,
+                    "steps" => a.steps = Some(p.value()?.parse()?),
+                    "cap" => a.cap = p.value()?.parse()?,
+                    "tokens" => a.tokens = true,
+                    "depth" => a.depths = list(p.value()?.string()?)?,
+                    "batch" => a.batches = list(p.value()?.string()?)?,
+                    _ => return Err(lexopt::Error::UnexpectedOption(format!("--{name}"))),
+                }
+                a.given.push(name);
+            }
             Value(v) => a.pos.push(v.string()?),
             _ => return Err(arg.unexpected()),
         }
     }
     Ok(Some(a))
+}
+
+/// A command: its positional arguments after its name (at least `min`, at most `max`), the options
+/// it takes, and what it runs.
+struct Command {
+    name: &'static str,
+    min: usize,
+    max: usize,
+    options: &'static [&'static str],
+    run: fn(&Args) -> Result<(), String>,
+}
+
+/// One line each: name, arguments (at least, at most), options, what runs.
+const COMMANDS: &[Command] = &[
+    cmd("info", 1, 1, &[], cmd_info),
+    cmd("logits", 2, usize::MAX, &[], cmd_logits),
+    cmd("compare", 2, 2, &[], cmd_compare),
+    cmd("ppl", 2, 2, &["chunks", "ctx"], cmd_ppl),
+    cmd("bench", 1, 1, &["steps", "depth", "batch"], cmd_bench),
+    cmd("fingerprint", 1, 1, &["steps"], cmd_fingerprint),
+    cmd("trace", 2, 2, &[], cmd_trace),
+    cmd("decode", 2, 2, &["cap", "tokens"], cmd_decode),
+    cmd("encode", 1, 2, &["cap"], cmd_encode),
+];
+
+const fn cmd(
+    name: &'static str,
+    min: usize,
+    max: usize,
+    options: &'static [&'static str],
+    run: fn(&Args) -> Result<(), String>,
+) -> Command {
+    Command {
+        name,
+        min,
+        max,
+        options,
+        run,
+    }
+}
+
+/// The command the arguments name, or why they name none.
+fn command(a: &Args) -> Result<&'static Command, String> {
+    let name = a.pos.first().ok_or("no command")?;
+    let c = COMMANDS
+        .iter()
+        .find(|c| c.name == name)
+        .ok_or_else(|| format!("unknown command '{name}'"))?;
+    let n = a.pos.len() - 1;
+    if n < c.min || n > c.max {
+        let takes = match (c.min, c.max) {
+            (min, max) if min == max => format!("{min}"),
+            (min, usize::MAX) => format!("at least {min}"),
+            (min, max) => format!("{min} to {max}"),
+        };
+        return Err(format!("{name} takes {takes} arguments, not {n}"));
+    }
+    if let Some(o) = a.given.iter().find(|o| !c.options.contains(&o.as_str())) {
+        return Err(format!("{name} takes no --{o}"));
+    }
+    Ok(c)
+}
+
+/// Whether an I/O error is a reader that stopped early (`| head`), which wants no more.
+fn closed(e: &std::io::Error) -> bool {
+    e.kind() == std::io::ErrorKind::BrokenPipe
 }
 
 /// A comma-separated list of numbers.
@@ -301,12 +380,14 @@ fn cmd_decode(a: &Args) -> Result<(), String> {
             out.write_all(dec.bytes(t.id))
         };
         match r {
-            // A reader that stopped early (`| head`) wants no more.
-            Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => return Ok(()),
+            Err(e) if closed(&e) => return Ok(()),
             r => r.map_err(|e| e.to_string())?,
         }
     }
-    out.flush().map_err(|e| e.to_string())?;
+    match out.flush() {
+        Err(e) if closed(&e) => return Ok(()),
+        r => r.map_err(|e| e.to_string())?,
+    }
     let end = match dec.end() {
         Some(End::Eot) => "end-of-text",
         _ => "the cap",
@@ -321,6 +402,7 @@ fn cmd_decode(a: &Args) -> Result<(), String> {
 }
 
 fn cmd_encode(a: &Args) -> Result<(), String> {
+    use std::io::Write;
     let m = model(&a.pos[1])?;
     let text = match a.pos.get(2) {
         Some(t) => t.clone(),
@@ -340,7 +422,10 @@ fn cmd_encode(a: &Args) -> Result<(), String> {
         e => e.to_string(),
     })?;
     let found = enc.step(usize::MAX).expect("one step codes every token");
-    println!("{}", found.address);
+    match writeln!(std::io::stdout(), "{}", found.address) {
+        Err(e) if closed(&e) => return Ok(()),
+        r => r.map_err(|e| e.to_string())?,
+    }
     eprintln!(
         "{} tokens, a {}-bit address",
         found.tokens,
@@ -354,6 +439,12 @@ fn cmd_encode(a: &Args) -> Result<(), String> {
     Ok(())
 }
 
+/// Bad usage: the error, the usage, exit code 2.
+fn usage(e: &str) -> ExitCode {
+    eprintln!("error: {e}\n\n{USAGE}");
+    ExitCode::from(2)
+}
+
 fn main() -> ExitCode {
     let a = match parse() {
         Ok(Some(a)) => a,
@@ -361,30 +452,14 @@ fn main() -> ExitCode {
             println!("{USAGE}");
             return ExitCode::SUCCESS;
         }
-        Err(e) => {
-            eprintln!("error: {e}\n\n{USAGE}");
-            return ExitCode::FAILURE;
-        }
+        Err(e) => return usage(&e.to_string()),
     };
-    let need = |n: usize| a.pos.len() >= n;
-    let r = match a.pos.first().map(String::as_str) {
-        Some("info") if need(2) => cmd_info(&a),
-        Some("logits") if need(3) => cmd_logits(&a),
-        Some("compare") if need(3) => cmd_compare(&a),
-        Some("ppl") if need(3) => cmd_ppl(&a),
-        Some("bench") if need(2) => cmd_bench(&a),
-        Some("fingerprint") if need(2) => cmd_fingerprint(&a),
-        Some("trace") if need(3) => cmd_trace(&a),
-        Some("decode") if need(3) => cmd_decode(&a),
-        Some("encode") if need(2) => cmd_encode(&a),
-        _ => Err(String::new()),
+    let c = match command(&a) {
+        Ok(c) => c,
+        Err(e) => return usage(&e),
     };
-    match r {
+    match (c.run)(&a) {
         Ok(()) => ExitCode::SUCCESS,
-        Err(e) if e.is_empty() => {
-            eprintln!("{USAGE}");
-            ExitCode::FAILURE
-        }
         Err(e) => {
             eprintln!("error: {e}");
             ExitCode::FAILURE
