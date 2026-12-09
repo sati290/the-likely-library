@@ -9,7 +9,8 @@ The docs as [0040](../decisions/0040-docs-code-adrs-tasks.md) describes them:
 - `docs/spec/` gone. Its facts live in the code's comments, the README next to the code, an ADR,
   or (for the components and contracts map) `docs/architecture.md`.
 - No proposed ADRs: each became part of a task file, or was split so its built part is accepted.
-- `ROADMAP.md` an index: phases, short checklists, a link to each task file.
+- Every open roadmap item a task file; `ROADMAP.md` only the phases, their gates, and one line per
+  task with a short description and a link.
 - `engine/CLAUDE.md` indexing the rules a change must keep, each linking its ADR.
 - `tools/check_docs.py` checking it all, with nothing left citing `docs/spec/`.
 
@@ -25,17 +26,22 @@ delete. One PR per step is fine; `check_docs.py` must pass after each.
 
 ### 1. Plans into task files
 
-Each planned spec section and proposed ADR goes into the task file that builds it. Each ADR's
-text becomes the task's drafted decision, word for word to start with; the ADR file is deleted and
-its index row dropped (its number stays unused).
+Every open roadmap item (Phases 2 to 10, and the open questions) becomes a task file, from
+[TEMPLATE.md](TEMPLATE.md), with what the roadmap says about it. Items that only make sense
+together may share a file (say, Phase 8's checks). The roadmap keeps one line per task.
 
-| Task file (phase) | Planned spec sections | Proposed ADRs |
+Each planned spec section and proposed ADR goes, as notes, into the task that builds it. The ADR
+file is deleted and its index row dropped (its number stays unused).
+
+| Planned spec sections | Proposed ADRs | Into the task for (phase) |
 |---|---|---|
-| `cloudflare-worker.md` (2.5) | hosting.md#cloudflare-worker | 0027 |
-| `wasm-and-worker.md` (3) | engine.md#memory, engine.md#worker, the `likely-wasm` row of engine.md#crates; the WASM API's **Decide first** from the roadmap | 0026 |
-| `bare-app.md` (4) | hosting.md#front-end, library.md#pages-and-navigation | 0004, 0005, 0030 |
-| `edition-freeze.md` (6) | editions.md#editions-in-links | 0012's freeze and fallback half |
-| `rolling-context.md` (10) | library.md#rolling-context, engine.md#rolling-kv-cache | 0032 |
+| hosting.md#cloudflare-worker | 0027 | the Worker and R2 route (2.5) |
+| engine.md#memory | 0026 | memory (3) |
+| engine.md#worker, the `likely-wasm` row of engine.md#crates | — | the worker; the WASM API (3) |
+| hosting.md#front-end | 0030 | the app scaffold (4) |
+| library.md#pages-and-navigation | 0004, 0005 | pages and URL (4); prefetch (5) |
+| editions.md#editions-in-links | 0012's freeze and fallback half | the URL's edition and fallback (6) |
+| library.md#rolling-context, engine.md#rolling-kv-cache | 0032 | rolling KV cache (10) |
 
 **Split, not moved:** 0011 and 0012 are half built. Each is superseded by a new, accepted ADR that
 states only what's in effect: 0011's engine side (coder, `exp`, quantization and tokenizer in
@@ -44,8 +50,7 @@ superseded proposed files are deleted rather than kept, since they were never ac
 ADRs say what they replace. The rest goes to `bare-app.md` (0011's app side) and
 `edition-freeze.md` (0012's freeze and links).
 
-- [ ] The five task files, from [TEMPLATE.md](TEMPLATE.md), linked from `ROADMAP.md`; the
-  roadmap's bullets they cover shrink to the link.
+- [ ] A task file for every open roadmap item; `ROADMAP.md` down to one line per task.
 - [ ] The two splits.
 - [ ] The eight proposed ADRs deleted, the index updated.
 
@@ -92,8 +97,7 @@ dropped.
 ## Done when
 
 `python tools/check_docs.py` passes; `grep -rn "docs/spec\|spec/" --exclude-dir=.git` finds only
-permalinks in ADRs and records; no ADR is `proposed`; every roadmap item with open questions links
-a task file.
+permalinks in ADRs and records; no ADR is `proposed`; every roadmap item is a task file.
 
 - [ ] `ROADMAP.md` updated, and this file moved to `docs/records/tasks/` with a closing line: done
   (date), in which PRs, which ADRs it added (the two splits).

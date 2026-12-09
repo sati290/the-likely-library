@@ -1,7 +1,7 @@
 # Decisions
 
 Architecture decision records: why each choice in effect was made and what was rejected. Read the
-ones for the topic you're changing. Plans and their drafted decisions are in
+ones for the topic you're changing. Plans, and the decisions still open, are in
 [tasks/](../tasks/TEMPLATE.md), indexed by [ROADMAP.md](../ROADMAP.md).
 
 ## Rules
@@ -9,7 +9,7 @@ ones for the topic you're changing. Plans and their drafted decisions are in
 - One file per decision, `NNNN-short-slug.md`, from [TEMPLATE.md](TEMPLATE.md), and a row in the
   table below. Numbered when accepted, in that order.
 - Status is accepted or superseded. An ADR is written when its decision takes effect: when it is
-  built, or, for a policy with no code, when it is adopted. Until then it is drafted in its task
+  built, or, for a policy with no code, when it is adopted. Until then it is discussed in its task
   file ([0040](0040-docs-code-adrs-tasks.md)). The proposed ADRs below predate that rule and move
   into task files with [the docs restructure](../tasks/docs-restructure.md).
 - An accepted ADR isn't rewritten. A change of mind gets a new ADR that supersedes it, and the old

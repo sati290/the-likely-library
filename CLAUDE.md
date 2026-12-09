@@ -16,15 +16,14 @@ the proposed ADRs still exist. Read them, but add nothing new to them; new plans
   - how things work: the code, its comments, and the `README.md` next to it (commands too). The
     components and the contracts between them: `docs/architecture.md` (today [docs/spec/overview.md](docs/spec/overview.md)).
   - why, and what was rejected: [docs/decisions/](docs/decisions/README.md), only for decisions in effect.
-  - status and what's next: [docs/ROADMAP.md](docs/ROADMAP.md), an index of phases and tasks.
+  - status and what's next: [docs/ROADMAP.md](docs/ROADMAP.md), the phases and their tasks, one line each.
   - a planned piece of work, its what, why and how: one file in [docs/tasks/](docs/tasks/TEMPLATE.md).
   - the UI spec: [docs/ui/](docs/ui/README.md)
   - measurements and finished work, archived tasks included: [docs/records/](docs/records/README.md)
-- A roadmap item with open questions or design work gets a task file, copied from
-  [docs/tasks/TEMPLATE.md](docs/tasks/TEMPLATE.md) and linked from the roadmap; a plain checkbox
-  stays in `ROADMAP.md`.
-- A decision is drafted in its task file, in the ADR template's shape. When it takes effect (built,
-  or for a policy, adopted) it becomes a numbered ADR in `docs/decisions/`, copied from
+- Every roadmap item is a task file, copied from [docs/tasks/TEMPLATE.md](docs/tasks/TEMPLATE.md);
+  `ROADMAP.md` lists it with a short description and a link. Task files are free-form: notes,
+  options and open questions are fine, and they get formal during implementation.
+- A decision gets written up when it takes effect (built, or for a policy, adopted): a numbered ADR in `docs/decisions/`, copied from
   [TEMPLATE.md](docs/decisions/TEMPLATE.md) and added to the index. Don't rewrite an accepted ADR;
   supersede it with a new one. A rejected idea with no ADR of its own goes under the closest ADR's
   **Rejected** list.

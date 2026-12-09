@@ -5,9 +5,9 @@ paging) and how it *looks* ([ui/](ui/README.md)). What's left is a new engine, t
 first edition that never changes once published.
 
 This file is the plan and its status: phases, tasks, gates and open questions, and the index of
-[tasks/](tasks/TEMPLATE.md): a task with open questions or design work has a file there, linked
-from its item below. How things work is in the code (and, until
-[the docs restructure](tasks/docs-restructure.md), [spec/](spec/README.md)), why in
+[tasks/](tasks/TEMPLATE.md). Every item will be a task file there, listed here with a short
+description (until [the docs restructure](tasks/docs-restructure.md) converts them, the items
+below are still checklists). How things work is in the code (and, until then, [spec/](spec/README.md)), why in
 [decisions/](decisions/README.md), finished phases in [records/phases.md](records/phases.md).
 
 ## The rules that shape the plan
