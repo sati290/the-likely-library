@@ -28,7 +28,7 @@ cap has an address.
 | WASM build | `engine/likely-wasm`, `engine/web/` | [engine/README.md](../engine/README.md) |
 | Weights pipeline, R2, reference dumps, test vectors | `tools/`, `editions/` | [tools/README.md](../tools/README.md) |
 | Proof of concept | `poc/` | [research/poc.md](research/poc.md) |
-| Cloudflare Worker | `cloudflare/` | [cloudflare/README.md](../cloudflare/README.md) |
+| Cloudflare Worker | `app/worker/` | [app/README.md](../app/README.md) |
 | Web Worker | — | Status: planned ([Phase 3](roadmap/3-wasm-and-worker.md)) |
 | App | `app/` | Status: planned ([Phase 4](roadmap/4-bare-app.md)) |
 

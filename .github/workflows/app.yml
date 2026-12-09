@@ -1,11 +1,11 @@
-# The Worker's tests (cloudflare/README.md#commands), in the Workers runtime on a local R2.
-name: cloudflare
+# The app's tests (app/README.md#commands): for now the Worker's, in the Workers runtime on a local R2.
+name: app
 
 on:
   pull_request:
     paths:
-      - "cloudflare/**"
-      - ".github/workflows/cloudflare.yml"
+      - "app/**"
+      - ".github/workflows/app.yml"
 
 permissions:
   contents: read
@@ -16,7 +16,7 @@ concurrency:
 
 defaults:
   run:
-    working-directory: cloudflare
+    working-directory: app
 
 jobs:
   test:
@@ -25,8 +25,8 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
-          node-version-file: cloudflare/.node-version
+          node-version-file: app/.node-version
           cache: npm
-          cache-dependency-path: cloudflare/package-lock.json
+          cache-dependency-path: app/package-lock.json
       - run: npm ci
       - run: npm test
