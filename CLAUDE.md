@@ -16,7 +16,7 @@ A library of every possible text, where an address is an arithmetic-coded point 
 - Update docs in the same PR as the change they describe. Nothing is kept "for reference": git is the archive.
 - Work in progress gets a temporary folder in `docs/specs/`, deleted in the PR that finishes it, after its lasting content has moved to tests, ADRs, `architecture.md` or `research/` ([workflow](docs/specs/README.md#workflow)).
 - A decision gets a new ADR from [TEMPLATE.md](docs/decisions/TEMPLATE.md), added to the index. Don't rewrite an accepted ADR; supersede it.
-- Keep files under about 200 lines (raw data excepted) and headings stable. Code comments cite paths like `docs/architecture.md#determinism`. `python tools/check_docs.py` checks links and indexes.
+- Keep files under about 200 lines (`docs/research/` excepted) and headings stable. Code comments cite paths like `docs/architecture.md#determinism`. `python tools/check_docs.py` checks links and indexes.
 
 ## Git
 

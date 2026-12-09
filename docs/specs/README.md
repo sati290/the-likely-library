@@ -5,7 +5,7 @@ ships. No folder is active right now.
 
 ## Workflow
 
-1. **Start.** Create `docs/specs/<phase>-<slug>/` with `spec.md` and `tasks.md`, copied from
+1. **Plan.** Create `docs/specs/<phase>-<slug>/` with `spec.md` and `tasks.md`, copied from
    [TEMPLATE-spec.md](TEMPLATE-spec.md) and [TEMPLATE-tasks.md](TEMPLATE-tasks.md); check the design against
    [architecture.md#principles](../architecture.md#principles) and the ADRs it touches, and link the
    folder from its phase in [roadmap.md](../roadmap.md).
