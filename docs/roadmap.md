@@ -125,8 +125,9 @@ round-trips.
 
 ## 5. App: design
 
-Build on `ui/crt.css` and `ui/crt-layout.js` (ported to TS); match
-`ui/reference.html`. A new view over the bare app's state machine.
+The design is in [ui/](ui/README.md): the UI spec, `reference.html` to match, and `crt.css` and
+`crt-layout.js` to reuse (the layout ported to TS). It lives until the real UI is built, then goes.
+A new view over the bare app's state machine.
 
 - [ ] Boot screen with the real download meter.
 - [ ] States `home`, `loading`, `retrieving`, `page`, `stopped`, `end`, `limit`, `find`, `help`,
