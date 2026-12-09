@@ -1,8 +1,9 @@
 //! The Likely Library's engine: the forward pass, the arithmetic coder and the tokenizer, compiled
 //! natively and to WASM. The rules it keeps: `docs/architecture.md#determinism`.
 //!
-//! The API: stream a GGUF in with a [`Loader`] into a [`ModelFile`], [`open`] it as a [`Model`],
-//! then make [`Decoder`]s and [`Encoder`]s from it, which take and give [`Address`]es. With the
+//! The API: stream a GGUF in with a [`Loader`], which opens it as a [`Model`] (or [`open`] one
+//! already in memory), then make [`Decoder`]s and [`Encoder`]s from it, which take and give
+//! [`Address`]es. With the
 //! `validation` feature (the CLI, the tests and the bench build; never the app), also the raw
 //! forward pass (`Model::state`, `State`), the logit fingerprint, and the GGUF parser, coder and
 //! tokenizer as modules.
@@ -37,10 +38,10 @@ mod tokenizer;
 pub use codec::{CAP, Decoder, EOT, Encoder, End, Found, Token};
 pub use coder::Address;
 pub use error::Error;
-pub use load::{Loader, ModelFile};
+pub use load::{Loader, Sha256, open};
+pub use model::Model;
 #[cfg(feature = "validation")]
 pub use model::{Config, State};
-pub use model::{Model, open};
 
 /// 32-bit FNV-1a over whole 32-bit words (docs/architecture.md#validation: the logit fingerprint XORs in
 /// each logit's bit pattern).

@@ -17,8 +17,8 @@ const GOLDEN: [(&str, usize, u32); 2] = [
     ("vutsrqponmlkjihgfedcba9876543210", 256, 0xc7e0_1dbc),
 ];
 
-fn model() -> Box<dyn Model<'static>> {
-    open(GGUF).unwrap()
+fn model() -> Box<dyn Model> {
+    open(GGUF.to_vec()).unwrap()
 }
 
 /// Addresses from an LCG's high bits, as base32.
@@ -139,8 +139,11 @@ fn bad_cap() {
 
 #[test]
 fn bad_file() {
-    assert_eq!(open(b"nope").err(), Some(Error::File));
-    assert_eq!(open(&GGUF[..GGUF.len() / 2]).err(), Some(Error::File));
+    assert_eq!(open(b"nope".to_vec()).err(), Some(Error::File));
+    assert_eq!(
+        open(GGUF[..GGUF.len() / 2].to_vec()).err(),
+        Some(Error::File)
+    );
 }
 
 /// A tokenizer the engine can't read: the model doesn't open, in every build (the tools' too).
@@ -152,7 +155,7 @@ fn unreadable_tokenizer() {
         .position(|w| w == b"gpt2")
         .expect("tokenizer.ggml.model");
     g[at + 3] = b'3';
-    assert_eq!(open(&g).err(), Some(Error::Unsupported));
+    assert_eq!(open(g).err(), Some(Error::Unsupported));
 }
 
 #[test]

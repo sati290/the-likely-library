@@ -13,7 +13,7 @@ mod weights;
 /// The tokenizer, read once for all tests.
 fn tokenizer() -> &'static Tokenizer {
     static T: OnceLock<Tokenizer> = OnceLock::new();
-    T.get_or_init(|| Tokenizer::from_gguf(&Gguf::parse(weights::gguf()).unwrap()).unwrap())
+    T.get_or_init(|| Tokenizer::from_gguf(&Gguf::parse(weights::model().file()).unwrap()).unwrap())
 }
 
 const VECTORS: &str = include_str!("tokenizer_vectors.txt");

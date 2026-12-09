@@ -8,9 +8,9 @@ use crate::coder::{Address, Freqs, IntervalDecoder};
 use crate::model::State;
 
 /// Address → document, one token per `next` (it is an [`Iterator`]). Made by `Model::decoder`.
-pub struct Decoder<'a> {
+pub struct Decoder {
     /// Its model's tokenizer too (`SealedState::tokenizer`).
-    st: Box<dyn State + 'a>,
+    st: Box<dyn State>,
     freqs: Freqs,
     /// The cap `st`'s KV cache is sized for.
     cap: usize,
@@ -23,9 +23,9 @@ pub struct Decoder<'a> {
     end: Option<End>,
 }
 
-impl<'a> Decoder<'a> {
+impl Decoder {
     /// No document yet. `st` has a KV cache for `cap`.
-    pub(crate) fn new(st: Box<dyn State + 'a>, cap: usize) -> Self {
+    pub(crate) fn new(st: Box<dyn State>, cap: usize) -> Self {
         let vocab = st.tokenizer().n_tokens();
         Decoder {
             st,
@@ -86,7 +86,7 @@ impl<'a> Decoder<'a> {
     }
 }
 
-impl Iterator for Decoder<'_> {
+impl Iterator for Decoder {
     type Item = Token;
 
     /// The document's next token; `None` if no document was started or it has ended. End-of-text

@@ -6,13 +6,13 @@
 //! Each changes only with the engine's numerics (then it's a new edition,
 //! docs/architecture.md#editions) or the weights: the fingerprint and the last token.
 
-use likely_engine::{Model, fingerprint, open};
+use likely_engine::fingerprint;
 
 #[path = "../../testdata/weights.rs"]
 mod weights;
 
 fn check(steps: usize, want: (u32, u32)) {
-    let m: Box<dyn Model<'static>> = open(weights::gguf()).unwrap();
+    let m = weights::model();
     let mut st = m.state(steps);
     let (fp, last) = fingerprint(&mut *st, steps);
     assert_eq!((fp.0, last), want, "{steps} steps: {fp}, last {last}");

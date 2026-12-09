@@ -5,6 +5,8 @@
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
+use likely_engine::Model;
+
 /// A GGUF's `sha256` in `editions/dev.toml`: the first after its name.
 pub fn pinned_sha256(name: &str) -> &'static str {
     let toml = include_str!("../../editions/dev.toml");
@@ -15,21 +17,21 @@ pub fn pinned_sha256(name: &str) -> &'static str {
     &gguf[at..at + 64]
 }
 
-/// The file's bytes, streamed in once for all tests, its hash checked.
-pub fn gguf() -> &'static [u8] {
-    static B: OnceLock<Vec<u8>> = OnceLock::new();
-    B.get_or_init(|| {
+/// The model, streamed in once for all tests, its hash checked.
+pub fn model() -> &'static dyn Model {
+    static M: OnceLock<Box<dyn Model>> = OnceLock::new();
+    &**M.get_or_init(|| {
         let path = std::env::var_os("LIKELY_GGUF")
             .map(PathBuf::from)
             .unwrap_or_else(default_path);
-        let l = load(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let m = load(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         assert_eq!(
-            l.sha256_hex(),
+            m.sha256().to_string(),
             pinned_sha256("SmolLM2-135M-Q8_0"),
             "{}: not the dev edition's GGUF",
             path.display()
         );
-        l.bytes
+        m
     })
 }
 
@@ -46,7 +48,7 @@ fn default_path() -> PathBuf {
 
 /// Streamed in (docs/decisions/0036-load-caller-buffer.md), in 1 MiB reads: wasmtime 51 fails one read of
 /// the whole file (WASI errno 48, `Out of memory`).
-fn load(path: &std::path::Path) -> Result<likely_engine::ModelFile, String> {
+fn load(path: &std::path::Path) -> Result<Box<dyn Model>, String> {
     use std::io::Read;
     let mut f = std::fs::File::open(path).map_err(|e| e.to_string())?;
     let len = f.metadata().map_err(|e| e.to_string())?.len() as usize;
@@ -55,7 +57,7 @@ fn load(path: &std::path::Path) -> Result<likely_engine::ModelFile, String> {
         let n = l.spare().len().min(1 << 20);
         f.read_exact(&mut l.spare()[..n])
             .map_err(|e| e.to_string())?;
-        l.filled(n);
+        l.filled(n).map_err(|e| e.to_string())?;
     }
     l.finish().map_err(|e| e.to_string())
 }

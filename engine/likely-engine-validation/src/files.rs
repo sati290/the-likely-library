@@ -7,17 +7,30 @@
 use std::fs;
 use std::io::Read;
 
-use likely_engine::{Loader, ModelFile};
+use likely_engine::{Loader, Model, Sha256};
 
 /// Reads a whole file, its path in the error.
 fn read(path: &str) -> Result<Vec<u8>, String> {
     fs::read(path).map_err(|e| format!("{path}: {e}"))
 }
 
+/// A GGUF's model, its file streamed in ([`stream`]).
+pub fn model(path: &str) -> Result<Box<dyn Model>, String> {
+    stream(path)?.finish().map_err(|e| format!("{path}: {e}"))
+}
+
+/// A GGUF's bytes and hash, streamed in ([`stream`]) but not opened: for any GGUF, the ones this
+/// engine can't run too.
+pub fn gguf(path: &str) -> Result<(Vec<u8>, Sha256), String> {
+    stream(path)?
+        .finish_bytes()
+        .map_err(|e| format!("{path}: {e}"))
+}
+
 /// Streams a GGUF into one buffer, hashing it on the way (docs/decisions/0036-load-caller-buffer.md), in 1 MiB reads
 /// (as `testdata/weights.rs` does), each hashed while still in cache. A pipe or a device has no
 /// length up front, so it is read whole first and loaded in one chunk.
-pub fn load(path: &str) -> Result<ModelFile, String> {
+fn stream(path: &str) -> Result<Loader, String> {
     let err = |e: &dyn std::fmt::Display| format!("{path}: {e}");
     let mut f = fs::File::open(path).map_err(|e| err(&e))?;
     let meta = f.metadata().map_err(|e| err(&e))?;
@@ -26,20 +39,20 @@ pub fn load(path: &str) -> Result<ModelFile, String> {
         f.read_to_end(&mut bytes).map_err(|e| err(&e))?;
         let n = bytes.len();
         let mut l = Loader::new(bytes);
-        l.filled(n);
-        return l.finish().map_err(|e| err(&e));
+        l.filled(n).map_err(|e| err(&e))?;
+        return Ok(l);
     }
     let len = usize::try_from(meta.len()).map_err(|e| err(&e))?;
     let mut l = Loader::new(vec![0; len]);
     while !l.spare().is_empty() {
         let n = l.spare().len().min(1 << 20);
         f.read_exact(&mut l.spare()[..n]).map_err(|e| err(&e))?;
-        l.filled(n);
+        l.filled(n).map_err(|e| err(&e))?;
     }
     if f.read(&mut [0]).map_err(|e| err(&e))? != 0 {
         return Err(err(&"grew while being read"));
     }
-    l.finish().map_err(|e| err(&e))
+    Ok(l)
 }
 
 /// A reference dump: the input tokens and llama.cpp's logits after each.

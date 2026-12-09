@@ -14,11 +14,12 @@ cheap moment to look at both.
 ## Tasks
 
 - [ ] **The engine API** (`likely-engine`'s public items, [architecture.md#contracts](../architecture.md#contracts)):
-  `Loader`/`ModelFile`, `open`/`Model`, `Decoder`, `Encoder`, `Address`, `Token`, `End`, `Found`,
+  `Loader`, `open`, `Model`, `Sha256`, `Decoder`, `Encoder`, `Address`, `Token`, `End`, `Found`,
   `CAP`, `EOT`, `Error`. Done: `f16`, `kernels` and `math` private; `coder` and `tokenizer` behind
   `validation`, with `Address` at the root; `VERSION` and `UNICODE_VERSION` gone (no caller);
-  `Load`/`Loaded` renamed; one error type (`BadChar` is `Error::Address`). `Loader::filled` past
-  the end stays a panic: only a caller's bug gets there, never a file's bytes.
+  `Load` is `Loader`, and its `finish` gives the model, which owns the file
+  ([0040](../decisions/0040-model-owns-its-file.md)); one error type (`BadChar` is
+  `Error::Address`, and `Loader::filled` past the end is `Error::File`).
 - [ ] **The CLI** (`likely-cli`): commands, arguments, output and exit codes; `decode` and
   `encode` are what Phase 6 publishes for checking an address offline, so their interface is the
   one to get right.
