@@ -10,8 +10,8 @@ export default defineConfig({
         plugins: [
           cloudflareTest({
             config: "./cloudflare.config.ts",
-            // The build decides what the assets are; the Worker's tests need only some.
-            miniflare: { assets: { directory: "./worker/test-assets", binding: "ASSETS" } },
+            // The build decides what the assets are; the Worker's tests need only an assets binding.
+            miniflare: { assets: { directory: "./public", binding: "ASSETS" } },
           }),
         ],
         test: { name: "worker", include: ["worker/**/*.test.js"] },

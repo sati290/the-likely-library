@@ -14,9 +14,10 @@ export interface EngineKeys {
 /** The `/w/` path of an R2 key. */
 export const r2Path = (key: string): string => `/w/${key.split("/").map(encodeURIComponent).join("/")}`;
 
-/** Imports the engine's glue and instantiates its `.wasm`. */
+/** Imports the engine's glue and instantiates its `.wasm`, fetched alongside. */
 export async function loadEngine(keys: EngineKeys): Promise<Engine> {
+  const wasm = fetch(r2Path(keys.wasm));
   const engine = (await import(/* @vite-ignore */ r2Path(keys.glue))) as Engine;
-  await engine.default({ module_or_path: r2Path(keys.wasm) });
+  await engine.default({ module_or_path: wasm });
   return engine;
 }

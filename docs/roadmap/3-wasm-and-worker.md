@@ -14,15 +14,13 @@ the gate is **cross-browser identical**, since an address must open the same doc
   Cloudflare Vite plugin ([0046](../decisions/0046-cloudflare-vite-plugin.md)); the engine built
   apart from the app by `tools/engine.py`, as an edition's `.wasm` and glue that the app imports
   from R2, typed by the generated `.d.ts`
-  ([0047](../decisions/0047-engine-wasm-and-glue-per-edition.md)); Vitest and Playwright
-  (Chromium only so far).
-- [ ] **The worker** on the `wasm-bindgen` build of the engine (`tools/engine.py`) without the
-  `validation` feature,
+  ([0047](../decisions/0047-engine-wasm-and-glue-per-edition.md)); Vitest and Playwright.
+- [ ] **The worker** on the `wasm-bindgen` build of the engine (`tools/engine.py`),
   with a pull-based protocol: `load` (progress), `open(addr)`, `next` (streams `{bytes, bits}` per
   token), `stop`, `find(text)`, `selftest`. The UI thread never blocks.
 - [ ] **The WASM API finalized:** `likely-wasm`'s raw `extern "C"` exports (the spike's) replaced
-  by the `wasm-bindgen` API, `likely-wasm`'s `bindgen` feature and its placeholder
-  `engineVersion` dropped, and the raw exports' only users, the bench page and the Deno runner
+  by the `wasm-bindgen` API (its `raw` feature deleted, and the placeholder `engineVersion`), and
+  their only users, the bench page and the Deno runner
   (`engine/web/`), deleted rather than ported, along with their sections in
   [engine/README.md](../../engine/README.md).
 - [ ] **Memory** ([0043](../decisions/0043-memory-200-to-300-mb.md)): one KV slot, retrieved text

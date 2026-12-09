@@ -54,11 +54,9 @@ Dotted: planned.
   their hashes.
 - **R2:** `<edition>/<sha256>.gguf`, and the engine as `<edition>/<sha256>.wasm` with its
   wasm-bindgen glue `<edition>/<sha256>.js`, immutable ([0013](decisions/0013-immutable-r2-keys.md),
-  [0047](decisions/0047-engine-wasm-and-glue-per-edition.md)); its URL and keys stay out of the
-  repo ([0029](decisions/0029-r2-url-out-of-repo.md)).
-- **Engine in the app:** the app imports an edition's glue from `/w/` at runtime, typed by the
-  `.d.ts` built with it (`app/src/engine/`, committed;
-  [0047](decisions/0047-engine-wasm-and-glue-per-edition.md)).
+  [0047](decisions/0047-engine-wasm-and-glue-per-edition.md)); the app imports the glue from `/w/`
+  at runtime, typed by the `.d.ts` built with it. R2's URL and keys stay out of the repo
+  ([0029](decisions/0029-r2-url-out-of-repo.md)).
 - **Site:** the app at `/`, R2's objects at `/w/<key>` ([Hosting](#hosting)).
 
 ## Hosting

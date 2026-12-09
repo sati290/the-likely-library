@@ -10,16 +10,7 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
-    readonly begin: (a: number) => number;
     readonly engineVersion: () => [number, number];
-    readonly filled: (a: number) => number;
-    readonly fingerprint: (a: number) => number;
-    readonly load: (a: number, b: number) => number;
-    readonly prefill: (a: number, b: number) => number;
-    readonly reset: () => void;
-    readonly sha256: () => number;
-    readonly step: (a: number) => number;
-    readonly vocab: () => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;
     readonly __wbindgen_start: () => void;

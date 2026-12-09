@@ -1,6 +1,6 @@
 [package]
 name = "likely-wasm"
-description = "The Likely Library's engine built for WASM: raw exports for the bench page, and the start of the wasm-bindgen API (the `bindgen` feature)."
+description = "The Likely Library's engine built for WASM: the wasm-bindgen API, or the spike's raw exports for the bench page (the `raw` feature)."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,10 +10,10 @@ publish.workspace = true
 crate-type = ["cdylib"]
 
 [features]
-# The wasm-bindgen API, which tools/engine.py builds. Optional until it replaces the raw exports:
-# with it, the module imports wasm-bindgen's glue, so the bench page couldn't instantiate it.
-bindgen = ["dep:wasm-bindgen"]
+# The bench page's raw exports, in place of the wasm-bindgen API: with that API the module imports
+# wasm-bindgen's glue, which the bench page doesn't have. Deleted with engine/web/.
+raw = ["likely-engine/validation"]
 
 [dependencies]
-likely-engine = { path = "../likely-engine", features = ["validation"] }
-wasm-bindgen = { version = "0.2.130", optional = true }
+likely-engine = { path = "../likely-engine" }
+wasm-bindgen = "0.2.130"

@@ -1,8 +1,7 @@
 # App
 
-The site: the Worker (`worker/`), and the app (`index.html`, `src/`), for now a skeleton page. It
-shows whether the page is cross-origin isolated and the dev engine's version, and it fetches the
-first 4 bytes of an R2 key. What it serves and why:
+The site: the Worker (`worker/`), and the app (`index.html`, `src/`), for now a skeleton page
+(`src/main.ts`). What it serves and why:
 [docs/architecture.md#hosting](../docs/architecture.md#hosting). The Worker's config is
 `cloudflare.config.ts`. The buckets are set up by `tools/cloudflare.py`
 ([tools/README.md](../tools/README.md)).
@@ -28,15 +27,11 @@ once: `npx playwright install chromium`.
 
 ### The engine
 
-The app has no engine of its own. It imports an edition's wasm-bindgen glue and `.wasm` from R2 at
-runtime ([0047](../docs/decisions/0047-engine-wasm-and-glue-per-edition.md)). For the dev edition,
-`tools/engine.py build` ([tools/README.md](../tools/README.md)) builds them, puts them into the
-local R2 and writes their keys to `.cache/engine/dev.json`, which the app's build reads. Until it
-has run, the page says the engine isn't built. Rerun it after an engine change, then reload the
-page.
-
-The engine's types are `src/engine/likely_wasm.d.ts`, which `engine.py` writes: commit it with the
-engine change that changes it. CI fails if it differs from a fresh build.
+The app imports an edition's engine from R2 at runtime
+([0047](../docs/decisions/0047-engine-wasm-and-glue-per-edition.md)). For the dev edition, run
+`python ../tools/engine.py build` ([tools/README.md](../tools/README.md#enginepy-the-apps-engine))
+after every engine change, then reload the page; commit the `src/engine/likely_wasm.d.ts` it
+writes.
 
 ### The local R2
 

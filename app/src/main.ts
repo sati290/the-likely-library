@@ -1,4 +1,5 @@
 // A skeleton page: cross-origin isolation, the dev edition's engine, and a probe of R2 under /w/.
+import { DEV_ENGINE } from "./engine/dev";
 import { loadEngine, r2Path } from "./engine/load";
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
