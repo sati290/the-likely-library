@@ -1,8 +1,7 @@
 # Specs
 
-Temporary specs for work in progress: one folder per roadmap phase (or a feature within one) that
-spans more than one PR. Work that fits in one PR needs no folder; its PR description is its spec.
-No folder is active right now.
+Temporary specs for work in progress: one folder per roadmap phase or feature, deleted when it
+ships. No folder is active right now.
 
 ## Workflow
 
