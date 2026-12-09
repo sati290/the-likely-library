@@ -59,8 +59,7 @@ Dotted: planned.
 One Cloudflare Worker serves everything from one origin: the app from static assets, and the public
 R2 bucket's objects under `/w/<key>`. Every response is cross-origin isolated (COOP `same-origin`,
 COEP `require-corp`); R2's objects are served uncompressed, with `Content-Length`, byte ranges and
-an immutable `Cache-Control` ([0041](decisions/0041-one-worker-same-origin.md)). A deployed site
-is Status: planned ([Phase 2.5](roadmap/2.5-cloudflare-skeleton.md)).
+an immutable `Cache-Control` ([0041](decisions/0041-one-worker-same-origin.md)).
 
 ## Determinism
 
