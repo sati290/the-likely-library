@@ -6,8 +6,7 @@ How a phase's brief is written, worked from and finished.
   [architecture.md#principles](../architecture.md#principles) and the ADRs it touches, link it from
   its phase in the roadmap, and point the phase's `Status: planned` links in
   [architecture.md](../architecture.md) at it. Choices still open go under **To decide**
-  ([rules](../decisions/README.md#rules)). Each task names where what it settles will go
-  (architecture.md's section, a new ADR).
+  ([rules](../decisions/README.md#rules)).
 - **Build:** each session starts at the brief, does a task and leaves the build green. In the same
   PR, what the task settled goes where it lasts: contracts and rules into
   [architecture.md](../architecture.md) with their `Status: planned` markers dropped, a significant
