@@ -28,9 +28,9 @@ cap has an address.
 | WASM build | `engine/likely-wasm`, `engine/web/` | [engine/README.md](../engine/README.md) |
 | Weights pipeline, R2, reference dumps, test vectors | `tools/`, `editions/` | [tools/README.md](../tools/README.md) |
 | Proof of concept | `poc/` | [research/poc.md](research/poc.md) |
-| Cloudflare Worker | — | Status: planned ([Phase 2.5](roadmap.md#25-cloudflare-skeleton)) |
-| Web Worker | — | Status: planned ([Phase 3](roadmap.md#3-wasm-and-worker)) |
-| App | `app/` | Status: planned ([Phase 4](roadmap.md#4-bare-app-no-css)) |
+| Cloudflare Worker | — | Status: planned ([Phase 2.5](roadmap/2.5-cloudflare-skeleton.md)) |
+| Web Worker | — | Status: planned ([Phase 3](roadmap/3-wasm-and-worker.md)) |
+| App | `app/` | Status: planned ([Phase 4](roadmap/4-bare-app.md)) |
 
 ```mermaid
 flowchart LR
@@ -46,8 +46,8 @@ Dotted: planned.
 - **Engine API** (`likely-engine`'s public items): the one way into the engine, for the CLI, the
   tests and the WASM build. The document rules live behind it.
 - **Worker protocol** between the app and the Web Worker (Status: planned,
-  [Phase 3](roadmap.md#3-wasm-and-worker)).
-- **URL:** carries the edition and the address (Status: planned, [Phase 4](roadmap.md#4-bare-app-no-css)).
+  [Phase 3](roadmap/3-wasm-and-worker.md)).
+- **URL:** carries the edition and the address (Status: planned, [Phase 4](roadmap/4-bare-app.md)).
 - **Edition record** (`editions/<edition>.toml`): what an edition's weights are built from, and
   their hashes.
 - **R2:** `<edition>/<sha256>.gguf`, immutable ([0013](decisions/0013-immutable-r2-keys.md)); its
