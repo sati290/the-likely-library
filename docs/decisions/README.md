@@ -8,8 +8,9 @@ the topic you're changing; architecture.md and the code link the ones that shape
 - One file per decision, `NNNN-short-slug.md`, numbered in creation order, from
   [TEMPLATE.md](TEMPLATE.md), and a row in the table below.
 - Status is accepted or superseded. A choice not made yet isn't an ADR: it sits under **To decide**
-  in the roadmap task (or brief) that has to make it. When it's built, it becomes
-  an ADR if it's significant; otherwise it goes with the brief.
+  in the roadmap task (or brief) that has to make it. Once it's made, it becomes an ADR if it's
+  significant, whether or not it's built yet, and leaves **To decide**; otherwise it goes with the
+  brief.
 - A change of mind gets a new ADR that supersedes the old one, whose status line then says so.
   Studies in [research/](../research/README.md) that only the old ADR relied on are deleted.
 - Rejected alternatives go under **Rejected** in the ADR that rejects them, when it's written.
@@ -53,3 +54,5 @@ the topic you're changing; architecture.md and the code link the ones that shape
 | [0039](0039-validation-crate.md) | The validation tools in a crate of their own; `validation` only gates | engine | accepted |
 | [0040](0040-model-owns-its-file.md) | The model owns its GGUF file, and the load gives the model | engine | accepted |
 | [0041](0041-one-worker-same-origin.md) | One Worker, R2 on the same origin, cross-origin isolated | hosting | accepted |
+| [0042](0042-failed-load-new-instance.md) | A failed load retries in a new WASM instance | engine | accepted |
+| [0043](0043-memory-200-to-300-mb.md) | Peak memory 200–300 MB, near the low end, allocated once | engine | accepted |

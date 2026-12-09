@@ -44,4 +44,5 @@ document with the same self-test fingerprint, and find → open round-trips.
     decoding every page before it: page 8 (about 2,000 tokens) would spin the CPU for most of a
     minute. Maybe later ([9-deep-links.md](9-deep-links.md)).
 - **KV slots:** one decoder, and an encoder only for a find, or both at once (a second slot, about
-  245 MB), over the memory budget ([3-wasm-and-worker.md](3-wasm-and-worker.md)).
+  245 MB in all): inside the 200–300 MB range but away from its low end
+  ([3-wasm-and-worker.md](3-wasm-and-worker.md)).
