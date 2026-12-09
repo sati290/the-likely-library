@@ -116,7 +116,7 @@ def is_external(target):
 
 
 # The roadmap and its briefs are temporary: a lasting doc links them only from a `Status: planned`
-# marker. CLAUDE.md, the index of the docs, and the temporary docs themselves may.
+# marker. CLAUDE.md (the index), the roadmap's own files and other temporary docs may.
 ROADMAP = re.compile(r"^docs/roadmap(\.md$|/)")
 MAY_LINK_ROADMAP = re.compile(r"^(CLAUDE\.md|docs/roadmap\.md|docs/roadmap/|docs/ui/)")
 PLANNED = re.compile(r"Status: planned\W{0,4}$")
@@ -126,16 +126,24 @@ def check_roadmap_links(path, problems):
     if MAY_LINK_ROADMAP.match(path):
         return
     text = INLINE_CODE.sub("", FENCE.sub("", read(path)))
-    for m in INLINE_LINK.finditer(text):
-        target = m.group(1)
+
+    def into_roadmap(target):
         if is_external(target):
-            continue
+            return False
         resolved = resolve(posixpath.dirname(path), unquote(target).partition("#")[0])
-        if not resolved or not ROADMAP.match(resolved):
+        return bool(resolved) and ROADMAP.match(resolved)
+
+    for m in INLINE_LINK.finditer(text):
+        if not into_roadmap(m.group(1)):
             continue
-        before = text[: text.rfind("[", 0, m.start()) if "[" in text[: m.start()] else m.start()]
-        if not PLANNED.search(before.rstrip()[-40:].replace("\n", " ")):
-            problems.append(f"{path}: links the roadmap ({target}) outside a `Status: planned` marker")
+        start = text.rfind("[", 0, m.start())  # the link text's opening bracket
+        before = text[max(start - 60, 0) : start if start >= 0 else m.start()]
+        if not PLANNED.search(before.rstrip().replace("\n", " ")):
+            problems.append(f"{path}: links the roadmap ({m.group(1)}) outside a `Status: planned` marker")
+    # A reference definition has no marker before it, so none may point into the roadmap.
+    for target in REF_LINK.findall(text):
+        if into_roadmap(target):
+            problems.append(f"{path}: links the roadmap ({target}) from a reference definition")
 
 
 def check_markdown(path, problems):

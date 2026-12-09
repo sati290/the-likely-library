@@ -1,7 +1,6 @@
 # Briefs
 
-How a phase's brief is written, worked from and finished. [roadmap.md](../roadmap.md) is the index
-of the briefs.
+How a phase's brief is written, worked from and finished.
 
 - **Plan:** copy [TEMPLATE.md](TEMPLATE.md) to `<phase>-<slug>.md`, check it against
   [architecture.md#principles](../architecture.md#principles) and the ADRs it touches, link it from

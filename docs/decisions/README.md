@@ -11,6 +11,7 @@ the topic you're changing; architecture.md and the code link the ones that shape
   in the roadmap task (or brief) that has to make it. When it's built, it becomes
   an ADR if it's significant; otherwise it goes with the brief.
 - A change of mind gets a new ADR that supersedes the old one, whose status line then says so.
+  Studies in [research/](../research/README.md) that only the old ADR relied on are deleted.
 - Rejected alternatives go under **Rejected** in the ADR that rejects them, when it's written.
 - Measurements stay in [research/README.md](../research/README.md); an ADR states the decided value and links
   the evidence.
