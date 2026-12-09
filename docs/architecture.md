@@ -65,7 +65,9 @@ document. Read case-insensitively, skipping whitespace and `- . : /`
 | Weights pipeline, R2 buckets, reference dumps, test vectors | `tools/`, `editions/` | [tools/README.md](../tools/README.md) |
 | UI reference: the CRT design and the CSS/JS to reuse | `docs/ui/` | [ui/README.md](ui/README.md) |
 | Proof of concept | `poc/` | [research/poc.md](research/poc.md) |
-| Web Worker, app (`app/`, TypeScript + Vite), Cloudflare Worker | Status: planned | [roadmap.md](roadmap.md) |
+| Cloudflare Worker | — | Status: planned ([Phase 2.5](roadmap.md#25-cloudflare-skeleton)) |
+| Web Worker | — | Status: planned ([Phase 3](roadmap.md#3-wasm-and-worker)) |
+| App (TypeScript + Vite) | `app/` | Status: planned ([Phase 4](roadmap.md#4-bare-app-no-css)) |
 
 The model is SmolLM2-135M base, Q8_0 weights and KV cache, context 4,096
 ([0014](decisions/0014-smollm2-135m-q8-0.md)), as a GGUF we build ourselves from pinned sources
@@ -78,7 +80,7 @@ The model is SmolLM2-135M base, Q8_0 weights and KV cache, context 4,096
   slots, each owning its KV cache for its cap. The document rules live in the engine, so the CLI and
   the app share them; pages are the app's business ([0022](decisions/0022-thin-api-owned-slots.md),
   [0036](decisions/0036-load-caller-buffer.md)).
-- **Worker protocol** (Status: planned, Phase 3): `load` (progress), `open(addr)`, `next` (streams
+- **Worker protocol** (Status: planned, [Phase 3](roadmap.md#3-wasm-and-worker)): `load` (progress), `open(addr)`, `next` (streams
   `{bytes, bits}` per token), `stop`, `find(text)`, `selftest`. The UI thread never blocks.
 - **URL:** `#e=<edition>&a=<address>`, no page: shared links and reloads open page 1
   ([0004](decisions/0004-pages-and-url.md)). Until `v1` the edition is `dev`.
@@ -142,7 +144,7 @@ covers the tokenizer), the engine commit (every kernel's operation order, `exp`,
 - **Frozen when its first address is shared** (`v1`, Phase 6). After that, an engine change must
   reproduce every `v1` golden fingerprint, or it is a new edition.
 - **Links carry the edition.** An unsupported edition opens the address in the current one with a
-  warning, and the URL switches to the current edition (Status: planned, Phase 6).
+  warning, and the URL switches to the current edition (Status: planned, [Phase 6](roadmap.md#6-edition-freeze-v1)).
 - **The client checks the weights' hash** after download. Old editions might be kept, no promises.
 
 ## Validation
@@ -159,5 +161,5 @@ everywhere, which is what an edition needs.
   ([0033](decisions/0033-drift-check-in-test-steps.md)).
 - **Against llama.cpp,** locally: the engine spike's criteria as regression tests
   ([research/engine-spike.md](research/engine-spike.md#criteria)).
-- **Everywhere the same** (Status: planned, Phase 3): the same fingerprints in Node and headless
+- **Everywhere the same** (Status: planned, [Phase 3](roadmap.md#3-wasm-and-worker)): the same fingerprints in Node and headless
   Chrome and Firefox in CI; Safari by hand.

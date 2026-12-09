@@ -5,7 +5,7 @@ A library of every possible text, where an address is an arithmetic-coded point 
 ## Docs rules
 
 - One home for each fact, so link instead of repeating:
-  - what crosses components or must stay true (principles, components, contracts, determinism, editions): [docs/architecture.md](docs/architecture.md). Read it before anything that crosses components; mark what isn't built yet `Status: planned (Phase N)`.
+  - what crosses components or must stay true (principles, components, contracts, determinism, editions): [docs/architecture.md](docs/architecture.md). Read it before anything that crosses components; mark what isn't built yet `Status: planned`, linked to the roadmap phase or spec that builds it.
   - phases and status: [docs/roadmap.md](docs/roadmap.md)
   - the work in progress: [docs/specs/](docs/specs/README.md). Start at its `tasks.md`.
   - why, and what was rejected: [docs/decisions/](docs/decisions/README.md). Check before choosing a library or pattern; propose a new ADR rather than contradicting one.
