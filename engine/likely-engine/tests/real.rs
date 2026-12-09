@@ -1,5 +1,5 @@
 //! The API on the dev edition's 135M Q8_0 GGUF (`testdata/weights.rs`): golden coder
-//! fingerprints, round trips through find and decode, and batched logits
+//! fingerprints, round trips through find and decode, dropped bytes, and batched logits
 //! (docs/architecture.md#validation); the logit fingerprints are likely-engine-validation's. Ignored
 //! by default, as they need the download; CI runs them natively and under wasmtime, as the drift
 //! check.
@@ -80,6 +80,21 @@ fn round_trips() {
     // Then exactly at the cap: no end-of-text.
     let n = round_trip(m, 256, TEXT);
     assert_eq!(round_trip(m, n, TEXT), n);
+}
+
+/// Bytes no token has (0x04 here, and 0xf1, the lead byte of a plane-4 character) are dropped,
+/// find says so, and the address opens the text without them.
+#[test]
+#[ignore = "needs the 135M Q8_0 GGUF"]
+fn dropped_bytes() {
+    let m = model();
+    let text = "a\u{4}b \u{40000}c";
+    let found = find(m, 256, text, 64);
+    assert!(found.dropped);
+    let d = decode(&mut m.decoder(256).unwrap(), &found.address.to_string());
+    let kept: Vec<u8> = text.bytes().filter(|&b| b != 0x04 && b != 0xf1).collect();
+    assert_eq!((d.bytes, d.end), (kept, End::Eot));
+    assert_eq!(d.shortest, found.address);
 }
 
 /// Batched logits equal one-token steps bit for bit on the real model, whose matrices take

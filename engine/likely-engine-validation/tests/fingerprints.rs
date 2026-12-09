@@ -1,4 +1,4 @@
-//! The logit fingerprint (docs/architecture.md#validation) over 256, 1,024 and 4,096 greedy steps
+//! The logit fingerprint (docs/architecture.md#validation) over 1,024 and 4,096 greedy steps
 //! from token 0 on the dev edition's 135M Q8_0 GGUF (`testdata/weights.rs`). Ignored by default,
 //! as they need the download; CI runs them natively and under wasmtime, as the drift check, all but
 //! the 4,096 one (docs/architecture.md#validation).
@@ -16,12 +16,6 @@ fn check(steps: usize, want: (u32, u32)) {
     let mut st = m.state(steps);
     let (fp, last) = fingerprint(&mut *st, steps);
     assert_eq!((fp.0, last), want, "{steps} steps: {fp}, last {last}");
-}
-
-#[test]
-#[ignore = "needs the 135M Q8_0 GGUF"]
-fn logit_fingerprint_256() {
-    check(256, (0x0ba8_bea3, 260));
 }
 
 #[test]

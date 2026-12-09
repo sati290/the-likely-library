@@ -1,5 +1,5 @@
 //! The API (`open`, `Model`, `Decoder`, `Encoder`) on the tiny test model, with no download and
-//! no `validation` feature: the document rules, round trips, errors, and that decoders and
+//! no `validation` feature: the document rules, round trips, errors, restarts, and that decoders and
 //! encoders never affect one another (docs/architecture.md#validation).
 
 use likely_engine::{Address, EOT, End, Error, Fnv, Model, open};
@@ -156,6 +156,53 @@ fn unreadable_tokenizer() {
         .expect("tokenizer.ggml.model");
     g[at + 3] = b'3';
     assert_eq!(open(g).err(), Some(Error::Unsupported));
+}
+
+/// A model this engine can't run: another architecture's keys.
+#[test]
+fn unsupported_architecture() {
+    let mut g = GGUF.to_vec();
+    let at = g
+        .windows(5)
+        .position(|w| w == b"llama")
+        .expect("general.architecture");
+    g[at + 4] = b'b';
+    assert_eq!(open(g).err(), Some(Error::Unsupported));
+}
+
+#[test]
+fn bad_address() {
+    assert_eq!(Address::parse("abc-w"), Err(Error::Address('w')));
+}
+
+/// Starting again part way through drops what was under way: the same as starting fresh.
+#[test]
+fn restart() {
+    let m = model();
+    let a = addresses(2, 40);
+    let alone = decode(&mut m.decoder(256).unwrap(), &a[1]);
+    let mut dec = m.decoder(256).unwrap();
+    dec.start(Address::parse(&a[0]).unwrap());
+    for _ in 0..3 {
+        dec.next().unwrap();
+    }
+    assert_eq!(decode(&mut dec, &a[1]), alone);
+
+    let found = find(&*m, 256, TEXT, usize::MAX);
+    let mut enc = m.encoder(256).unwrap();
+    enc.start("Another text, left half done.").unwrap();
+    assert_eq!(enc.step(2), None);
+    let steps = enc.start(TEXT).unwrap();
+    assert_eq!(enc.progress(), (0, steps));
+    // A step of 0 is a step of 1.
+    assert_eq!(enc.step(0), None);
+    assert_eq!(enc.progress(), (1, steps));
+    let again = loop {
+        if let Some(f) = enc.step(5) {
+            break f;
+        }
+    };
+    assert_eq!(again, found);
 }
 
 #[test]
