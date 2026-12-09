@@ -10,7 +10,7 @@ use core::fmt::{self, Write};
 
 use num_bigint::BigUint;
 
-use crate::{Fnv, math::dexp};
+use crate::{Error, Fnv, math::dexp};
 
 /// The most a frequency table adds up to: 2²⁴.
 pub const FREQ_TOTAL: u32 = 1 << 24;
@@ -259,29 +259,16 @@ pub struct Address {
     n: u64,
 }
 
-/// A character that is neither an address character nor a separator.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct BadChar(pub char);
-
-impl fmt::Display for BadChar {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        write!(
-            f,
-            "\"{}\" is not an address character (use 0-9, a-v)",
-            self.0
-        )
-    }
-}
-
 impl Address {
     /// Reads an address: `0-9a-v` in either case; whitespace and `- . : /` are skipped.
-    pub fn parse(s: &str) -> Result<Address, BadChar> {
+    /// [`Error::Address`] with the first other character.
+    pub fn parse(s: &str) -> Result<Address, Error> {
         let mut digits = Vec::with_capacity(s.len());
         for c in s.chars() {
             if c.is_whitespace() || "-.:/".contains(c) {
                 continue;
             }
-            digits.push(c.to_digit(32).ok_or(BadChar(c))? as u8);
+            digits.push(c.to_digit(32).ok_or(Error::Address(c))? as u8);
         }
         let n = 5 * digits.len() as u64;
         // `from_radix_be` reads no digits as None, not zero.

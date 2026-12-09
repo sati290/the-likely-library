@@ -35,7 +35,7 @@ pub mod tokenizer;
 mod tokenizer;
 
 pub use codec::{CAP, Decoder, EOT, Encoder, End, Found, Token};
-pub use coder::{Address, BadChar};
+pub use coder::Address;
 pub use error::Error;
 pub use load::{Loader, ModelFile};
 #[cfg(feature = "validation")]
