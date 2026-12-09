@@ -1,5 +1,5 @@
 //! The streaming load (`Load`): bytes and SHA-256 whatever the chunks, and its errors
-//! (docs/spec/validation.md#tests).
+//! (docs/architecture.md#validation).
 
 use likely_engine::{Error, Load, Loaded, open};
 

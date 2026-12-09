@@ -19,5 +19,5 @@ tokens per forward pass.
   that dominates near the cap, but a batched kernel would change the order of its sums or need
   its own proof of equality; token by token it reuses the one-token kernels unchanged.
 
-**Evidence:** [records/poc.md](../records/poc.md),
-[records/batched-prefill.md](../records/batched-prefill.md)
+**Evidence:** [research/poc.md](../research/poc.md),
+[research/batched-prefill.md](../research/batched-prefill.md)

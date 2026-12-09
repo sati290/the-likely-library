@@ -1,5 +1,5 @@
-//! The Q8_0 forward pass: a batch of tokens per call (one, unless finding), the KV cache appended in place (docs/spec/engine.md#forward-pass,
-//! docs/spec/engine.md#kv-cache).
+//! The Q8_0 forward pass: a batch of tokens per call (one, unless finding), the KV cache appended in place (docs/decisions/0010-batching-safe.md,
+//! docs/decisions/0021-kv-cache-in-place.md).
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -49,7 +49,7 @@ fn kv_at(c: &Config, max_ctx: usize, layer: usize, which: usize, head: usize, t:
 
 impl Q8Weights<'_> {
     /// A batch of tokens at the next positions, each as a one-token step would run it
-    /// (docs/spec/editions.md#determinism-rules): every row-wise operation per token, the matrix
+    /// (docs/architecture.md#determinism): every row-wise operation per token, the matrix
     /// multiplies batched, attention token by token after the batch's K and V are stored. Returns
     /// each token's logits, one row per token. `trace` sees the intermediate tensors, every token's
     /// rows (a no-op closure for [`State::step_batch`], which compiles away).
@@ -266,7 +266,7 @@ impl State for Q8State<'_> {
     }
 
     /// The intermediate tensors under their llama.cpp names (`attn_norm`, `Qcur`, …, `l_out`), in
-    /// the order llama.cpp computes them (docs/spec/validation.md).
+    /// the order llama.cpp computes them (docs/architecture.md#validation).
     #[cfg(feature = "validation")]
     fn step_traced(
         &mut self,

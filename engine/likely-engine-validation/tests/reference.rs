@@ -1,5 +1,5 @@
-//! The engine against llama.cpp: the spike's criteria 1–3 (docs/records/engine-spike.md#criteria)
-//! on fewer tokens, as regression tests (docs/spec/validation.md#tests). Local only (`test =
+//! The engine against llama.cpp: the spike's criteria 1–3 (docs/research/engine-spike.md#criteria)
+//! on fewer tokens, as regression tests (docs/architecture.md#validation). Local only (`test =
 //! false`: run with `--test reference`), since they need what only exists locally: llama.cpp's
 //! dumps and traces (`tools/reference.py tokens`, `logits`, `trace`) in `.cache/reference/` or
 //! `$LIKELY_REFERENCE`, and the F32 GGUF (`tools/weights.py build`) in `.cache/weights/` or

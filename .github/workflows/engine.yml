@@ -1,6 +1,6 @@
 # The engine's build, lints and tests (engine/README.md#building-and-testing), including the drift
 # check: the real-model tests, on the dev edition's 135M Q8_0 GGUF from R2, cached, all but the
-# 4,096-step logit fingerprint (docs/spec/validation.md#tests). Not likely-engine-validation's
+# 4,096-step logit fingerprint (docs/architecture.md#validation). Not likely-engine-validation's
 # `reference` tests, which need llama.cpp's files (`test = false`).
 name: engine
 

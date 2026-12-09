@@ -3,7 +3,7 @@ The Likely Library: third-party notices
 The Likely Library's own code is dual-licensed under MIT OR Apache-2.0 (see LICENSE-MIT and
 LICENSE-APACHE). It uses or ships the following third-party works under their own licenses.
 
-This file is checked against what actually ships before launch (docs/ROADMAP.md, phase 8).
+This file is checked against what actually ships before launch (docs/roadmap.md, phase 8).
 
 
 Model weights
@@ -20,7 +20,7 @@ Fonts
 -----
 
 Used by the UI reference in docs/ui/. They will be bundled unmodified when the app is built
-(docs/ROADMAP.md, phase 7). Check each Reserved Font Name before subsetting.
+(docs/roadmap.md, phase 7). Check each Reserved Font Name before subsetting.
 
 VT323, by Peter Hull
   License: SIL Open Font License 1.1

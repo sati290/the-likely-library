@@ -11,4 +11,4 @@ Status: superseded by [0037](0037-one-thread.md) · Topic: engine · Supersedes:
   every edition.
 - The POC's 4 threads gave no real gain (48.6 vs 43.7 tok/s on page 1).
 
-**Evidence:** [records/engine-spike.md](../records/engine-spike.md), [records/poc.md](../records/poc.md)
+**Evidence:** [research/engine-spike.md](../research/engine-spike.md), [research/poc.md](../research/poc.md)

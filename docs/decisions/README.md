@@ -1,18 +1,18 @@
 # Decisions
 
 Architecture decision records: why each choice was made and what was rejected. Read the ones for
-the topic you're changing; the specs link each from the section it shapes.
+the topic you're changing; architecture.md and the code link the ones that shape them.
 
 ## Rules
 
 - One file per decision, `NNNN-short-slug.md`, numbered in creation order, from
   [TEMPLATE.md](TEMPLATE.md), and a row in the table below.
-- Status is one of: proposed, accepted, superseded. The choices behind a planned spec section are
+- Status is one of: proposed, accepted, superseded. The choices behind planned work are
   proposed, and accepted once built.
 - An accepted ADR isn't rewritten. A change of mind gets a new ADR that supersedes it, and the old
   one changes only its status line. Before `v1`, small corrections may still be made in place.
 - A rejected idea with no ADR of its own goes under the closest ADR's **Rejected** list.
-- Measurements stay in [records/](../records/README.md); an ADR states the decided value and links
+- Measurements stay in [research/README.md](../research/README.md); an ADR states the decided value and links
   the evidence.
 
 ## Index

@@ -26,7 +26,7 @@ INLINE_CODE = re.compile(r"`[^`\n]*`")
 # (not footnotes, `[^1]: text`).
 INLINE_LINK = re.compile(r"\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
 REF_LINK = re.compile(r"^\s*\[(?!\^)[^\]]+\]:\s*<?(\S+?)>?(?:\s|$)", re.M)
-# A repo path to a Markdown file cited outside Markdown, e.g. docs/spec/engine.md#kv-cache.
+# A repo path to a Markdown file cited outside Markdown, e.g. docs/architecture.md#determinism.
 CITED = re.compile(r"(?<![\w./-])((?:[\w.-]+/)+[\w.-]+\.md)(#[\w-]+)?")
 # ATX (`## Title`) and setext (`Title` over a line of = or -) headings.
 HEADING = re.compile(

@@ -2,25 +2,30 @@
 
 A library of every possible text, where an address is an arithmetic-coded point and its length follows a language model's probabilities.
 
-For anything that crosses components, read [docs/spec/overview.md](docs/spec/overview.md) first.
+## Non-negotiables
+
+- Never change the numerics casually: a different operation order re-addresses every document. Keep the [determinism rules](docs/architecture.md#determinism); an intended change updates the golden fingerprints in the same commit.
+- No numerics outside the engine, none in TypeScript ([0011](docs/decisions/0011-no-numerics-in-typescript.md)).
+- No `unsafe` and one thread in the engine ([0035](docs/decisions/0035-no-unsafe-engine.md), [0037](docs/decisions/0037-one-thread.md)); `#![forbid(unsafe_code)]` enforces the first.
+- R2's URL and keys stay out of the repo ([0029](docs/decisions/0029-r2-url-out-of-repo.md)).
+
+## Where things are
+
+- [docs/architecture.md](docs/architecture.md): principles, the library, components, contracts, determinism, editions. Read it before anything that crosses components.
+- [docs/roadmap.md](docs/roadmap.md): phases and status. Active work starts at `docs/specs/<id>/tasks.md` ([docs/specs/](docs/specs/README.md)).
+- [docs/decisions/](docs/decisions/README.md): why, and what was rejected. Check before choosing a library or pattern; propose a new ADR rather than contradicting one.
+- [docs/research/](docs/research/README.md): measurements behind decisions. Read a study only when its decision is questioned.
+- [docs/ui/](docs/ui/README.md): the UI spec and the CSS/JS to reuse.
+- Commands: the `README.md` next to the code ([engine/](engine/README.md), [tools/](tools/README.md)). How the code works: its own doc comments.
 
 ## Docs rules
 
-- Each docs folder's `README.md` is its index: one line per file saying when to read it. Open the index before reading further.
-- Update docs in the same PR as the change they describe.
-- One home for each fact, so link instead of repeating:
-  - how things work, built and planned: [docs/spec/](docs/spec/README.md)
-  - why, and what was rejected: [docs/decisions/](docs/decisions/README.md)
-  - status and what's next: [docs/ROADMAP.md](docs/ROADMAP.md)
-  - the UI spec: [docs/ui/](docs/ui/README.md)
-  - measurements and finished work: [docs/records/](docs/records/README.md)
-  - commands: the `README.md` next to the code they run.
-- A decision gets a new ADR in `docs/decisions/`, copied from [TEMPLATE.md](docs/decisions/TEMPLATE.md) and added to the index. Don't rewrite an accepted ADR; supersede it with a new one. A rejected idea with no ADR of its own goes under the closest ADR's **Rejected** list.
-- Specs describe what is built and what is planned, with no rationale. A section not built yet starts with `Status: planned (Phase N)`; when it's built, drop the marker and make the text match the code.
-- Update `docs/spec/overview.md` when a component or a contract between components is added, removed or rewired.
-- When a phase is finished, move its checklist from `docs/ROADMAP.md` to `docs/records/phases.md`.
-- Every docs file starts with a one- or two-line header and is listed, with when to read it, in its folder's `README.md`. Keep files under about 200 lines (raw data in `docs/records/` excepted) and headings stable.
-- Cross-reference with links (`[spec/engine.md#kv-cache](…)`), not prose. Code comments cite paths like `docs/spec/engine.md#kv-cache`.
+- One home for each fact; link instead of repeating. Each docs folder's `README.md` is its index, one line per file.
+- Update docs in the same PR as the change they describe. Nothing is kept "for reference": git is the archive.
+- `docs/architecture.md` holds only what crosses components or must stay true: contracts, rules, the edition. Not built yet: mark it `Status: planned (Phase N)`.
+- Work spanning several PRs gets a temporary folder in `docs/specs/`, deleted in the PR that finishes it, after its lasting content has moved to tests, ADRs, `architecture.md` or `research/` ([workflow](docs/specs/README.md#workflow)).
+- A decision gets a new ADR from [TEMPLATE.md](docs/decisions/TEMPLATE.md), added to the index. Don't rewrite an accepted ADR; supersede it.
+- Keep files under about 200 lines (raw data excepted) and headings stable. Code comments cite paths like `docs/architecture.md#determinism`. `python tools/check_docs.py` checks links and indexes.
 
 ## Git
 

@@ -1,8 +1,8 @@
-//! Documents and their addresses (docs/spec/engine.md#api): a [`Decoder`] turns an address into its
+//! Documents and their addresses (docs/architecture.md#contracts): a [`Decoder`] turns an address into its
 //! document and an [`Encoder`] a text into its address, one token per step. Each is made by a
 //! model and owns everything it uses (its state, the tokenizer, its cap), so any number of them
 //! can run, interleaved or on several threads, and none affects another. The document rules
-//! (docs/spec/library.md#mapping) live here, so every caller shares them.
+//! (docs/architecture.md#mapping) live here, so every caller shares them.
 
 mod decoder;
 mod encoder;
@@ -44,7 +44,7 @@ pub struct Found {
     pub address: Address,
     /// Its tokens, end-of-text not counted.
     pub tokens: usize,
-    /// Whether bytes no token has were left out (docs/spec/library.md#mapping): the address is then the
+    /// Whether bytes no token has were left out (docs/architecture.md#mapping): the address is then the
     /// text's without them.
     pub dropped: bool,
 }

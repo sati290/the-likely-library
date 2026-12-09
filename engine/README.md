@@ -1,7 +1,7 @@
 # Engine
 
-The Rust engine: how to build and test it, and the bench page. How it works:
-[docs/spec/engine.md](../docs/spec/engine.md).
+The Rust engine: how to build and test it, and the bench page. How it works: the code's doc
+comments, and [docs/architecture.md](../docs/architecture.md) for the big picture.
 
 ## Building and testing
 
@@ -50,7 +50,7 @@ commit.
 ### Against llama.cpp (local only)
 
 `likely-engine-validation`'s `reference` tests check the engine against llama.cpp: the spike's
-criteria ([docs/spec/validation.md#tests](../docs/spec/validation.md#tests)). Not in a plain
+criteria ([docs/architecture.md#validation](../docs/architecture.md#validation)). Not in a plain
 `cargo test` (`test = false`), since they need files only made locally, from the repo's root:
 `python tools/weights.py build` (the F32 GGUF), then `python tools/reference.py tokens`, `logits`
 and `trace` (the last runs `likely trace`, so build the CLI first). About 4 minutes:

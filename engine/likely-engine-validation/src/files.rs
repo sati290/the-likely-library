@@ -1,6 +1,6 @@
 //! The files the tools read: a GGUF, streamed in, and the reference files, all `.npy`: a slice's
 //! tokens, and dumps of llama.cpp's logits with their input tokens. Written by
-//! `tools/reference.py`; layouts in docs/spec/validation.md#tools. The reader takes only what those
+//! `tools/reference.py`; layouts in tools/reference.py. The reader takes only what those
 //! are: little-endian `<i4` or `<f4`, C order (why not a crate:
 //! docs/decisions/0025-own-code-vs-crates.md).
 
@@ -14,7 +14,7 @@ fn read(path: &str) -> Result<Vec<u8>, String> {
     fs::read(path).map_err(|e| format!("{path}: {e}"))
 }
 
-/// Streams a GGUF into one buffer, hashing it on the way (docs/spec/model.md#gguf), in 1 MiB reads
+/// Streams a GGUF into one buffer, hashing it on the way (docs/decisions/0036-load-caller-buffer.md), in 1 MiB reads
 /// (as `testdata/weights.rs` does), each hashed while still in cache. A pipe or a device has no
 /// length up front, so it is read whole first and loaded in one chunk.
 pub fn load(path: &str) -> Result<Loaded, String> {

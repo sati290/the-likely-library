@@ -1,5 +1,5 @@
 //! [`Load`]: the GGUF streamed into one buffer allocated up front, hashed with SHA-256 on the way
-//! (docs/spec/model.md#gguf).
+//! (docs/decisions/0036-load-caller-buffer.md).
 
 use alloc::string::String;
 use alloc::vec::Vec;

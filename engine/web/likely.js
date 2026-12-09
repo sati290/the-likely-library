@@ -2,7 +2,7 @@
 // (likely-wasm); Phase 3 replaces this with wasm-bindgen and a worker.
 
 // The GGUF, `len` bytes, comes as a stream of Uint8Arrays (a fetch body, a file's `readable`),
-// written straight into WASM memory and hashed there (docs/spec/model.md#gguf).
+// written straight into WASM memory and hashed there (docs/decisions/0036-load-caller-buffer.md).
 // `batch`: the most tokens `prefill` may run at once.
 export async function loadEngine(wasmBytes, gguf, len, maxCtx, batch = 1) {
   const { instance } = await WebAssembly.instantiate(wasmBytes, {});

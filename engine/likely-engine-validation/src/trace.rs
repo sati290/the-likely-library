@@ -1,4 +1,4 @@
-//! Token 0's intermediate tensors (docs/spec/validation.md#tools): ours from the Q8_0 path
+//! Token 0's intermediate tensors (docs/architecture.md#validation): ours from the Q8_0 path
 //! (`State::step_traced`), llama.cpp's from its eval callback (`tools/reference.py trace`), under
 //! llama.cpp's names (`attn_norm-0` … `l_out-29`), compared tensor by tensor.
 //!
@@ -129,7 +129,7 @@ fn scaled(x: &[f32]) -> Vec<f32> {
 }
 
 /// Two values before rounding sit on either side of the same half, within `1e-3` of it (in Q8_0's
-/// units): a rounding that a last-bit difference can flip (docs/records/engine-spike.md#criteria).
+/// units): a rounding that a last-bit difference can flip (docs/research/engine-spike.md#criteria).
 pub fn is_near_tie((a, b): (f32, f32)) -> bool {
     let half = a.floor() + 0.5;
     (a - half).abs() < 1e-3 && (b - half).abs() < 1e-3

@@ -1,4 +1,4 @@
-//! Two runs' logits compared position by position (docs/spec/validation.md#tools): max and mean
+//! Two runs' logits compared position by position (docs/architecture.md#validation): max and mean
 //! |Δlogit|, KL divergence, top-1 and top-5 agreement, and where top-1 differs, whether it's a
 //! near-tie.
 
@@ -32,7 +32,7 @@ pub struct Disagreement {
 
 impl Disagreement {
     /// The two runs' logits differ there by more than the reference's margin, so either could
-    /// come first (docs/records/engine-spike.md#criteria).
+    /// come first (docs/research/engine-spike.md#criteria).
     pub fn is_near_tie(&self) -> bool {
         self.gap < self.max_delta
     }

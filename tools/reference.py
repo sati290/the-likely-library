@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""llama.cpp reference dumps for the engine (Phase 1, docs/spec/validation.md).
+"""llama.cpp reference dumps for the engine (Phase 1, docs/architecture.md#validation).
 
     python tools/reference.py tokens                 each corpus slice's tokens, as llama-perplexity
                                                      tokenizes them (for `likely ppl`)
@@ -21,9 +21,14 @@ llama.cpp (since v1.1.1's base) rotates Q, K and V by a 64 × 64 Hadamard matrix
 KV cache, and the attention output back. Our engine doesn't, so the dumps turn it off
 (LLAMA_ATTN_ROT_DISABLE=1); --rot leaves it on, as measure.py ran, into files tagged `.rot`.
 
-Files, in .cache/reference/: <slice>.tokens.npy and, per GGUF and slice, <dump>.inputs.npy and
-<dump>.logits.npy (docs/spec/validation.md#tools); token0.trace (ours) and token0.llama.trace
-(llama.cpp's), in `likely trace`'s format. `tiny` writes engine/testdata/tiny.n32.*.
+Files, in .cache/reference/, all .npy (numpy.save; docs/decisions/0023-npy-reference-files.md):
+- <slice>.tokens.npy: the slice's token ids, int32, [count].
+- <GGUF tag>.<slice>.n<N>[.rot].inputs.npy: the n input ids, int32, [n]: token 0, then the slice's
+  first n - 1 tokens.
+- <GGUF tag>.<slice>.n<N>[.rot].logits.npy: llama.cpp's logits, float32, [n, vocab], row i the
+  logits after input i.
+And token0.trace (ours) and token0.llama.trace (llama.cpp's), in `likely trace`'s format (per
+tensor: u32 name length, the name, u32 count, the f32s). `tiny` writes engine/testdata/tiny.n32.*.
 """
 
 import argparse

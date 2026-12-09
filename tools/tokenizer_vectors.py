@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test vectors for the engine's tokenizer (docs/spec/validation.md#tokenizer-vectors).
+"""Test vectors for the engine's tokenizer (docs/architecture.md#validation).
 
     python tools/tokenizer_vectors.py
 

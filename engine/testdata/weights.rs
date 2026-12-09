@@ -44,7 +44,7 @@ fn default_path() -> PathBuf {
     root.join(".cache/weights/SmolLM2-135M-Q8_0.gguf")
 }
 
-/// Streamed in (docs/spec/model.md#gguf), in 1 MiB reads: wasmtime 51 fails one read of
+/// Streamed in (docs/decisions/0036-load-caller-buffer.md), in 1 MiB reads: wasmtime 51 fails one read of
 /// the whole file (WASI errno 48, `Out of memory`).
 fn load(path: &std::path::Path) -> Result<likely_engine::Loaded, String> {
     use std::io::Read;
