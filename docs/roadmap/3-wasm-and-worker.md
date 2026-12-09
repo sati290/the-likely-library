@@ -11,8 +11,10 @@ the gate is **cross-browser identical**, since an address must open the same doc
 - [ ] **The worker** on the `wasm-bindgen` build of the engine without the `validation` feature,
   with a pull-based protocol: `load` (progress), `open(addr)`, `next` (streams `{bytes, bits}` per
   token), `stop`, `find(text)`, `selftest`. The UI thread never blocks.
-- [ ] **The WASM API finalized:** `likely-wasm`'s raw `extern "C"` exports (the spike's, for the
-  bench page and `engine/web/run.js`) replaced or retired.
+- [ ] **The WASM API finalized:** `likely-wasm`'s raw `extern "C"` exports (the spike's) replaced
+  by the `wasm-bindgen` API, and their only users, the bench page and the Deno runner
+  (`engine/web/`), deleted rather than ported, along with their sections in
+  [engine/README.md](../../engine/README.md).
 - [ ] **Memory** ([0043](../decisions/0043-memory-200-to-300-mb.md)): one KV slot, retrieved text
   kept, everything allocated once at load, the download streamed into it; a device that can't
   afford it fails on the boot screen.
@@ -22,8 +24,7 @@ the gate is **cross-browser identical**, since an address must open the same doc
 
 ## To decide
 
-- **The bench page and `run.js`:** whether they move to a `validation` build of the `wasm-bindgen`
-  API or go.
+Nothing open.
 
 ## Notes
 
