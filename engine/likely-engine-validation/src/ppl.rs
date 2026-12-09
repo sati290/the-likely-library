@@ -1,4 +1,4 @@
-//! Bits per token as `llama-perplexity` computes them (docs/spec/validation.md#tools): chunks of
+//! Bits per token as `llama-perplexity` computes them (docs/architecture.md#validation): chunks of
 //! `n_ctx` tokens, the first replaced by BOS if the tokenizer adds one
 //! (`tokenizer.ggml.add_bos_token`; required, since llama.cpp's default depends on the tokenizer),
 //! the second half of each chunk scored.

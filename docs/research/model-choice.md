@@ -1,6 +1,6 @@
 # Model and quantization: the measurements
 
-Phase 0.5's comparison of the candidate GGUFs ([phases.md](phases.md), *0.5*). The decision, **135M Q8_0 at
+Phase 0.5's comparison of the candidate GGUFs. The decision, **135M Q8_0 at
 context 4,096**, and its reasons are in [0014](../decisions/0014-smollm2-135m-q8-0.md); this file holds the numbers behind it and how
 they were made. Measured 2026-12-04/05.
 
@@ -36,7 +36,7 @@ blocks of 32 like Q4_0 and Q8_0, so it fits any row size.
   llama.cpp's C API in our own code: `llama-completion` can't start a document at token 0 (it
   stops at once when the prompt ends in end-of-text).
 - **Memory:** the GGUF's size plus one Q8_0 KV slot at 4,096 tokens (34 bytes per 32 values, K
-  and V, every layer). Before scratch buffers ([spec/engine.md#memory](../spec/engine.md#memory)).
+  and V, every layer). Before scratch buffers.
 
 ## Results
 
@@ -124,7 +124,7 @@ Eight per GGUF (seeds 11–18), up to 4,096 tokens, Q8_0 KV. Bits per token over
 ## What the numbers say
 
 - **Q8_0 KV is free:** at most +0.002 bits/token against f16, on every GGUF and slice. The int8
-  KV cache ([spec/engine.md#memory](../spec/engine.md#memory)) holds. These runs had llama.cpp's KV rotation on (found in
+  KV cache holds. These runs had llama.cpp's KV rotation on (found in
   Phase 1); without it, as our engine runs, the difference is negligible ([0016](../decisions/0016-ggml-quantization-no-kv-rotation.md)).
 - **Q8_0 weights are as good as f32:** +0.005 bits/token on both models.
 - **Q4_0 is expensive, Q5_0 is not:** against Q8_0, Q4_0 costs +0.33 bits/token on 135M (+10%)
@@ -165,7 +165,7 @@ Eight per GGUF (seeds 11–18), up to 4,096 tokens, Q8_0 KV. Bits per token over
 - **Speed:** needs the engine (Phase 1). Reading every weight once per token bounds it, so it
   scales roughly with the GGUF: by the roadmap's estimate (10–15 ms/token for 145 MB), about 18–28
   ms/token for 360M Q5_0 and 27–40 for 360M Q8_0, one thread, before attention.
-- **The memory budget:** set after the choice at 200 MB peak, scratch included ([0026](../decisions/0026-memory-budget.md)). Peak here is before scratch buffers.
+- **The memory budget:** set after the choice at 200 MB peak, scratch included. Peak here is before scratch buffers.
 - **Download size:** every visitor downloads the weights once: 145 MB (135M Q8_0), 268 MB (360M
   Q5_0), 386 MB (360M Q8_0).
 - **Engine cost:** a Q8_0 file needs one weight kernel; Q5_0 and Q4_0 files need their own plus

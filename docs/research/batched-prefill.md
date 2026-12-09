@@ -1,6 +1,6 @@
 # Batched prefill: measurements
 
-Phase 2's batched prefill for find ([spec/engine.md#forward-pass](../spec/engine.md#forward-pass)):
+Phase 2's batched prefill for find ([0010](../decisions/0010-batching-safe.md)):
 ms/token against batch size, which set the encoder's batch of 16 and the tile size.
 
 ## Setup (2026-12-08)
@@ -12,7 +12,7 @@ tokens run in batches of the given size, after filling the KV cache to the given
 - **Native, scalar:** `likely bench --batch …`, on 1 and 4 threads.
 
 Batched logits equal one-token steps bit for bit in every build
-([spec/validation.md#tests](../spec/validation.md#tests)), so these figures are speed alone.
+([0010](../decisions/0010-batching-safe.md)), so these figures are speed alone.
 
 ## WASM, SIMD128, one thread
 
@@ -55,4 +55,4 @@ The four-thread figures vary by up to 50% between runs on this machine (batch 1 
 
 Per token in the batch, 135M: 229,072 bytes, of which 196,608 are its logits (49,152 × f32); the
 rest is the activations and their quantized copies. A batch of 16 takes 3.67 MB, inside the ~5 MB
-the budget leaves ([0026](../decisions/0026-memory-budget.md)); 24 would take 5.5 MB.
+the budget leaves; 24 would take 5.5 MB.

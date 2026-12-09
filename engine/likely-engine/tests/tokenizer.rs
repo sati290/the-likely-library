@@ -1,5 +1,5 @@
 //! The tokenizer on SmolLM2-135M's vocabulary against HF `tokenizers`: `tokenizer_vectors.txt`,
-//! from `tools/tokenizer_vectors.py` (docs/spec/validation.md#tokenizer-vectors). Needs the dev edition's Q8_0
+//! from `tools/tokenizer_vectors.py` (docs/architecture.md#validation). Needs the dev edition's Q8_0
 //! GGUF (`testdata/weights.rs`), so the tests are ignored by default (engine/README.md).
 
 use std::sync::OnceLock;

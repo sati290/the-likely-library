@@ -2,7 +2,7 @@
 //! (`engine/web/`). One model and one state per instance, single-threaded. Phase 3 replaces this with
 //! `wasm-bindgen` and the worker.
 //!
-//! Protocol: the GGUF is streamed in (docs/spec/model.md#gguf): `begin(len)` allocates
+//! Protocol: the GGUF is streamed in (docs/decisions/0036-load-caller-buffer.md): `begin(len)` allocates
 //! its buffer and returns where it is, then after each chunk written there in order `filled(n)`
 //! hashes it; then
 //! `load(max_ctx, batch)` parses it and allocates the KV cache and scratch for `batch` tokens at

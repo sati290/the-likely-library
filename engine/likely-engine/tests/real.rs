@@ -1,6 +1,6 @@
 //! The API on the dev edition's 135M Q8_0 GGUF (`testdata/weights.rs`): golden coder
 //! fingerprints, round trips through find and decode, and batched logits
-//! (docs/spec/validation.md#tests); the logit fingerprints are likely-engine-validation's. Ignored
+//! (docs/architecture.md#validation); the logit fingerprints are likely-engine-validation's. Ignored
 //! by default, as they need the download; CI runs them natively and under wasmtime, as the drift
 //! check.
 
@@ -15,7 +15,7 @@ mod weights;
 use codec::{TEXT, decode, find};
 
 /// Two fixed addresses decoded at a cap: tokens, end and coder fingerprint. They change only with
-/// the engine's numerics (then it's a new edition, docs/spec/editions.md#what-an-edition-is), the
+/// the engine's numerics (then it's a new edition, docs/architecture.md#editions), the
 /// coder or the weights. The first is a text's (`likely encode`); random
 /// addresses run to the cap, as the second does.
 const CODER: [(&str, usize, usize, End, u32); 2] = [

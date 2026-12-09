@@ -1,4 +1,4 @@
-# The engine's tests under a WASM runtime (docs/spec/validation.md): wasmtime, pinned as in engine/README.md.
+# The engine's tests under a WASM runtime (docs/architecture.md#validation): wasmtime, pinned as in engine/README.md.
 # `--dir`: the repo's root, for the real-model tests' GGUF (testdata/weights.rs).
 [target.wasm32-wasip1]
 runner = ["wasmtime", "--dir=../.."]

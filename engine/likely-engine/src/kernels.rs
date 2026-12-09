@@ -1,4 +1,4 @@
-//! The kernels, in the operation order of docs/spec/engine.md#kernels-and-operation-order. Each SIMD kernel
+//! The kernels. Each documents its fixed operation order (docs/architecture.md#determinism). Each SIMD kernel
 //! (WASM SIMD128, `simd` below) does the same float operations lane by lane as its scalar
 //! version in [`scalar`], so the two give the same bits; integer sums are exact in any order.
 
@@ -97,7 +97,7 @@ const TILE_BYTES: usize = 32 * 1024;
 /// rows and `x` the tokens' quantized rows one after another: a matvec per token, but a tile of
 /// rows at a time, every token through each tile, so the weights are read once per batch. Each
 /// value is [`matvec_rows`]'s, so the bits don't depend on the batch
-/// (docs/spec/editions.md#determinism-rules).
+/// (docs/architecture.md#determinism).
 pub fn matmul(w: &[u8], rows: usize, x: &Q8Vec, n: usize, out: &mut [f32]) {
     let tile = if n == 1 {
         rows
@@ -492,7 +492,7 @@ mod tests {
     }
 
     // The SIMD kernels against `scalar`: natively both sides are scalar; under a WASM runtime
-    // with simd128 (docs/spec/validation.md#tests) this compares the real thing.
+    // with simd128 (docs/architecture.md#validation) this compares the real thing.
 
     #[test]
     fn matvec_rows_matches_scalar() {

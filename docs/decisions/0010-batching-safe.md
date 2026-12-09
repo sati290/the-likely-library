@@ -12,12 +12,12 @@ tokens per forward pass.
 - With per-row quantization a batched matrix multiply only reuses each weight row, and attention
   reads the same quantized bytes a one-token step reads. A test checks it bit for bit.
 - 16 tokens per batch makes find 1.6–3× faster in WASM; more gains under 5% and doesn't fit
-  the scratch left by the memory budget ([0026](0026-memory-budget.md)).
+  the scratch left by the memory budget.
 
 **Rejected:**
 - **Batched attention** (a batch's queries against the cache together): attention is the part
   that dominates near the cap, but a batched kernel would change the order of its sums or need
   its own proof of equality; token by token it reuses the one-token kernels unchanged.
 
-**Evidence:** [records/poc.md](../records/poc.md),
-[records/batched-prefill.md](../records/batched-prefill.md)
+**Evidence:** [research/poc.md](../research/poc.md),
+[research/batched-prefill.md](../research/batched-prefill.md)

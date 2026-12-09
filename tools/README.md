@@ -74,7 +74,7 @@ each file pinned by an immutable URL and its SHA-256, downloaded once into `.cac
     unrelated document, which a library document never does.
 
   Large steps between contexts are real; differences of a few hundredths of a bit per token are
-  within these effects ([model-choice.md](../docs/records/model-choice.md#bits-per-token-by-context)). Cost by position from
+  within these effects ([model-choice.md](../docs/research/model-choice.md#bits-per-token-by-context)). Cost by position from
   token 0, within each document, would need a measurement of its own.
 - **Samples** start from token 0, as every document does, and draw at temperature 1 with nothing
   else (no top-k, top-p or penalties). `llama-completion` can't do that (it stops at once on a
@@ -91,7 +91,7 @@ run again; a changed one is. A full report takes a few hours on a desktop CPU, n
 
 ## `reference.py`: llama.cpp reference dumps for the engine (Phase 1)
 
-What the engine is checked against ([spec/validation.md](../docs/spec/validation.md#tools)), from the same pinned
+What the engine is checked against ([architecture.md#validation](../docs/architecture.md#validation)), from the same pinned
 `llama.dll` that `measure.py` drives, into `.cache/reference/`:
 
 ```sh
@@ -101,7 +101,7 @@ python tools/reference.py trace                     # token 0 through llama.cpp 
 python tools/reference.py tiny                      # the tiny test model's golden logits, into engine/testdata/
 ```
 
-The files are `.npy` (layouts: [spec/validation.md](../docs/spec/validation.md#tools)). Then, from `engine/` after
+The files are `.npy` (layouts: `reference.py`'s docstring). Then, from `engine/` after
 `cargo build --release`: `likely logits GGUF X.logits.npy...`, `likely compare A.logits.npy
 B.logits.npy` and `likely ppl GGUF SLICE.tokens.npy` (`likely --help`).
 
@@ -120,12 +120,11 @@ python tools/tokenizer_vectors.py                   # engine/likely-engine/tests
 
 `unicode_tables.py` needs no venv; it downloads the pinned UCD files into `.cache/ucd/`.
 `tokenizer_vectors.py` needs the venv, the 135M source and its Q8_0 GGUF. Both outputs are
-committed; what they hold: [spec/model.md](../docs/spec/model.md#tokenizer).
+committed; what they hold: [0017](../docs/decisions/0017-own-tokenizer.md).
 
 ## `tiny.py`: the tiny test model
 
-Writes `engine/testdata/tiny.gguf`, the engine's test model (shape and what tests it:
-[spec/validation.md](../docs/spec/validation.md#tiny-test-model)), with gguf-py from `tools/.venv` (the version the pinned llama.cpp
+Writes `engine/testdata/tiny.gguf`, the engine's test model (its shape: `tiny.py`'s docstring), with gguf-py from `tools/.venv` (the version the pinned llama.cpp
 has), and prints its SHA-256. Random weights from Python's `random.Random` with a fixed seed, whose
 stream Python keeps stable, so a rerun writes the same bytes: `git status` shows no change. After
 changing it, rerun `reference.py tiny` and update the golden fingerprint in
@@ -139,7 +138,7 @@ python tools/tiny.py
 
 Runs `poc/coder.js`, the coder's independent oracle, on a synthetic model and writes
 `engine/likely-engine/tests/coder-vectors.json`, which `cargo test` checks the engine's coder
-against ([spec/validation.md](../docs/spec/validation.md#tests)). Needs [Deno](https://deno.com):
+against ([architecture.md#validation](../docs/architecture.md#validation)). Needs [Deno](https://deno.com):
 
 ```sh
 deno run --allow-read --allow-write tools/coder-vectors.js
@@ -200,8 +199,10 @@ to `likely-editions` and `likely-sources`); the locks stop it overwriting or del
 ## `check_docs.py`: links and indexes
 
 Checks the rules in [CLAUDE.md](../CLAUDE.md) that a script can: every relative Markdown link and
-`#anchor` resolves, every `docs/…md#anchor` cited in code or config resolves, and every file under
-`docs/` is listed in its folder's `README.md` (`CLAUDE.md` for `docs/` itself). Standard library
+`#anchor` resolves, every `docs/…md#anchor` cited in code or config resolves, no lasting doc links the roadmap except
+from a `Status: planned` marker, and every file under
+`docs/` is listed in its folder's `README.md` (`CLAUDE.md` for `docs/` itself, `docs/roadmap.md`
+for the briefs in `docs/roadmap/`). Standard library
 only; run it from anywhere, with any Python 3:
 
 ```sh

@@ -1,4 +1,4 @@
-# Pinned: an edition's engine build is part of the edition (docs/spec/editions.md#what-an-edition-is).
+# Pinned: an edition's engine build is part of the edition (docs/architecture.md#editions).
 [toolchain]
 channel = "1.98.0"
 targets = ["wasm32-unknown-unknown", "wasm32-wasip1"]

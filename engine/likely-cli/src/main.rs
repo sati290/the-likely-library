@@ -1,4 +1,4 @@
-//! `likely`: the engine's native command line (docs/spec/engine.md#crates, docs/spec/validation.md).
+//! `likely`: the engine's native command line (docs/architecture.md#components, docs/architecture.md#validation).
 
 #![forbid(unsafe_code)]
 

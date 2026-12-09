@@ -1,5 +1,5 @@
 //! The coder against `coder-vectors.json`, made by `tools/coder-vectors.js` from `poc/coder.js`
-//! (docs/spec/validation.md#tests), plus round trips. No model: the frequency tables come from the
+//! (docs/architecture.md#validation), plus round trips. No model: the frequency tables come from the
 //! script's synthetic model, rebuilt here bit for bit.
 
 use likely_engine::Fnv;

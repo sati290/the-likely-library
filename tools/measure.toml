@@ -1,4 +1,4 @@
-# What `tools/measure.py` measures the candidate GGUFs on (Phase 0.5, docs/ROADMAP.md).
+# What `tools/measure.py` measures the candidate GGUFs on (Phase 0.5; results: docs/research/model-choice.md).
 #
 # The corpus: three slices of different kinds of text, each file pinned to an immutable URL (a Hub
 # or GitHub commit) and its SHA-256. Probably all in SmolLM2's training data (Wikipedia,

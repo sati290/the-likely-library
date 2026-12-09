@@ -7,7 +7,7 @@ the SIMD kernels, threads through the new `Parallel`, and the zeroed load buffer
 
 The 135M Q8_0 GGUF (the dev edition's), on a Windows 11 desktop. *Before* is main at `a1f7c19`,
 *after* is this change. The two builds ran alternately, and each figure is the mean of 3–5 runs.
-Bits are unchanged in every build ([spec/validation.md#tests](../spec/validation.md#tests)), so
+Bits are unchanged in every build ([architecture.md#validation](../architecture.md#validation)), so
 these figures are speed alone. Single runs move by about 0.5 ms/token at depth 16 and by up to
 2 ms/token near the cap.
 

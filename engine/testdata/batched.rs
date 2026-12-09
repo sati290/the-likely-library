@@ -1,4 +1,4 @@
-//! Batched logits against one-token steps (docs/spec/editions.md#determinism-rules), shared by
+//! Batched logits against one-token steps (docs/architecture.md#determinism), shared by
 //! `tests/tiny.rs` and `tests/real.rs`.
 
 use likely_engine::Model;

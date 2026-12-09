@@ -27,7 +27,7 @@ pub struct Encoder<'a> {
 }
 
 impl<'a> Encoder<'a> {
-    /// Tokens per forward pass (docs/spec/engine.md#memory): scratch for this many tokens is
+    /// Tokens per forward pass (why 16: docs/research/batched-prefill.md): scratch for this many tokens is
     /// allocated with the encoder.
     pub const BATCH: usize = 16;
 

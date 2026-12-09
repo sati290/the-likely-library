@@ -16,7 +16,7 @@ pub trait State: Send + SealedState {
 
     /// Runs `tokens` (1 to [`State::batch`]) at the next positions and returns each one's logits,
     /// one row of `vocab` per token: bit for bit what [`State::step`] on each in turn returns
-    /// (docs/spec/editions.md#determinism-rules).
+    /// (docs/architecture.md#determinism).
     fn step_batch(&mut self, tokens: &[u32]) -> &[f32];
 
     /// Forgets the document: the next token is at position 0.

@@ -5,7 +5,9 @@
 Checks that:
 - every relative link in a Markdown file, and its #anchor, resolves;
 - every `path/to/file.md#anchor` cited in another tracked file (code comments, config) resolves;
-- every file under docs/ is listed in its folder's README.md (CLAUDE.md for docs/ itself).
+- no lasting doc links the roadmap or a brief, except from a `Status: planned` marker;
+- every file under docs/ is listed in its folder's README.md (CLAUDE.md for docs/ itself,
+  docs/roadmap.md for the briefs in docs/roadmap/).
 
 Prints one line per problem and exits 1 if there are any.
 """
@@ -26,7 +28,7 @@ INLINE_CODE = re.compile(r"`[^`\n]*`")
 # (not footnotes, `[^1]: text`).
 INLINE_LINK = re.compile(r"\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
 REF_LINK = re.compile(r"^\s*\[(?!\^)[^\]]+\]:\s*<?(\S+?)>?(?:\s|$)", re.M)
-# A repo path to a Markdown file cited outside Markdown, e.g. docs/spec/engine.md#kv-cache.
+# A repo path to a Markdown file cited outside Markdown, e.g. docs/architecture.md#determinism.
 CITED = re.compile(r"(?<![\w./-])((?:[\w.-]+/)+[\w.-]+\.md)(#[\w-]+)?")
 # ATX (`## Title`) and setext (`Title` over a line of = or -) headings.
 HEADING = re.compile(
@@ -113,10 +115,42 @@ def is_external(target):
     return re.match(r"^[a-z][a-z0-9+.-]*:", target, re.I) is not None or target.startswith("//")
 
 
+# The roadmap and its briefs are temporary: a lasting doc links them only from a `Status: planned`
+# marker. CLAUDE.md (the index), the roadmap's own files and other temporary docs may.
+ROADMAP = re.compile(r"^docs/roadmap(\.md$|/)")
+MAY_LINK_ROADMAP = re.compile(r"^(CLAUDE\.md|docs/roadmap\.md|docs/roadmap/|docs/ui/)")
+PLANNED = re.compile(r"Status: planned\W{0,4}$")
+
+
+def check_roadmap_links(path, problems):
+    if MAY_LINK_ROADMAP.match(path):
+        return
+    text = INLINE_CODE.sub("", FENCE.sub("", read(path)))
+
+    def into_roadmap(target):
+        if is_external(target):
+            return False
+        resolved = resolve(posixpath.dirname(path), unquote(target).partition("#")[0])
+        return bool(resolved) and ROADMAP.match(resolved)
+
+    for m in INLINE_LINK.finditer(text):
+        if not into_roadmap(m.group(1)):
+            continue
+        start = text.rfind("[", 0, m.start())  # the link text's opening bracket
+        before = text[max(start - 60, 0) : start if start >= 0 else m.start()]
+        if not PLANNED.search(before.rstrip().replace("\n", " ")):
+            problems.append(f"{path}: links the roadmap ({m.group(1)}) outside a `Status: planned` marker")
+    # A reference definition has no marker before it, so none may point into the roadmap.
+    for target in REF_LINK.findall(text):
+        if into_roadmap(target):
+            problems.append(f"{path}: links the roadmap ({target}) from a reference definition")
+
+
 def check_markdown(path, problems):
     for target in links(read(path)):
         if not is_external(target):
             check_target(path, target, problems)
+    check_roadmap_links(path, problems)
 
 
 def check_citations(path, top_dirs, problems):
@@ -149,7 +183,8 @@ def check_indexes(files, problems):
         folder, name = posixpath.split(path)
         if name == "README.md" and folder != "docs":
             continue
-        index = "CLAUDE.md" if folder == "docs" else f"{folder}/README.md"
+        # docs/ is indexed by CLAUDE.md, and the briefs in docs/roadmap/ by docs/roadmap.md.
+        index = {"docs": "CLAUDE.md", "docs/roadmap": "docs/roadmap.md"}.get(folder, f"{folder}/README.md")
         if index not in FILES:
             problems.append(f"{path}: its folder has no README.md index")
         elif path not in listed_paths(index):
