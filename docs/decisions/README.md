@@ -57,3 +57,4 @@ the topic you're changing; architecture.md and the code link the ones that shape
 | [0042](0042-failed-load-new-instance.md) | A failed load retries in a new WASM instance | engine | accepted |
 | [0043](0043-memory-200-to-300-mb.md) | Peak memory 200–300 MB, near the low end, allocated once | engine | accepted |
 | [0044](0044-wasm-simd128-only.md) | The browser's WASM is SIMD128 only, set in the repo | engine | accepted |
+| [0045](0045-app-typescript-vite.md) | The app: TypeScript + Vite, no UI framework | hosting | accepted |
