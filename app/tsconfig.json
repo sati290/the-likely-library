@@ -6,8 +6,6 @@
     "lib": ["es2024", "dom", "dom.iterable"],
     "types": ["node", "vite/client"],
     "strict": true,
-    // Only for vite.config.ts's import of ISOLATION from worker/index.js.
-    "allowJs": true,
     "noEmit": true,
     "isolatedModules": true,
     "verbatimModuleSyntax": true,

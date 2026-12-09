@@ -3,7 +3,6 @@
 import { cloudflare } from "@cloudflare/vite-plugin";
 import { fileURLToPath } from "node:url";
 import { defineConfig, normalizePath, type Plugin } from "vite";
-import { ISOLATION } from "./worker/index.js";
 
 /** The dev engine's keys, which src/engine/dev.ts imports (tools/engine.py writes them). */
 const DEV_ENGINE = normalizePath(fileURLToPath(new URL("../.cache/engine/dev.json", import.meta.url)));
@@ -25,8 +24,12 @@ const devEngine = (): Plugin => ({
 export default defineConfig({
   plugins: [cloudflare(), devEngine()],
   server: {
-    // The dev server's own modules don't get public/_headers (`vite preview` and production do).
-    headers: ISOLATION,
+    // The dev server's own modules don't get public/_headers (`vite preview` and production do),
+    // so the same cross-origin isolation here.
+    headers: {
+      "Cross-Origin-Opener-Policy": "same-origin",
+      "Cross-Origin-Embedder-Policy": "require-corp",
+    },
     // src/engine/dev.ts imports the dev engine's keys from the repo's .cache/.
     fs: { allow: [".", "../.cache/engine"] },
   },
