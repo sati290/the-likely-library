@@ -3,7 +3,7 @@
 //! (docs/architecture.md#validation). Also its tokenizer, against llama.cpp's tokens for the same text.
 
 use likely_engine::coder::argmax;
-use likely_engine::{Fnv, Model, State, fingerprint, open};
+use likely_engine::{Fnv, Model, State, open};
 
 const GGUF: &[u8] = include_bytes!("../../testdata/tiny.gguf");
 /// llama.cpp's logits (`tools/reference.py tiny`), with their input tokens.
@@ -11,10 +11,6 @@ const INPUTS: &[u8] = include_bytes!("../../testdata/tiny.n32.inputs.npy");
 const LOGITS: &[u8] = include_bytes!("../../testdata/tiny.n32.logits.npy");
 /// The text whose tokens follow token 0 in `INPUTS`: `TINY_TEXT` in `tools/reference.py`.
 const TEXT: &str = "The library holds every text there is, and each one has an address of its own.";
-
-/// The logit fingerprint over 256 greedy steps from token 0: changes only with the engine's
-/// numerics (then it's a new edition, docs/architecture.md#editions) or the tiny model.
-const FINGERPRINT: (u32, u32) = (0x45f8_9c1e, 102);
 
 #[path = "../../testdata/batched.rs"]
 mod batched;
@@ -65,7 +61,8 @@ fn matches_llama_cpp() {
     }
 }
 
-/// The logit fingerprint over [`forced`]'s 256 tokens: changes as [`FINGERPRINT`] does.
+/// The logit fingerprint over [`forced`]'s 256 tokens: changes only with the engine's numerics
+/// (then it's a new edition, docs/architecture.md#editions) or the tiny model.
 const FORCED_FINGERPRINT: u32 = 0x37a9_76d9;
 
 /// 256 tokens spread over the vocabulary (an LCG's high bits), fed in whatever the model
@@ -108,17 +105,8 @@ fn forced_fingerprint() {
     assert!(inputs >= 128, "{inputs} distinct inputs");
     assert!(top >= 32, "{top} distinct predictions");
     assert_eq!(fp, FORCED_FINGERPRINT, "{fp:08x}");
-}
-
-#[test]
-fn golden_fingerprint() {
-    let m = model();
-    let mut st = m.state(256);
-    let (fp, last) = fingerprint(&mut *st, 256);
-    assert_eq!((fp.0, last), FINGERPRINT, "{:08x}", fp.0);
     // Again after a reset.
-    let (fp, last) = fingerprint(&mut *st, 256);
-    assert_eq!((fp.0, last), FINGERPRINT);
+    assert_eq!(forced_run(&mut *st, &tokens).0, FORCED_FINGERPRINT);
 }
 
 /// The tokenizer from the tiny model's GGUF, checked in CI with no download (the real vocabulary's

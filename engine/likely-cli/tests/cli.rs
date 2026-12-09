@@ -486,7 +486,7 @@ fn trace() {
 }
 
 /// `decode` and `encode` round-trip; the summary on stderr. The library's own tests are in
-/// `likely-engine/tests/library.rs`.
+/// `likely-engine/tests/codec.rs`.
 #[test]
 fn decode_and_encode() {
     let g = testdata(TINY);
