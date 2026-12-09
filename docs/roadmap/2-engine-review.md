@@ -13,7 +13,7 @@ cheap moment to look at both.
 
 ## Tasks
 
-- [ ] **The engine API** (`likely-engine`'s public items, [architecture.md#contracts](../architecture.md#contracts)):
+- [x] **The engine API** (`likely-engine`'s public items, [architecture.md#contracts](../architecture.md#contracts)):
   `Loader`, `open`, `Model`, `Sha256`, `Decoder`, `Encoder`, `Address`, `Token`, `End`, `Found`,
   `CAP`, `EOT`, `Error`. Done: `f16`, `kernels` and `math` private; `coder` and `tokenizer` behind
   `validation`, with `Address` at the root; `VERSION` and `UNICODE_VERSION` gone (no caller);
