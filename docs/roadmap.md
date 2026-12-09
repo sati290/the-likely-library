@@ -1,7 +1,8 @@
 # Roadmap
 
-The plan and its status: phases, gates and open questions. A phase that has been planned links its
-brief in [roadmap/](roadmap/README.md); the others have bullets, or a line. Finished phases keep one
+The plan and its status: phases, gates and open questions. It is the index of the briefs: a phase that has
+been planned links its brief in `roadmap/` (from [TEMPLATE.md](roadmap/TEMPLATE.md); workflow:
+[roadmap/README.md](roadmap/README.md)); the others have bullets, or a line. Finished phases keep one
 line here; their work is in git and their evidence in [research/](research/README.md). The principles that shape the plan:
 [architecture.md](architecture.md#principles).
 

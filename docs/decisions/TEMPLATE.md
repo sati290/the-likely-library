@@ -1,6 +1,6 @@
 # NNNN. Short title of the decision
 
-Status: accepted (YYYY-MM-DD) | superseded by NNNN · Topic: library | coder | editions | model | engine | hosting · Supersedes: — · Superseded by: —
+Status: accepted (YYYY-MM-DD) | superseded by NNNN · Topic: library | coder | editions | model | engine | hosting · Supersedes: —
 
 **Decision:** one or two sentences.
 

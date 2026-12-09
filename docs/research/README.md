@@ -1,8 +1,7 @@
 # Research
 
-The measurements behind decisions that still stand. An ADR quotes the outcome and links the study;
-open a study only when its decision is questioned. A study whose decision is superseded is deleted
-(git keeps it). The scripts that produced the numbers are in `tools/` ([tools/README.md](../../tools/README.md)).
+The measurements behind decisions. An ADR quotes the outcome and links the study. The scripts that
+produced the numbers are in `tools/` ([tools/README.md](../../tools/README.md)).
 
 | Study | Phase | Question | Outcome |
 |---|---|---|---|
