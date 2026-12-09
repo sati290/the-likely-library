@@ -14,7 +14,7 @@ A library of every possible text, where an address is an arithmetic-coded point 
 - Each docs folder's `README.md` is its index, one line per file.
 - Update docs in the same PR as the change they describe. Nothing is kept "for reference": git is the archive.
 - What must hold on every change becomes a test or CI check; the docs give only the reason.
-- A decision gets a new ADR from [TEMPLATE.md](docs/decisions/TEMPLATE.md), added to the index.
+- A significant decision (a choice between real alternatives that others will build on) gets a new ADR from [TEMPLATE.md](docs/decisions/TEMPLATE.md), added to the index.
 - Keep files under about 200 lines (`docs/research/` excepted) and headings stable. Code comments cite paths like `docs/architecture.md#determinism`. `python tools/check_docs.py` checks links and indexes.
 
 ## Git
