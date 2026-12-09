@@ -27,7 +27,6 @@ cap has an address.
 | Native CLI `likely` | `engine/likely-cli` | [engine/README.md](../engine/README.md) |
 | WASM build | `engine/likely-wasm`, `engine/web/` | [engine/README.md](../engine/README.md) |
 | Weights pipeline, R2, reference dumps, test vectors | `tools/`, `editions/` | [tools/README.md](../tools/README.md) |
-| UI reference | `docs/ui/` | [ui/README.md](ui/README.md) |
 | Proof of concept | `poc/` | [research/poc.md](research/poc.md) |
 | Cloudflare Worker | — | Status: planned ([Phase 2.5](roadmap.md#25-cloudflare-skeleton)) |
 | Web Worker | — | Status: planned ([Phase 3](roadmap.md#3-wasm-and-worker)) |
