@@ -35,10 +35,22 @@ cap has an address.
 | Web Worker | — | Status: planned ([Phase 3](roadmap.md#3-wasm-and-worker)) |
 | App | `app/` | Status: planned ([Phase 4](roadmap.md#4-bare-app-no-css)) |
 
+```mermaid
+flowchart LR
+  ED[editions/*.toml] --> T[tools/weights.py] -- upload --> R2[(R2: GGUF, .wasm)]
+  R2 -- download --> CLI[likely CLI, tests] -- engine API --> E[likely-engine]
+  R2 -. same origin .-> CF[Cloudflare Worker] -.-> APP[App] -. worker protocol .-> W[Web Worker] -. engine API .-> EW[likely-engine WASM]
+```
+
+Dotted: planned.
+
 ## Contracts
 
 - **Engine API** (`likely-engine`'s public items): the one way into the engine, for the CLI, the
   tests and the WASM build. The document rules live behind it.
+- **Worker protocol** between the app and the Web Worker (Status: planned,
+  [Phase 3](roadmap.md#3-wasm-and-worker)).
+- **URL:** carries the edition and the address (Status: planned, [Phase 4](roadmap.md#4-bare-app-no-css)).
 - **Edition record** (`editions/<edition>.toml`): what an edition's weights are built from, and
   their hashes.
 - **R2:** `<edition>/<sha256>.gguf`, immutable ([0013](decisions/0013-immutable-r2-keys.md)); its
