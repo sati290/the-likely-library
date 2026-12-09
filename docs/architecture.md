@@ -61,12 +61,9 @@ Dotted: planned.
 
 ## Hosting
 
-One Cloudflare Worker serves everything from one origin: the app from static assets, served
-directly, and the public R2 bucket's objects under `/w/<key>`, through the Worker. Every response is cross-origin isolated (COOP `same-origin`,
-COEP `require-corp`); R2's objects are served uncompressed, with `Content-Length`, byte ranges and
-an immutable `Cache-Control` ([0041](decisions/0041-one-worker-same-origin.md)). It's configured
-in `app/cloudflare.config.ts`, and built, run locally and deployed with the Cloudflare Vite plugin
-and the `cf` CLI ([0046](decisions/0046-cloudflare-vite-plugin.md)).
+One Cloudflare Worker serves everything from one origin, cross-origin isolated: the app as static
+assets, and the public R2 bucket's objects under `/w/<key>`, unchanged and cached as immutable
+([0041](decisions/0041-one-worker-same-origin.md), [0046](decisions/0046-cloudflare-vite-plugin.md)).
 
 ## Determinism
 
