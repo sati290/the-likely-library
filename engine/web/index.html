@@ -2,10 +2,8 @@
 <meta charset="utf-8">
 <title>Likely engine bench</title>
 <h1>Likely engine bench (Phase 1)</h1>
-<p>WASM, one thread. Weights: <code>/weights/SmolLM2-135M-Q8_0.gguf</code>.</p>
+<p>WASM, SIMD128, one thread. Weights: <code>/weights/SmolLM2-135M-Q8_0.gguf</code>.</p>
 <p>
-  <label><input type="radio" name="k" value="simd" checked> SIMD128</label>
-  <label><input type="radio" name="k" value="scalar"> scalar</label>
   <button id="fp">Fingerprint (4,096 steps)</button>
   <button id="bench">Bench (depth 16, 1,024, 4,076; 20 steps each)</button>
 </p>
@@ -15,26 +13,23 @@ import { bench, loadEngine } from "./likely.js";
 
 const log = (s) => { document.getElementById("log").textContent += s + "\n"; };
 const tick = () => new Promise((r) => setTimeout(r, 0));
-let loaded; // { kind, e }: one engine at a time, so the weights are in memory once
+let loaded; // the engine, loaded once
 
-// The chosen build's engine, the weights streamed into its memory as they download; switching
-// builds downloads them again.
+// The engine, the weights streamed into its memory as they download.
 async function engine() {
-  const kind = document.querySelector("input[name=k]:checked").value;
-  if (loaded?.kind !== kind) {
-    loaded = undefined;
+  if (!loaded) {
     log("downloading weights…");
     const [wasm, res] = await Promise.all([
-      fetch(`/wasm/likely-${kind}.wasm`).then((r) => r.arrayBuffer()),
+      fetch("/wasm/likely.wasm").then((r) => r.arrayBuffer()),
       fetch("/weights/SmolLM2-135M-Q8_0.gguf"),
     ]);
     const len = Number(res.headers.get("Content-Length"));
     if (!res.ok || !len) throw new Error(`weights: HTTP ${res.status}, length ${len}`);
     const e = await loadEngine(wasm, res.body, len, 4096);
     log(`  SHA-256 ${e.sha256}`);
-    loaded = { kind, e };
+    loaded = e;
   }
-  return loaded.e;
+  return loaded;
 }
 
 async function run(fn) {

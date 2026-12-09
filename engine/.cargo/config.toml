@@ -2,3 +2,8 @@
 # `--dir`: the repo's root, for the real-model tests' GGUF (testdata/weights.rs).
 [target.wasm32-wasip1]
 runner = ["wasmtime", "--dir=../.."]
+
+# The browser's build: SIMD128 always, set here rather than by RUSTFLAGS, since the build is part
+# of the edition (docs/decisions/0044-wasm-simd128-only.md). No atomics: one thread (0037).
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "target-feature=+simd128"]

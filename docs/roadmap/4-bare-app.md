@@ -7,9 +7,6 @@ prove the engine, the worker, the hosting and the app logic together before any 
 
 ## Tasks
 
-- [ ] **App scaffold** (moved here from Phase 0, since nothing needs it earlier): `app/` with
-  TypeScript + Vite, `wasm-bindgen` output wired in, one build script (WASM, then the app), Vitest
-  and Playwright.
 - [ ] Served from Cloudflare (`wrangler dev`, then a real deploy): app from static assets, weights
   and engine `.wasm` from R2 through the Worker, with COOP/COEP.
 - [ ] Load: download with progress, Cache API, hash check; a load error shown as text.
@@ -30,13 +27,6 @@ document with the same self-test fingerprint, and find → open round-trips.
 
 ## To decide
 
-- **Scaffold** (the plan so far):
-  - No UI framework: a fixed grid with about ten states is plain TS modules and a small state
-    machine. Vite handles module workers, `.wasm` and hashed filenames, and its dev server can send
-    COOP/COEP.
-  - No numerics in TypeScript: coder, `exp`, quantization and tokenizer stay in the engine and the
-    app only moves bytes and shows them, so the TS toolchain and the browsers' maths (`Math.exp`
-    may be approximated) can't affect any address.
 - **Pages and URL** (the plan so far): pages of 256 tokens, presentation only, so page size changes
   no address; the URL is `#e=<edition>&a=<address>` with no page, so shared links and reloads open
   page 1.
