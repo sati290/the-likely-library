@@ -15,7 +15,8 @@
   document.getElementById("probe").addEventListener("submit", async (event) => {
     event.preventDefault();
     const key = new FormData(event.target).get("key");
-    const response = await fetch(`/w/${key}`, { headers: { Range: "bytes=0-3" } });
+    const path = key.split("/").map(encodeURIComponent).join("/");
+    const response = await fetch(`/w/${path}`, { headers: { Range: "bytes=0-3" } });
     const bytes = new Uint8Array(await response.arrayBuffer());
     document.getElementById("result").textContent = [
       `${response.status} ${response.statusText}`,

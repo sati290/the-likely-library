@@ -25,7 +25,7 @@ export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
     const response = path.startsWith(PREFIX)
-      ? await fromR2(request, env.EDITIONS, decodeURIComponent(path.slice(PREFIX.length)))
+      ? await fromR2(request, env.EDITIONS, decodeKey(path.slice(PREFIX.length)))
       : await env.ASSETS.fetch(request);
     // A fetched response's headers are immutable: copy it to set them.
     const isolated = new Response(response.body, response);
@@ -33,6 +33,18 @@ export default {
     return isolated;
   },
 };
+
+/**
+ * A percent-encoded key, decoded; "" (not found) if its encoding is malformed.
+ * @param {string} encoded
+ */
+function decodeKey(encoded) {
+  try {
+    return decodeURIComponent(encoded);
+  } catch {
+    return "";
+  }
+}
 
 /**
  * One R2 object, with ranges and conditional requests.
@@ -50,6 +62,8 @@ async function fromR2(request, bucket, key) {
     const object = await bucket.head(key);
     if (object === null) return notFound();
     const headers = objectHeaders(object);
+    const status = preconditionStatus(request.headers, object);
+    if (status !== null) return new Response(null, { status, headers });
     headers.set("Content-Length", String(object.size));
     return new Response(null, { headers });
   }
@@ -58,18 +72,21 @@ async function fromR2(request, bucket, key) {
   let object;
   try {
     object = await bucket.get(key, { range, onlyIf: request.headers });
-  } catch {
-    // R2 may reject a range past the end rather than answer it.
+  } catch (error) {
+    // R2 may reject a range past the end rather than answer it; any other failure is an error.
+    if (!range) throw error;
     const head = await bucket.head(key);
-    return head === null ? notFound() : unsatisfiable(head.size);
+    if (head === null) return notFound();
+    if (resolveRange(range, head.size).length > 0) throw error;
+    return unsatisfiable(head.size);
   }
   if (object === null) return notFound();
 
   const headers = objectHeaders(object);
   if (!("body" in object)) {
-    // A precondition failed: R2 gives the object's metadata without its body.
-    const unchanged = request.headers.has("If-None-Match") || request.headers.has("If-Modified-Since");
-    return new Response(null, { status: unchanged ? 304 : 412, headers });
+    // A precondition failed: R2 gives the object's metadata without its body, not which one.
+    const status = preconditionStatus(request.headers, object) ?? 412;
+    return new Response(null, { status, headers });
   }
   if (range) {
     const { offset, length } = resolveRange(range, object.size);
@@ -93,6 +110,41 @@ function objectHeaders(object) {
   headers.set("Accept-Ranges", "bytes");
   headers.set("Cache-Control", IMMUTABLE);
   return headers;
+}
+
+/**
+ * The status the request's preconditions give for the object, in RFC 9110's order (section 13.2.2):
+ * 412 if `If-Match`, or without it `If-Unmodified-Since`, fails; 304 if `If-None-Match`, or
+ * without it `If-Modified-Since`, does; null if they all pass.
+ * @param {Headers} headers
+ * @param {R2Object} object
+ */
+function preconditionStatus(headers, object) {
+  // Last-Modified has whole seconds.
+  const modified = Math.floor(object.uploaded.getTime() / 1000) * 1000;
+  const ifMatch = headers.get("If-Match");
+  const unmodifiedSince = Date.parse(headers.get("If-Unmodified-Since") ?? "");
+  if (ifMatch !== null ? !etagListHas(ifMatch, object.httpEtag, false) : modified > unmodifiedSince) {
+    return 412;
+  }
+  const ifNoneMatch = headers.get("If-None-Match");
+  const modifiedSince = Date.parse(headers.get("If-Modified-Since") ?? "");
+  if (ifNoneMatch !== null ? etagListHas(ifNoneMatch, object.httpEtag, true) : modified <= modifiedSince) {
+    return 304;
+  }
+  return null;
+}
+
+/**
+ * Whether an `If-Match` or `If-None-Match` list has the ETag, compared weakly or strongly.
+ * @param {string} list
+ * @param {string} etag
+ * @param {boolean} weak
+ */
+function etagListHas(list, etag, weak) {
+  if (list.trim() === "*") return true;
+  const strip = (tag) => (weak ? tag.replace(/^W\//, "") : tag);
+  return list.split(",").some((tag) => strip(tag.trim()) === strip(etag));
 }
 
 /**

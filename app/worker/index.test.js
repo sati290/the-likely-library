@@ -106,15 +106,24 @@ describe("/w/: R2", () => {
     expectIsolated(response);
   });
 
-  it("answers 304 to a matching If-None-Match", async () => {
+  it.each(["GET", "HEAD"])("answers %s with 304 to a matching If-None-Match", async (method) => {
     const etag = (await get(`/w/${KEY}`, { method: "HEAD" })).headers.get("ETag");
-    const response = await get(`/w/${KEY}`, { headers: { "If-None-Match": etag } });
+    const response = await get(`/w/${KEY}`, { method, headers: { "If-None-Match": etag } });
     expect(response.status).toBe(304);
     expectIsolated(response);
   });
 
-  it("gives 404 for a missing key, and 405 for a write", async () => {
-    for (const path of ["/w/", "/w/dev/missing.gguf"]) {
+  it.each(["GET", "HEAD"])("answers %s with 412 to a failed If-Unmodified-Since", async (method) => {
+    const response = await get(`/w/${KEY}`, {
+      method,
+      headers: { "If-None-Match": '"other"', "If-Unmodified-Since": "Mon, 01 Jan 2001 00:00:00 GMT" },
+    });
+    expect(response.status).toBe(412);
+    expectIsolated(response);
+  });
+
+  it("gives 404 for a missing key or a malformed one, and 405 for a write", async () => {
+    for (const path of ["/w/", "/w/dev/missing.gguf", "/w/%E0%A4%A"]) {
       const response = await get(path);
       expect(response.status).toBe(404);
       expectIsolated(response);
