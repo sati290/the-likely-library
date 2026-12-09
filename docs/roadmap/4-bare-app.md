@@ -9,7 +9,8 @@ prove the engine, the worker, the hosting and the app logic together before any 
 
 - [ ] **App scaffold** (moved here from Phase 0, since nothing needs it earlier): `app/` with
   TypeScript + Vite, `wasm-bindgen` output wired in, one build script (WASM, then the app), Vitest
-  and Playwright.
+  and Playwright. → The app in [architecture.md#components](../architecture.md#components), an
+  ADR for the scaffold.
 - [ ] Served from Cloudflare (`wrangler dev`, then a real deploy): app from static assets, weights
   and engine `.wasm` from R2 through the Worker, with COOP/COEP.
 - [ ] Load: download with progress, Cache API, hash check; a load error shown as text.
@@ -18,14 +19,13 @@ prove the engine, the worker, the hosting and the app logic together before any 
   the token limit; self-test with fingerprints. A token can hold part of a UTF-8 character, so the
   byte stream goes through a streaming `TextDecoder`.
 - [ ] **Pages and URL:** back/forward, keyboard keys, cuts on characters. Prefetch waits for
-  Phase 5. The URL carries a development edition tag (`e=dev`); Phase 6 makes it `v1`.
-- [ ] **How many KV slots the app holds** (see To decide).
+  Phase 5. The URL carries a development edition tag (`e=dev`); Phase 6 makes it `v1`. → The URL
+  in [architecture.md#contracts](../architecture.md#contracts), an ADR for pages and the URL.
+- [ ] **How many KV slots the app holds** (see To decide). → An ADR.
 - [ ] Per-token bits available to the page (a plain number or `title` is enough here).
 - [ ] **App logic separate from the DOM:** a state machine (states as in
   [ui/README.md](../ui/README.md)) plus a thin view. Phase 5 swaps the view; the logic, tested with
   Vitest, stays.
-- [ ] Write the URL into [architecture.md#contracts](../architecture.md#contracts) and the app into
-  its components; ADRs for the choices below.
 
 **Done when:** on the deployed site, in Chrome, Firefox and Safari, a shared link opens the same
 document with the same self-test fingerprint, and find → open round-trips.

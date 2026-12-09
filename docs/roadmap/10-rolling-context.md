@@ -9,12 +9,13 @@ don't change, so every `v1` address shows the same pages.
 ## Tasks
 
 - [ ] Build the rolling KV cache with an attention sink, and the sink re-rotation with our own
-  `sin`/`cos`. The engine's numerics up to the cap stay exactly `v1`'s.
+  `sin`/`cos`. The engine's numerics up to the cap stay exactly `v1`'s. → An ADR for the design.
 - [ ] **Measure:** perplexity on long texts at W = 4,096 vs full context (texts up to 8,192 tokens,
   the trained context), and ms/token at steady state (for information, not a gate).
 - [ ] **Check compatibility:** `v1`'s test vectors and fingerprints still pass, and a document's
   first 4,096 tokens match `v1`'s.
-- [ ] **Edition:** W and the sink rule join it (see To decide).
+- [ ] **Edition:** W and the sink rule join it (see To decide). → The case in
+  [architecture.md#editions](../architecture.md#editions), an ADR.
 - [ ] **App:** the `limit` state goes; page labels without a total; tests past W on the tiny test
   model; `reference.html` and `ui/README.md` updated.
 
@@ -29,8 +30,7 @@ don't change, so every `v1` address shows the same pages.
   - Rejected: re-reading the last W tokens every step (W model steps per token); sliding in jumps,
     re-reading W tokens as one batched prefill every so often (quality dips after each jump).
 - **The edition, before building:** rolling context inside `v1`, or a new edition that declares
-  `v1` compatible (no warning, URL kept); add that case to
-  [architecture.md#editions](../architecture.md#editions) with an ADR.
+  `v1` compatible (no warning, URL kept).
 
 ## Notes
 

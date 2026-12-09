@@ -10,15 +10,18 @@ the gate is **cross-browser identical**, since an address must open the same doc
 - [ ] `wasm32` build with SIMD128, one thread ([0037](../decisions/0037-one-thread.md)).
 - [ ] **The worker** on the `wasm-bindgen` build of the engine without the `validation` feature,
   with a pull-based protocol: `load` (progress), `open(addr)`, `next` (streams `{bytes, bits}` per
-  token), `stop`, `find(text)`, `selftest`. The UI thread never blocks.
+  token), `stop`, `find(text)`, `selftest`. The UI thread never blocks. → The worker protocol in
+  [architecture.md#contracts](../architecture.md#contracts), the Web Worker in
+  [#components](../architecture.md#components).
 - [ ] **The WASM API finalized:** `likely-wasm`'s raw `extern "C"` exports (the spike's, for the
-  bench page and `engine/web/run.js`) replaced or retired.
+  bench page and `engine/web/run.js`) replaced or retired. → An ADR on who owns the weights'
+  buffer.
 - [ ] **Memory:** one KV slot, retrieved text kept, everything allocated once at load, the download
-  streamed into it; a device that can't afford it fails on the boot screen.
+  streamed into it; a device that can't afford it fails on the boot screen. → An ADR for the
+  memory budget.
 - [ ] **Cross-platform check in CI:** native vs Node (WASM) vs headless Chrome and Firefox, same
   fingerprints. Safari checked by hand: Playwright's WebKit is a useful extra, but it isn't Safari.
-- [ ] Write the worker protocol into [architecture.md#contracts](../architecture.md#contracts) and
-  the Web Worker into its components; ADRs for the memory budget and the weights' ownership.
+  → [architecture.md#validation](../architecture.md#validation).
 
 ## To decide
 
