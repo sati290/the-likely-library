@@ -10,6 +10,10 @@
 //! `step(token)` returns a pointer to the logits (`vocab()` f32s), `reset()` starts a new document,
 //! `fingerprint(steps)` runs the greedy logit fingerprint from token 0 (the CLI's `likely
 //! fingerprint`), and `prefill(n, batch)` runs `n` tokens in batches (find's batched prefill).
+//!
+//! With the `bindgen` feature, the wasm-bindgen API ([`bindgen`]) that `tools/engine.py` builds for
+//! the app: an edition's engine is this `.wasm` with its glue
+//! (docs/decisions/0047-engine-wasm-and-glue-per-edition.md).
 
 use std::cell::UnsafeCell;
 
@@ -166,4 +170,16 @@ pub extern "C" fn prefill(n: u32, batch: u32) -> u32 {
         left -= k;
     }
     0
+}
+
+/// The wasm-bindgen API: for now only enough to show the app loads an edition's engine.
+#[cfg(feature = "bindgen")]
+pub mod bindgen {
+    use wasm_bindgen::prelude::wasm_bindgen;
+
+    /// The engine's crate version.
+    #[wasm_bindgen(js_name = engineVersion)]
+    pub fn engine_version() -> String {
+        env!("CARGO_PKG_VERSION").to_owned()
+    }
 }

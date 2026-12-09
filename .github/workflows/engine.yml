@@ -116,6 +116,9 @@ jobs:
         run: cargo clippy -p likely-engine -p likely-engine-validation --features likely-engine/validation --all-targets --target wasm32-wasip1 --target-dir target/simd -- -D warnings
         env:
           RUSTFLAGS: -C target-feature=+simd128
+      # The app's build of likely-wasm (tools/engine.py); the app's workflow builds and runs it.
+      - name: Clippy (WASM, wasm-bindgen)
+        run: cargo clippy -p likely-wasm --features bindgen --target wasm32-unknown-unknown -- -D warnings
       - name: Build (native)
         run: cargo build --release
       - name: Build (WASM)

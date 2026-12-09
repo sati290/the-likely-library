@@ -7,8 +7,8 @@ prove the engine, the worker, the hosting and the app logic together before any 
 
 ## Tasks
 
-- [ ] Served from Cloudflare (`wrangler dev`, then a real deploy): app from static assets, weights
-  and engine `.wasm` from R2 through the Worker, with COOP/COEP.
+- [ ] Served from Cloudflare (`npm run dev`, then a real deploy): app from static assets, weights
+  and the engine's `.wasm` and glue from R2 through the Worker, with COOP/COEP.
 - [ ] Load: download with progress, Cache API, hash check; a load error shown as text.
 - [ ] Open an address, a random document (2,048 random bits from `crypto.getRandomValues`, a
   410-character address), find a text and open its address; Prev / Next / Stop; end-of-text, and
@@ -33,6 +33,10 @@ document with the same self-test fingerprint, and find → open round-trips.
   - Rejected for `v1`: deep links (`&p=<page>`). A page deep in a document can only be shown by
     decoding every page before it: page 8 (about 2,000 tokens) would spin the CPU for most of a
     minute. Maybe later ([9-deep-links.md](9-deep-links.md)).
+- **The deployed site's dev engine:** the deployed bare app needs a dev engine in R2, but the
+  bucket is locked, so every dev engine uploaded stays forever, and the engine changes far more
+  often than the GGUFs. Upload only by hand when a deploy needs it, a separate unlocked bucket or
+  prefix for dev, or something else?
 - **KV slots:** one decoder, and an encoder only for a find, or both at once (a second slot, about
   245 MB in all): inside the 200–300 MB range but away from its low end
   ([3-wasm-and-worker.md](3-wasm-and-worker.md)).

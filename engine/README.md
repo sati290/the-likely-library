@@ -18,6 +18,8 @@ RUSTFLAGS="-C target-feature=+simd128" cargo clippy -p likely-engine \
     -p likely-engine-validation --features likely-engine/validation \
     --all-targets --target wasm32-wasip1 --target-dir target/simd \
     -- -D warnings                                                       # SIMD128
+cargo clippy -p likely-wasm --features bindgen \
+    --target wasm32-unknown-unknown -- -D warnings                       # the app's WASM
 cargo build --release                                                    # native, `likely`
 cargo build --release --target wasm32-unknown-unknown -p likely-wasm     # WASM, SIMD128
 cargo test --release -- --include-ignored                                # native
@@ -63,7 +65,8 @@ cargo test --release -p likely-engine-validation --test reference
 ## Bench page and WASM runner
 
 The spike's WASM build, run outside the browser (Deno) and in browsers (the bench page). Raw
-`extern "C"` exports from `likely-wasm`; Phase 3 moves to `wasm-bindgen` and a worker. Both stream
+`extern "C"` exports from `likely-wasm`, built without its `bindgen` feature (the app's build,
+with it, is `tools/engine.py`); Phase 3 moves to `wasm-bindgen` and a worker. Both stream
 the GGUF into WASM memory and print its SHA-256 (`likely info` prints it natively).
 
 Build it with the `likely-wasm` line in *Building and testing*.
