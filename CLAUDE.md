@@ -5,9 +5,9 @@ A library of every possible text, where an address is an arithmetic-coded point 
 ## Docs rules
 
 - One home for each fact, so link instead of repeating:
-  - [docs/architecture.md](docs/architecture.md): principles every design must meet, system overview, component boundaries and contracts, determinism, editions. Lifetime: living. Mark what isn't built yet `Status: planned`, linked to the roadmap phase or spec that builds it.
+  - [docs/architecture.md](docs/architecture.md): principles every design must meet, system overview, component boundaries and contracts, determinism, editions. Lifetime: living. Mark what isn't built yet `Status: planned`, linked to the roadmap phase or brief that builds it.
   - [docs/roadmap.md](docs/roadmap.md): phases, their order and status. Lifetime: until the initiative ends.
-  - [docs/specs/](docs/specs/README.md): the work in progress, one folder each; start at its `tasks.md`. Lifetime: until the work ships ([workflow](docs/specs/README.md#workflow)).
+  - `docs/roadmap/<phase>-<slug>.md`: a phase's brief (why, tasks, what's still to decide); start work there. Lifetime: until the phase is implemented ([workflow](docs/roadmap/README.md)).
   - [docs/decisions/](docs/decisions/README.md): why a choice was made, and what was rejected. Lifetime: permanent, superseded rather than edited. Check before choosing a library or pattern; propose a new ADR rather than contradicting one.
   - [docs/research/](docs/research/README.md): measurements behind decisions. Lifetime: while its decision stands. Read a study only when its decision is questioned.
   - the `README.md` next to the code ([engine/](engine/README.md), [tools/](tools/README.md)): commands. How the code works: its own doc comments.

@@ -1,9 +1,8 @@
 # Roadmap
 
-The plan and its status: phases, gates and open questions. Detail fades with distance: the phase in
-progress links its spec folder in [specs/](specs/README.md), the next ones have bullets, later ones
-a line. Finished phases keep one line here; their work is in git and their evidence in
-[research/](research/README.md). The principles that shape the plan:
+The plan and its status: phases, gates and open questions. A phase that has been planned links its
+brief in [roadmap/](roadmap/README.md); the others have bullets, or a line. Finished phases keep one
+line here; their work is in git and their evidence in [research/](research/README.md). The principles that shape the plan:
 [architecture.md](architecture.md#principles).
 
 **Numerics first:** since an edition freezes once its first address is shared, everything that

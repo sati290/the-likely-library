@@ -8,7 +8,7 @@ the topic you're changing; architecture.md and the code link the ones that shape
 - One file per decision, `NNNN-short-slug.md`, numbered in creation order, from
   [TEMPLATE.md](TEMPLATE.md), and a row in the table below.
 - Status is accepted or superseded. A choice not made yet isn't an ADR: it sits under **To decide**
-  in the [roadmap](../roadmap.md) task (or spec) that has to make it, and becomes an ADR when it's
+  in the [roadmap](../roadmap.md) task (or brief) that has to make it, and becomes an ADR when it's
   built.
 - An accepted ADR isn't rewritten. A change of mind gets a new ADR that supersedes it, and the old
   one changes only its status line.
