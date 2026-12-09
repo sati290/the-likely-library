@@ -31,7 +31,7 @@ hosting, end to end, before the CRT look is touched.
 
 ## 3. WASM and worker
 
-The engine in a Web Worker on a `wasm-bindgen` API, in a fixed memory budget, checked identical
+The engine in a Web Worker on a `wasm-bindgen` API, allocated once in 200–300 MB, checked identical
 across native, Node and browsers in CI. Brief: [3-wasm-and-worker.md](roadmap/3-wasm-and-worker.md).
 
 ## 4. Bare app (no CSS)
