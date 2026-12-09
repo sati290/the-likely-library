@@ -26,7 +26,7 @@ cap has an address.
 | Validation tools | `engine/likely-engine-validation` | [engine/README.md](../engine/README.md) |
 | Native CLI `likely` | `engine/likely-cli` | [engine/README.md](../engine/README.md) |
 | WASM build | `engine/likely-wasm`, `engine/web/` | [engine/README.md](../engine/README.md) |
-| The app's engine: `.wasm`, glue and `.d.ts` | `tools/engine.py` | [tools/README.md](../tools/README.md) |
+| Engine browser build: `.wasm`, glue and `.d.ts` | `tools/engine.py` | [tools/README.md](../tools/README.md) |
 | Weights pipeline, R2, reference dumps, test vectors | `tools/`, `editions/` | [tools/README.md](../tools/README.md) |
 | Proof of concept | `poc/` | [research/poc.md](research/poc.md) |
 | Cloudflare Worker | `app/worker/` | [app/README.md](../app/README.md) |

@@ -29,7 +29,7 @@ once: `npx playwright install chromium`.
 
 The app imports an edition's engine from R2 at runtime
 ([0047](../docs/decisions/0047-engine-wasm-and-glue-per-edition.md)). For the dev edition, run
-`python ../tools/engine.py build` ([tools/README.md](../tools/README.md#enginepy-the-apps-engine))
+`python ../tools/engine.py build` ([tools/README.md](../tools/README.md#enginepy-the-engines-browser-build))
 after every engine change; it sets `VITE_DEV_ENGINE_HASH` in `.env.local`, which Vite picks up
 (`npm run dev` restarts by itself). To run an older build still in the local R2, set its hash
 there. Commit the `src/engine/likely_wasm.d.ts` it writes.

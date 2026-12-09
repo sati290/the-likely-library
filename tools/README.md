@@ -45,9 +45,9 @@ python tools/weights.py compare A.gguf B.gguf       # per-tensor hashes and meta
 
 A GGUF whose hash isn't in the record yet is reported with its hash, to be added to the record.
 
-## `engine.py`: the app's engine
+## `engine.py`: the engine's browser build
 
-Builds the dev edition's engine for the app: `likely-wasm`, run through the wasm-bindgen CLI. The
+Builds the dev edition's engine for the browser: `likely-wasm`, run through the wasm-bindgen CLI. The
 `.wasm` and its JS glue are one build, both named by the `.wasm`'s SHA-256, as R2 serves them
 ([0047](../docs/decisions/0047-engine-wasm-and-glue-per-edition.md)). Needs the pinned Rust
 toolchain, the wasm-bindgen CLI at the version in `engine/Cargo.lock` (the script checks:

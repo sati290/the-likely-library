@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Build the dev edition's engine for the app: likely-wasm's `.wasm` and its wasm-bindgen glue.
+"""Build the dev edition's engine for the browser: likely-wasm's `.wasm` and its wasm-bindgen glue.
 
     python tools/engine.py build             build, name by hash, put into the app's local R2
     python tools/engine.py bindgen-version   the wasm-bindgen version in engine/Cargo.lock
 
-What it writes and why: tools/README.md#enginepy-the-apps-engine. `build`:
+What it writes and why: tools/README.md#enginepy-the-engines-browser-build. `build`:
 
 1. checks the wasm-bindgen CLI is the version in engine/Cargo.lock (they must match exactly);
 2. builds likely-wasm from engine/, so .cargo/config.toml turns SIMD128 on
