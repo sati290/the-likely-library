@@ -10,7 +10,7 @@ WASM build allocates with `alloc_zeroed`; natively, `vec![0; len]`. Spec:
 [model.md#gguf](0036-load-caller-buffer.md).
 
 **Why:**
-- The file is never held twice ([0026](0026-memory-budget.md)): in WASM, JS copies each chunk of
+- The file is never held twice ([the memory budget](../roadmap.md#3-wasm-and-worker)): in WASM, JS copies each chunk of
   the download into WASM memory and drops it.
 - One code path natively and in WASM, so the CLI and the tests exercise the app's load.
 - The caller allocates. Zeroed pages come free from the allocator, which takes `unsafe`, and the

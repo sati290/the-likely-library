@@ -55,4 +55,4 @@ The four-thread figures vary by up to 50% between runs on this machine (batch 1 
 
 Per token in the batch, 135M: 229,072 bytes, of which 196,608 are its logits (49,152 × f32); the
 rest is the activations and their quantized copies. A batch of 16 takes 3.67 MB, inside the ~5 MB
-the budget leaves ([0026](../decisions/0026-memory-budget.md)); 24 would take 5.5 MB.
+the budget leaves ([the memory budget](../roadmap.md#3-wasm-and-worker)); 24 would take 5.5 MB.

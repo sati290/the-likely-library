@@ -51,8 +51,7 @@ document. Read case-insensitively, skipping whitespace and `- . : /`
   [0007](decisions/0007-coder-exp-and-frequencies.md)).
 - **Random document:** 2,048 random bits (`crypto.getRandomValues`), a 410-character address.
 - **Tokens are bytes:** a token can hold part of a UTF-8 character; the app decodes the stream with
-  a streaming `TextDecoder`. Pages are presentation only: page size changes no address
-  ([0004](decisions/0004-pages-and-url.md)).
+  a streaming `TextDecoder`.
 
 ## Components
 
@@ -82,8 +81,6 @@ The model is SmolLM2-135M base, Q8_0 weights and KV cache, context 4,096
   [0036](decisions/0036-load-caller-buffer.md)).
 - **Worker protocol** (Status: planned, [Phase 3](roadmap.md#3-wasm-and-worker)): `load` (progress), `open(addr)`, `next` (streams
   `{bytes, bits}` per token), `stop`, `find(text)`, `selftest`. The UI thread never blocks.
-- **URL:** `#e=<edition>&a=<address>`, no page: shared links and reloads open page 1
-  ([0004](decisions/0004-pages-and-url.md)). Until `v1` the edition is `dev`.
 - **Edition record:** `editions/<edition>.toml`: sources (repo, commit, SHA-256 per file),
   llama.cpp tag and commit, the build commands, each GGUF's SHA-256, which GGUFs are published.
 - **R2:** bucket `likely-editions` (public) holds `<edition>/<sha256>.gguf` with its license, and
@@ -95,9 +92,7 @@ The model is SmolLM2-135M base, Q8_0 weights and KV cache, context 4,096
 ## Flows
 
 - **Load:** the app streams the edition's GGUF into the worker's pre-allocated WASM memory, hashes
-  it on the way, and opens it; one decoder slot is allocated with it. Weights, one KV slot and
-  scratch fit a 200 MB budget, allocated once, so a device that can't afford it fails at boot
-  ([0026](decisions/0026-memory-budget.md)).
+  it on the way, and opens it; one decoder slot is allocated with it.
 - **Open:** the address is parsed into bits; the decoder runs the forward pass from token 0 and the
   coder picks each token from the point, until end-of-text or the cap. The app pages the bytes.
 - **Find:** the text is tokenized, end-of-text appended, and the encoder narrows the interval, 16
@@ -129,8 +124,6 @@ Every platform must give the same bits ([0009](decisions/0009-fixed-operation-or
 - **Batching is safe by construction:** nothing mixes tokens except attention, which reads the same
   quantized cache a one-token step reads; a test checks batched logits against one-token steps, bit
   for bit ([0010](decisions/0010-batching-safe.md)).
-- **No numerics in TypeScript:** coder, `exp`, quantization and tokenizer all live in the engine
-  ([0011](decisions/0011-no-numerics-in-typescript.md)).
 - **Decoding never tokenizes.** The tokenizer only decides which address find returns, so a
   tokenizer change never changes what a shared address opens.
 
@@ -138,13 +131,10 @@ Every platform must give the same bits ([0009](decisions/0009-fixed-operation-or
 
 An edition is everything that defines the library: the model and weights (the GGUF's hash, which
 covers the tokenizer), the engine commit (every kernel's operation order, `exp`, the pinned Rust in
-`engine/rust-toolchain.toml`), the coder constants and the token cap. Page size is not part of it
-([0012](decisions/0012-editions.md)).
+`engine/rust-toolchain.toml`), the coder constants and the token cap.
 
 - **Frozen when its first address is shared** (`v1`, Phase 6). After that, an engine change must
   reproduce every `v1` golden fingerprint, or it is a new edition.
-- **Links carry the edition.** An unsupported edition opens the address in the current one with a
-  warning, and the URL switches to the current edition (Status: planned, [Phase 6](roadmap.md#6-edition-freeze-v1)).
 - **The client checks the weights' hash** after download. Old editions might be kept, no promises.
 
 ## Validation

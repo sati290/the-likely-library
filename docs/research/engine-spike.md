@@ -36,7 +36,7 @@ Set before the spike; the checks use [architecture.md#validation](../architectur
    depth, and a profile at 4,096 puts the rise from depth 16 in attention. Estimate: reading
    every weight once per token bounds one thread at roughly 10–15 ms/token (145 MB), and
    attention at 4,096 adds about as much work again ([architecture.md#determinism](../architecture.md#determinism)).
-6. **Fits:** peak WASM memory ≤ 200 MB ([0026](../decisions/0026-memory-budget.md)).
+6. **Fits:** peak WASM memory ≤ 200 MB ([the memory budget](../roadmap.md#3-wasm-and-worker)).
 
 A failed 1–4 is a bug to find, not a verdict, unless it turns out to be inherent to our
 approach. **No-go** if 5 or 6 can't be met after the spike's open choices are tried (block order,

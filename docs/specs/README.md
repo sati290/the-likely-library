@@ -11,9 +11,9 @@ ships. No folder is active right now.
    folder from its phase in [roadmap.md](../roadmap.md), and point the phase's `Status: planned`
    links in [architecture.md](../architecture.md) at the spec.
 2. **Build.** Each session starts at `tasks.md`, does a task and leaves the build green. A change of
-   intent goes into `spec.md` first, then into the tasks. A choice worth keeping gets an ADR,
-   `proposed` until built.
-3. **Finish.** The last task moves what lasts: acceptance criteria become tests, ADRs are accepted,
+   intent goes into `spec.md` first, then into the tasks. A choice still open sits under **To decide** in `spec.md`; once
+   it is built, it becomes an accepted ADR.
+3. **Finish.** The last task moves what lasts: acceptance criteria become tests, the choices made become ADRs,
    new contracts or rules go into [architecture.md](../architecture.md) (its `Status: planned` markers
    dropped), measurements behind a
    decision go into [research/](../research/README.md), and agent rules go into a `CLAUDE.md`. Then
