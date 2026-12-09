@@ -20,7 +20,10 @@ use std::cell::UnsafeCell;
     target_os = "unknown",
     not(target_feature = "simd128")
 ))]
-compile_error!("the browser's build needs SIMD128: see engine/.cargo/config.toml");
+compile_error!(
+    "the browser's build needs SIMD128: build from engine/ (.cargo/config.toml turns it on), \
+     with no RUSTFLAGS set, or with -C target-feature=+simd128 in them"
+);
 
 use likely_engine::{Error, Loader, Model, State};
 
