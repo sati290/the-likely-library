@@ -28,7 +28,7 @@ cap has an address.
 | WASM build | `engine/likely-wasm`, `engine/web/` | [engine/README.md](../engine/README.md) |
 | Weights pipeline, R2, reference dumps, test vectors | `tools/`, `editions/` | [tools/README.md](../tools/README.md) |
 | Proof of concept | `poc/` | [research/poc.md](research/poc.md) |
-| Cloudflare Worker | — | Status: planned ([Phase 2.5](roadmap/2.5-cloudflare-skeleton.md)) |
+| Cloudflare Worker | `cloudflare/` | [cloudflare/README.md](../cloudflare/README.md) |
 | Web Worker | — | Status: planned ([Phase 3](roadmap/3-wasm-and-worker.md)) |
 | App | `app/` | Status: planned ([Phase 4](roadmap/4-bare-app.md)) |
 
@@ -36,7 +36,7 @@ cap has an address.
 flowchart LR
   ED[editions/*.toml] --> T[tools/weights.py] -- upload --> R2[(R2: GGUF)]
   R2 -- download --> CLI[likely CLI, tests] -- engine API --> E[likely-engine]
-  R2 -. same origin .-> CF[Cloudflare Worker] -.-> APP[App] -. worker protocol .-> W[Web Worker] -. engine API .-> EW[likely-engine WASM]
+  R2 -- same origin --> CF[Cloudflare Worker] -.-> APP[App] -. worker protocol .-> W[Web Worker] -. engine API .-> EW[likely-engine WASM]
 ```
 
 Dotted: planned.
@@ -52,6 +52,15 @@ Dotted: planned.
   their hashes.
 - **R2:** `<edition>/<sha256>.gguf`, immutable ([0013](decisions/0013-immutable-r2-keys.md)); its
   URL and keys stay out of the repo ([0029](decisions/0029-r2-url-out-of-repo.md)).
+- **Site:** the app at `/`, R2's objects at `/w/<key>` ([Hosting](#hosting)).
+
+## Hosting
+
+One Cloudflare Worker serves everything from one origin: the app from static assets, and the public
+R2 bucket's objects under `/w/<key>`. Every response is cross-origin isolated (COOP `same-origin`,
+COEP `require-corp`); R2's objects are served uncompressed, with `Content-Length`, byte ranges and
+an immutable `Cache-Control` ([0041](decisions/0041-one-worker-same-origin.md)). A deployed site
+is Status: planned ([Phase 2.5](roadmap/2.5-cloudflare-skeleton.md)).
 
 ## Determinism
 
