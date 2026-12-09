@@ -55,8 +55,9 @@ on them.
 ## 3. WASM and worker
 
 - [ ] `wasm32` build with SIMD128, one thread ([0037](decisions/0037-one-thread.md)).
-- [ ] **The worker** and its protocol ([architecture.md#contracts](architecture.md#contracts)), on the `wasm-bindgen` build of the
-  engine without the `validation` feature.
+- [ ] **The worker** on the `wasm-bindgen` build of the engine without the `validation` feature, with
+  a pull-based protocol: `load` (progress), `open(addr)`, `next` (streams `{bytes, bits}` per
+  token), `stop`, `find(text)`, `selftest`. The UI thread never blocks.
 - [ ] **The WASM API finalized:** `likely-wasm`'s raw `extern "C"` exports (the spike's, for the
   bench page and `engine/web/run.js`) replaced or retired. **Decide first:** who owns the
   weights' buffer (today it's leaked, so a load that fails to parse keeps it and leaves the
@@ -96,8 +97,10 @@ prove the engine, the worker, the hosting and the app logic together before any 
 - [ ] Served from Cloudflare (`wrangler dev`, then a real deploy): app from static assets, weights and
   engine `.wasm` from R2 through the Worker, with COOP/COEP.
 - [ ] Load: download with progress, Cache API, hash check; a load error shown as text.
-- [ ] Open an address, a random document, find a text and open its address; Prev / Next / Stop;
-  end-of-text, and the token limit; self-test with fingerprints.
+- [ ] Open an address, a random document (2,048 random bits from `crypto.getRandomValues`, a
+  410-character address), find a text and open its address; Prev / Next / Stop; end-of-text, and
+  the token limit; self-test with fingerprints. A token can hold part of a UTF-8 character, so the
+  byte stream goes through a streaming `TextDecoder`.
 - [ ] **Pages and URL:** back/forward, keyboard keys, cuts on characters. Prefetch waits for Phase 5.
   The URL carries a development edition tag (`e=dev`); Phase 6 makes it `v1`. **To decide** (the
   plan so far): pages of 256 tokens, presentation only, so page size changes no address; the URL is

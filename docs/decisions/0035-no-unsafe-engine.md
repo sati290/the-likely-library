@@ -6,8 +6,7 @@ Status: accepted (2026-12-08) · Topic: engine · Supersedes: — · Superseded 
 each job the `&mut` slices it writes, so threads need no shared pointer. The SIMD128 kernels load
 and store through `bytemuck` (safe casts between byte arrays and `v128`). The load's buffer comes
 from the caller ([0036](0036-load-caller-buffer.md)), so its zeroed allocation stays in
-`likely-wasm`. Spec:
-[engine.md#crates](../architecture.md#components), [engine.md#wasm-build](0035-no-unsafe-engine.md).
+`likely-wasm`.
 
 **Why:**
 - Clippy in CI refuses any `unsafe` that comes back, so memory safety rests on the compiler, not
