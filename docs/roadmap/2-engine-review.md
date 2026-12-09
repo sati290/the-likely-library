@@ -23,8 +23,9 @@ cheap moment to look at both.
 - [x] **The CLI** (`likely-cli`): commands, arguments, output and exit codes. Done: each command
   takes an exact number of arguments and only its own options (an unquoted `encode` text lost its
   other words); exit code 2 for bad usage, 1 for a failure; a closed pipe ends `decode` and
-  `encode` quietly; the usage says decode's bytes and encode's stdin are exact. The check that a
-  GGUF is the edition's moved to [Phase 6](6-edition-freeze.md).
+  `encode` quietly; the usage says decode's bytes and encode's stdin are exact. `decode` and
+  `encode` run any GGUF: checking it's the edition's is the caller's job (`likely info` prints
+  its SHA-256).
 - [ ] **Validation map:** a table of what is tested where (tiny model, real model, native, wasmtime
   scalar and SIMD128, CI or local only, against llama.cpp), and the gaps that matter before
   Phase 3. Candidates to check: the encoder's edge cases (empty text, text at the cap, bytes no

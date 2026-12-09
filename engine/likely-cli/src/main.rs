@@ -34,7 +34,8 @@ Options: --chunks N (ppl, default 4), --ctx N (ppl, default 4096),
 decode writes the document's bytes exactly, with no newline added; encode reads TEXT, or stdin
 exactly (a trailing newline is part of the text). Both report tokens, bits and the shortest
 address (decode: and the coder fingerprint) on stderr.
-A GGUF whose token_embd is F32 runs on the F32 path, otherwise on the Q8_0 path.
+A GGUF whose token_embd is F32 runs on the F32 path, otherwise on the Q8_0 path. Any GGUF runs:
+check it is the edition's yourself (info's SHA-256 against the edition record).
 Exit codes: 0 done, 1 failed (a file, a model, an address or a text), 2 bad usage.";
 
 struct Args {
