@@ -1,14 +1,17 @@
 # Decisions
 
-Architecture decision records: why each choice was made and what was rejected. Read the ones for
-the topic you're changing; the specs link each from the section it shapes.
+Architecture decision records: why each choice in effect was made and what was rejected. Read the
+ones for the topic you're changing. Plans and their drafted decisions are in
+[tasks/](../tasks/TEMPLATE.md), indexed by [ROADMAP.md](../ROADMAP.md).
 
 ## Rules
 
-- One file per decision, `NNNN-short-slug.md`, numbered in creation order, from
-  [TEMPLATE.md](TEMPLATE.md), and a row in the table below.
-- Status is one of: proposed, accepted, superseded. The choices behind a planned spec section are
-  proposed, and accepted once built.
+- One file per decision, `NNNN-short-slug.md`, from [TEMPLATE.md](TEMPLATE.md), and a row in the
+  table below. Numbered when accepted, in that order.
+- Status is accepted or superseded. An ADR is written when its decision takes effect: when it is
+  built, or, for a policy with no code, when it is adopted. Until then it is drafted in its task
+  file ([0040](0040-docs-code-adrs-tasks.md)). The proposed ADRs below predate that rule and move
+  into task files with [the docs restructure](../tasks/docs-restructure.md).
 - An accepted ADR isn't rewritten. A change of mind gets a new ADR that supersedes it, and the old
   one changes only its status line. Before `v1`, small corrections may still be made in place.
 - A rejected idea with no ADR of its own goes under the closest ADR's **Rejected** list.
@@ -58,3 +61,4 @@ the topic you're changing; the specs link each from the section it shapes.
 | [0037](0037-one-thread.md) | One thread, natively too: no `Parallel`, no rayon | engine | accepted |
 | [0038](0038-f16-table-static.md) | The f16 table as a static, built at compile time | engine | accepted |
 | [0039](0039-validation-crate.md) | The validation tools in a crate of their own; `validation` only gates | engine | accepted |
+| [0040](0040-docs-code-adrs-tasks.md) | Docs: code says how, ADRs say why, task files hold the plan | docs | accepted |

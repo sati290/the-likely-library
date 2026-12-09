@@ -201,8 +201,8 @@ to `likely-editions` and `likely-sources`); the locks stop it overwriting or del
 
 Checks the rules in [CLAUDE.md](../CLAUDE.md) that a script can: every relative Markdown link and
 `#anchor` resolves, every `docs/…md#anchor` cited in code or config resolves, and every file under
-`docs/` is listed in its folder's `README.md` (`CLAUDE.md` for `docs/` itself). Standard library
-only; run it from anywhere, with any Python 3:
+`docs/` is listed in its folder's `README.md` (`CLAUDE.md` for `docs/` itself, `docs/ROADMAP.md`
+for `docs/tasks/`). Standard library only; run it from anywhere, with any Python 3:
 
 ```sh
 python tools/check_docs.py

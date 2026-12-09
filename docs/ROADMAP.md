@@ -4,9 +4,11 @@ From the POC to the real app. The POC settled what the library *is* (the mapping
 paging) and how it *looks* ([ui/](ui/README.md)). What's left is a new engine, the app on top of it, and a
 first edition that never changes once published.
 
-This file is the plan and its status: phases, tasks, gates and open questions. How things work
-is in [spec/](spec/README.md), why in [decisions/](decisions/README.md), finished phases in
-[records/phases.md](records/phases.md).
+This file is the plan and its status: phases, tasks, gates and open questions, and the index of
+[tasks/](tasks/TEMPLATE.md): a task with open questions or design work has a file there, linked
+from its item below. How things work is in the code (and, until
+[the docs restructure](tasks/docs-restructure.md), [spec/](spec/README.md)), why in
+[decisions/](decisions/README.md), finished phases in [records/phases.md](records/phases.md).
 
 ## The rules that shape the plan
 
@@ -223,6 +225,13 @@ cap: [spec/library.md#rolling-context](spec/library.md#rolling-context),
   [spec/editions.md](spec/editions.md) with an ADR.
 - [ ] **App:** the `limit` state goes; page labels without a total; tests past W on the tiny test model; `reference.html` and
   `ui/README.md` updated.
+
+## Outside the phases
+
+- [ ] [docs-restructure.md](tasks/docs-restructure.md): `spec/` out, proposed ADRs into task
+  files, the roadmap an index ([0040](decisions/0040-docs-code-adrs-tasks.md)).
+
+New task files copy [TEMPLATE.md](tasks/TEMPLATE.md).
 
 ## Open questions
 

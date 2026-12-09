@@ -5,7 +5,8 @@
 Checks that:
 - every relative link in a Markdown file, and its #anchor, resolves;
 - every `path/to/file.md#anchor` cited in another tracked file (code comments, config) resolves;
-- every file under docs/ is listed in its folder's README.md (CLAUDE.md for docs/ itself).
+- every file under docs/ is listed in its folder's README.md (CLAUDE.md for docs/ itself,
+  ROADMAP.md for docs/tasks/).
 
 Prints one line per problem and exits 1 if there are any.
 """
@@ -149,9 +150,9 @@ def check_indexes(files, problems):
         folder, name = posixpath.split(path)
         if name == "README.md" and folder != "docs":
             continue
-        index = "CLAUDE.md" if folder == "docs" else f"{folder}/README.md"
+        index = {"docs": "CLAUDE.md", "docs/tasks": "docs/ROADMAP.md"}.get(folder, f"{folder}/README.md")
         if index not in FILES:
-            problems.append(f"{path}: its folder has no README.md index")
+            problems.append(f"{path}: its folder has no index ({index})")
         elif path not in listed_paths(index):
             problems.append(f"{path}: not listed in {index}")
 
