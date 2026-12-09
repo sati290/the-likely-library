@@ -5,8 +5,7 @@ works is in its code; why, in [decisions/](decisions/README.md).
 
 ## Principles
 
-1. **An edition is frozen once its first address is shared** ([Editions](#editions)): numerics come
-   first and are proved bit-identical everywhere before UI is built on them.
+1. **An edition is frozen once its first address is shared** ([Editions](#editions)).
 2. **The numerics are ours, in one fixed order** ([Determinism](#determinism)).
 3. **Prefer standards** (formats, conventions, tools) unless they cost significant runtime or
    implementation effort.

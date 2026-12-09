@@ -6,6 +6,9 @@ a line. Finished phases keep one line here; their work is in git and their evide
 [research/](research/README.md). The principles that shape the plan:
 [architecture.md](architecture.md#principles).
 
+**Numerics first:** since an edition freezes once its first address is shared, everything that
+touches numerics comes first and is proved bit-identical everywhere before UI is built on it.
+
 **The full loop works before any design:** an unstyled app runs the real engine from the real
 hosting, end to end, before the CRT look is touched.
 
