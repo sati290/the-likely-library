@@ -15,6 +15,8 @@ prove the engine, the worker, the hosting and the app logic together before any 
 - [x] Served from Cloudflare (`npm run dev`, then a real deploy of `v1-rc1`): app from static
   assets, weights and the engine's `.wasm` and glue from R2 through the Worker, with COOP/COEP.
   Deployed by hand, checked by `npm run e2e:deployed` ([0054](../decisions/0054-deploys-by-hand-workers-dev.md)).
+- [ ] **App dev workflow:** what `npm run dev` runs the app against by default, decided and
+  built. See To decide.
 - [ ] Load: download with progress, Cache API, hash check. A failed load, whatever the error
   (`Download`, `File`, `Memory`, `Trap`), goes to an error screen whose retry spawns a new worker
   ([0052](../decisions/0052-only-find-slot-fallible.md)); shown as text.
@@ -41,6 +43,14 @@ document with the same self-test fingerprint, and find → open round-trips.
 
 ## To decide
 
+- **App dev workflow:** app work mostly doesn't touch the engine. Options:
+  - A local engine: `tools/engine.py build` into the local R2, plus the 145 MB GGUF put there by
+    hand. That's what it is today; it needs Rust, wasm-bindgen and the GGUF on every machine.
+  - A deployed edition: `npm run dev` on `v1-rcN`, its `.wasm`, glue and GGUF from R2. That would
+    be fetched into the local R2, or proxied from the deployed site. Then no Rust is needed, and
+    engine work switches to `dev` explicitly.
+  - Which one is the default. How the local R2 gets the GGUF (a script rather than the README's
+    `cf r2 objects put`). Whether the tests stay on the dev engine.
 - **Pages and URL** (the plan so far): pages of 256 tokens, presentation only, so page size changes
   no address; the URL is `#e=<edition>&a=<address>` with no page, so shared links and reloads open
   page 1.
