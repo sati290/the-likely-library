@@ -24,6 +24,8 @@ export function siteProxy(): Plugin {
       if (editionName(server.config.mode, server.config.env) === "dev") return;
       const site = siteUrl();
       server.middlewares.use("/w/", async (req, res, next) => {
+        // Connect also mounts "/w/" on /w, /w.<ext> and any case; the Worker serves only /w/.
+        if (!req.originalUrl?.startsWith("/w/")) return next();
         // Identity, so the body is passed on as served, its Content-Length right.
         const headers: Record<string, string> = { "accept-encoding": "identity" };
         for (const name of FORWARD) if (req.headers[name]) headers[name] = String(req.headers[name]);
@@ -31,12 +33,13 @@ export function siteProxy(): Plugin {
         const abort = new AbortController();
         res.on("close", () => abort.abort());
         try {
-          const upstream = await fetch(new URL(req.originalUrl!, site), { method: req.method, headers, signal: abort.signal });
+          const upstream = await fetch(new URL(req.originalUrl, site), { method: req.method, headers, signal: abort.signal });
           res.writeHead(upstream.status, Object.fromEntries([...upstream.headers].filter(([name]) => !HOP.has(name))));
           if (upstream.body) await pipeline(Readable.fromWeb(upstream.body as ReadableStream), res);
           else res.end();
         } catch (error) {
-          if (!res.headersSent) next(error);
+          // The page gone (aborted) has no one to tell; else Vite's 500, if nothing is sent yet.
+          if (!res.headersSent && !abort.signal.aborted) next(error);
           else res.destroy();
         }
       });
