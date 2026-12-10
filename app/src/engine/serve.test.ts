@@ -1,13 +1,12 @@
 // The worker protocol in Node: ./serve.ts behind ./client.ts over a MessageChannel, on the dev
 // engine and the tiny test model. The same golden fingerprints as the engine's own tests, a find
 // that leaves the open document as it was, stop, and failures by name.
-import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { EngineClient, type WorkerPort } from "./client";
+import type { Outcome } from "./protocol";
 import { serve, type Port } from "./serve";
-import { golden, instance, TEXT, tiny } from "./testing";
-
-const sha256 = createHash("sha256").update(tiny).digest("hex");
+import { golden, hex8, TEXT, tiny, tinySha256 as sha256 } from "./fixtures";
+import { instance } from "./testing";
 const LOAD = { edition: "test", engine: "dev", gguf: sha256, cap: golden.cap };
 
 const ports: MessagePort[] = [];
@@ -52,6 +51,12 @@ async function read(client: EngineClient, count: number) {
 
 const named = (name: string) => expect.objectContaining({ name });
 
+/** That `outcome` ends golden document `g`, with its fingerprint. */
+function expectGolden(outcome: Outcome, g: (typeof golden.documents)[number]) {
+  expect(outcome).toMatchObject({ type: "ended", end: g.end, tokens: g.tokens });
+  if (outcome.type === "ended") expect(hex8(outcome.fingerprint), g.address).toBe(g.fingerprint);
+}
+
 describe("the worker protocol", () => {
   it("loads with progress in bytes, and checks the file's hash", async () => {
     const client = await worker();
@@ -78,9 +83,7 @@ describe("the worker protocol", () => {
         });
         if (outcome.type === "paused") expect(outcome.tokens).toBe(tokens);
       } while (outcome.type === "paused");
-      expect(outcome).toMatchObject({ type: "ended", end: g.end, tokens: g.tokens });
-      if (outcome.type !== "ended") throw new Error("not ended");
-      expect(outcome.fingerprint.toString(16).padStart(8, "0"), g.address).toBe(g.fingerprint);
+      expectGolden(outcome, g);
       // An ended document ends again, with no tokens.
       expect(await read(client, 10)).toEqual({ bytes: [], outcome });
     }
@@ -97,10 +100,7 @@ describe("the worker protocol", () => {
     expect(found).toMatchObject({ type: "found", dropped: false });
     expect(progress.length).toBeGreaterThan(0);
 
-    const rest = await read(client, golden.cap);
-    expect(rest.outcome).toMatchObject({ type: "ended", tokens: g.tokens });
-    if (rest.outcome.type !== "ended") throw new Error("not ended");
-    expect(rest.outcome.fingerprint.toString(16).padStart(8, "0")).toBe(g.fingerprint);
+    expectGolden((await read(client, golden.cap)).outcome, g);
 
     if (found.type !== "found") throw new Error("not found");
     await client.open(found.address);
@@ -123,10 +123,7 @@ describe("the worker protocol", () => {
     expect(tokens).toBeLessThan(golden.cap);
 
     // The document goes on where it stopped.
-    const rest = await read(client, golden.cap);
-    expect(rest.outcome).toMatchObject({ type: "ended", tokens: g.tokens });
-    if (rest.outcome.type !== "ended") throw new Error("not ended");
-    expect(rest.outcome.fingerprint.toString(16).padStart(8, "0")).toBe(g.fingerprint);
+    expectGolden((await read(client, golden.cap)).outcome, g);
 
     const find = client.find(TEXT, () => client.stop());
     expect(await find).toEqual({ type: "stopped" });

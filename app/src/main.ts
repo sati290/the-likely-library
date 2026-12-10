@@ -4,7 +4,8 @@ import { EngineClient, type WorkerPort } from "./engine/client";
 import { r2Path } from "./engine/load";
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const fields = (form: HTMLFormElement) => new FormData(form);
+/** A submitted form's field. */
+const field = (event: Event, name: string) => String(new FormData(event.target as HTMLFormElement).get(name));
 
 byId<HTMLOutputElement>("isolated").value = String(self.crossOriginIsolated);
 
@@ -21,13 +22,12 @@ const client = new EngineClient(worker as unknown as WorkerPort);
 
 byId<HTMLFormElement>("load").addEventListener("submit", async (event) => {
   event.preventDefault();
-  const form = fields(event.target as HTMLFormElement);
   const progress = byId<HTMLProgressElement>("progress");
-  const cap = Number(form.get("cap")) || undefined;
+  const cap = Number(field(event, "cap")) || undefined;
   show("loading");
   try {
     const loaded = await client.load(
-      { edition: "dev", engine: devEngine ?? "", gguf: String(form.get("gguf")), cap },
+      { edition: "dev", engine: devEngine ?? "", gguf: field(event, "gguf"), cap },
       (done, total) => {
         progress.max = total;
         progress.value = done;
@@ -45,9 +45,9 @@ let utf8 = new TextDecoder();
 async function next() {
   show("decoding");
   try {
-    const outcome = await client.next(256, (bytes) => (text.textContent += utf8.decode(bytes, { stream: true })));
+    const outcome = await client.next(256, (bytes) => text.append(utf8.decode(bytes, { stream: true })));
     if (outcome.type === "ended") {
-      text.textContent += utf8.decode();
+      text.append(utf8.decode());
       const fingerprint = outcome.fingerprint.toString(16).padStart(8, "0");
       show(`ended ${outcome.end}, ${outcome.tokens} tokens, fingerprint ${fingerprint}, shortest ${outcome.shortest}`);
     } else {
@@ -61,7 +61,7 @@ async function next() {
 byId<HTMLFormElement>("open").addEventListener("submit", async (event) => {
   event.preventDefault();
   try {
-    await client.open(String(fields(event.target as HTMLFormElement).get("address")));
+    await client.open(field(event, "address"));
   } catch (error) {
     return failed(error);
   }
@@ -75,7 +75,7 @@ byId("stop").addEventListener("click", () => client.stop());
 byId<HTMLFormElement>("find").addEventListener("submit", async (event) => {
   event.preventDefault();
   try {
-    const found = await client.find(String(fields(event.target as HTMLFormElement).get("text")), (done, total) =>
+    const found = await client.find(field(event, "text"), (done, total) =>
       show(`finding, step ${done} of ${total}`),
     );
     if (found.type !== "found") return show(found.type);
@@ -88,7 +88,7 @@ byId<HTMLFormElement>("find").addEventListener("submit", async (event) => {
 
 byId<HTMLFormElement>("probe").addEventListener("submit", async (event) => {
   event.preventDefault();
-  const key = String(fields(event.target as HTMLFormElement).get("key"));
+  const key = field(event, "key");
   const result = byId("result");
   try {
     const response = await fetch(r2Path(key), { headers: { Range: "bytes=0-3" } });

@@ -1,12 +1,5 @@
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
-import { tinySha256 } from "./setup";
-
-const golden = JSON.parse(
-  readFileSync(fileURLToPath(new URL("../../engine/testdata/golden.json", import.meta.url)), "utf8"),
-) as { cap: number; documents: { address: string; tokens: number; end: string; fingerprint: string }[] };
-const TEXT = "The library holds every text there is, and each one has an address of its own.";
+import { golden, TEXT, tinySha256 } from "../src/engine/fixtures";
 
 test("the page is cross-origin isolated", async ({ page }) => {
   await page.goto("/");
@@ -17,7 +10,7 @@ test("the page is cross-origin isolated", async ({ page }) => {
 /** Loads the tiny model, from the local R2 (./setup.ts), into the page's worker. */
 async function loadTiny(page: Page) {
   await page.goto("/");
-  await page.getByLabel("GGUF").fill(tinySha256());
+  await page.getByLabel("GGUF").fill(tinySha256);
   await page.getByLabel("Cap").fill(String(golden.cap));
   await page.getByRole("button", { name: "Load" }).click();
   await expect(page.locator("#status")).toHaveText(`loaded, cap ${golden.cap} tokens`);

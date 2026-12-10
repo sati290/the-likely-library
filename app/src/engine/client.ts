@@ -1,6 +1,8 @@
 // The app's side of the worker protocol (./protocol.ts): each job as a promise of how it ended,
 // with its progress and tokens passed to a callback. Nothing here waits on the engine.
-import type { Job, Outcome, Progress, Reply, Request } from "./protocol";
+import { WorkerError, type Job, type Outcome, type Progress, type Reply, type Request } from "./protocol";
+
+export { WorkerError };
 
 /** Where the client talks: a Worker, or a MessagePort in tests. */
 export interface WorkerPort {
@@ -8,15 +10,10 @@ export interface WorkerPort {
   onmessage: ((event: MessageEvent<Reply>) => void) | null;
 }
 
-/** A job that failed, named as the protocol says (`File`, `Download`, `State`, ...). */
-export class WorkerError extends Error {
-  constructor(name: string, message: string) {
-    super(message);
-    this.name = name;
-  }
-}
-
 type Ended<T extends Outcome["type"]> = Extract<Outcome, { type: T }>;
+/** `progress` replies passed on as `(done, total)`. */
+const steps = (f?: (done: number, total: number) => void) => (r: Progress) => r.type === "progress" && f?.(r.done, r.total);
+
 type Pending = { onProgress?: (reply: Progress) => void; resolve: (o: Outcome) => void; reject: (e: Error) => void };
 
 export class EngineClient {
@@ -51,7 +48,7 @@ export class EngineClient {
   /** Loads the engine and the GGUF of `edition`, with the bytes so far. Once per worker: after a
    * failed load, make a new worker (docs/decisions/0042-failed-load-new-instance.md). */
   load(job: Omit<Extract<Job, { type: "load" }>, "type">, onProgress?: (done: number, total: number) => void) {
-    return this.#send<"loaded">({ type: "load", ...job }, (r) => r.type === "progress" && onProgress?.(r.done, r.total));
+    return this.#send<"loaded">({ type: "load", ...job }, steps(onProgress));
   }
 
   /** Opens the document at `address`, dropping the one open. */
@@ -66,7 +63,7 @@ export class EngineClient {
 
   /** `text`'s address, with the steps so far. The open document stays as it is. */
   find(text: string, onProgress?: (done: number, total: number) => void) {
-    return this.#send<"found">({ type: "find", text }, (r) => r.type === "progress" && onProgress?.(r.done, r.total));
+    return this.#send<"found">({ type: "find", text }, steps(onProgress));
   }
 
   /** Cancels the running job and any queued: each ends `stopped`. */

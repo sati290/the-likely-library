@@ -2,9 +2,9 @@
 // that Node can test it over a MessageChannel. The worker holds one model and its two slots
 // (docs/decisions/0049-find-slot-on-demand.md): the decoder made at load, find's encoder made on
 // the first find and kept.
-import type { Engine } from "./load";
+import { r2Path, type Engine } from "./load";
 import type { Decoder, Encoder, Model } from "./likely_wasm";
-import type { Job, Outcome, Progress, Reply, Request } from "./protocol";
+import { WorkerError, type Job, type Outcome, type Progress, type Reply, type Request } from "./protocol";
 
 /** Where the worker talks: its own global scope, or a MessagePort in tests. */
 export interface Port {
@@ -21,14 +21,6 @@ export interface Sources {
 /** Tokens coded per find step: the encoder's batch (docs/research/batched-prefill.md). */
 const FIND_STEP = 16;
 
-/** An error to reply with, named as the protocol says. */
-class Failure extends Error {
-  constructor(name: string, message: string) {
-    super(message);
-    this.name = name;
-  }
-}
-
 /** Lets messages in, so a `stop` is seen between tokens: a task of its own, which a MessageChannel
  * gives without setTimeout's clamp. */
 function yieldTask(): Promise<void> {
@@ -44,7 +36,6 @@ function yieldTask(): Promise<void> {
 
 /** Serves the worker protocol on `port`. */
 export function serve(port: Port, sources: Sources): void {
-  let engine: Engine | undefined;
   let model: Model | undefined;
   let decoder: Decoder | undefined;
   let encoder: Encoder | undefined;
@@ -102,18 +93,21 @@ export function serve(port: Port, sources: Sources): void {
     progress: (reply: Progress) => void,
   ): Promise<Outcome> {
     // An instance never loads twice (docs/decisions/0042-failed-load-new-instance.md).
-    if (loading) throw new Failure("State", "this worker has loaded already");
+    if (loading) throw new WorkerError("State", "this worker has loaded already");
     loading = true;
-    const e = await sources.engine(edition, hash).catch((error: unknown) => {
-      throw new Failure("Download", `the engine ${edition}/${hash}: ${String(error)}`);
-    });
     const key = `${edition}/${gguf}.gguf`;
-    const response = await sources.fetch(`/w/${key}`).catch((error: unknown) => {
-      throw new Failure("Download", `${key}: ${String(error)}`);
-    });
+    // Both at once: the engine is small next to the GGUF.
+    const [e, response] = await Promise.all([
+      sources.engine(edition, hash).catch((error: unknown) => {
+        throw new WorkerError("Download", `the engine ${edition}/${hash}: ${String(error)}`);
+      }),
+      sources.fetch(r2Path(key)).catch((error: unknown) => {
+        throw new WorkerError("Download", `${key}: ${String(error)}`);
+      }),
+    ]);
     const total = Number(response.headers.get("Content-Length"));
     if (!response.ok || !response.body || !total) {
-      throw new Failure("Download", `${key}: ${response.status} ${response.statusText}`);
+      throw new WorkerError("Download", `${key}: ${response.status} ${response.statusText}`);
     }
     const loader = new e.Loader(total);
     const reader = response.body.getReader();
@@ -123,7 +117,7 @@ export function serve(port: Port, sources: Sources): void {
       for (;;) {
         // Not `for await`: Safari's ReadableStream isn't async iterable.
         const chunk = await reader.read().catch((error: unknown) => {
-          throw new Failure("Download", `${key}: ${String(error)}`);
+          throw new WorkerError("Download", `${key}: ${String(error)}`);
         });
         if (chunk.done) break;
         if (cancelled) {
@@ -138,19 +132,19 @@ export function serve(port: Port, sources: Sources): void {
       if (m.sha256() !== gguf) {
         const sha256 = m.sha256();
         m.free();
-        throw new Failure("File", `${key} has the SHA-256 ${sha256}`);
+        throw new WorkerError("File", `${key} has the SHA-256 ${sha256}`);
       }
       const d = m.decoder(cap ?? e.CAP());
-      [engine, model, decoder] = [e, m, d];
+      [model, decoder] = [m, d];
       return { type: "loaded", sha256: gguf, cap: d.cap() };
     } finally {
       if (!finishing) loader.free();
     }
   }
 
-  function loaded(): { engine: Engine; model: Model; decoder: Decoder } {
-    if (!engine || !model || !decoder) throw new Failure("State", "no model loaded");
-    return { engine, model, decoder };
+  function loaded(): { model: Model; decoder: Decoder } {
+    if (!model || !decoder) throw new WorkerError("State", "no model loaded");
+    return { model, decoder };
   }
 
   async function open(address: string): Promise<Outcome> {
@@ -161,12 +155,12 @@ export function serve(port: Port, sources: Sources): void {
 
   async function next(count: number, progress: (reply: Progress, transfer: Transferable[]) => void): Promise<Outcome> {
     const { decoder: d } = loaded();
-    if (!opened) throw new Failure("State", "no document open");
+    if (!opened) throw new WorkerError("State", "no document open");
     for (let i = 0; i < count && !d.end(); i++) {
       if (i > 0) await yieldTask();
       if (cancelled) return { type: "stopped" };
-      const t = d.next();
-      if (!t) break;
+      // A document is open and hasn't ended, so there is a next token.
+      const t = d.next()!;
       const { bytes, bits } = t;
       t.free();
       progress({ type: "token", bytes, bits }, [bytes.buffer as ArrayBuffer]);

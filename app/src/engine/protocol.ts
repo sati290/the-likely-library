@@ -42,3 +42,11 @@ export type Outcome =
   | { type: "failed"; name: string; message: string };
 
 export type Reply = (Progress | Outcome) & { id: number };
+
+/** A failed job, named as `failed` says: thrown in the worker, rejected with in the app. */
+export class WorkerError extends Error {
+  constructor(name: string, message: string) {
+    super(message);
+    this.name = name;
+  }
+}

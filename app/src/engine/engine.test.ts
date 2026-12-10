@@ -5,7 +5,8 @@ import { createHash } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Engine } from "./load";
 import type { Model } from "./likely_wasm";
-import { golden, instance, TEXT, tiny } from "./testing";
+import { golden, hex8, TEXT, tiny } from "./fixtures";
+import { instance } from "./testing";
 
 /** `bytes` loaded `chunk` bytes at a time. */
 function load(engine: Engine, bytes: Uint8Array, chunk: number) {
@@ -47,7 +48,7 @@ describe("the engine in Node", () => {
       expect(dec.tokens(), g.address).toBe(g.tokens);
       expect(dec.end(), g.address).toBe(g.end);
       expect(n).toBe(g.tokens + (dec.end() === "eot" ? 1 : 0));
-      expect(dec.fingerprint().toString(16).padStart(8, "0"), g.address).toBe(g.fingerprint);
+      expect(hex8(dec.fingerprint()), g.address).toBe(g.fingerprint);
     }
   });
 
