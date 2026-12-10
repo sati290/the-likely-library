@@ -6,7 +6,7 @@
     python tools/weights.py check                    re-hash everything in the cache
     python tools/weights.py compare A.gguf B.gguf    compare two GGUFs tensor by tensor
     python tools/weights.py download [NAME...]       the published GGUFs, from public R2
-    python tools/weights.py upload                   publish to R2 (GGUFs, licenses, sources)
+    python tools/weights.py upload                   publish dev to R2 (GGUFs, licenses, sources)
 
 A candidate or frozen edition is made whole, weights and engine, by tools/edition.py cut.
 

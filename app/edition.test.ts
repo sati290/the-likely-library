@@ -36,6 +36,8 @@ describe("readEdition", () => {
 
   it("refuses an edition not cut yet", () => {
     expect(() => readEdition("v1-rc1", record("v1-rc1"), HASH)).toThrow(/edition\.py cut v1-rc1/);
+    const empty = `${record("v1-rc1")}\n[engine]\nsha256 = ""\ncommit = "c"\n`;
+    expect(() => readEdition("v1-rc1", empty, HASH)).toThrow(/edition\.py cut v1-rc1/);
   });
 
   it("refuses a record without exactly one published GGUF", () => {

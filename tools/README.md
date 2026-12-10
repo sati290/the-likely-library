@@ -76,16 +76,20 @@ and commit it. Then, from that clean commit:
 python tools/edition.py cut v1-rc1 --update-env
 ```
 
-It builds and checks the GGUFs and fetches their sources (as `weights.py build`, `fetch`), makes the
-golden engine build into `.cache/engine/<edition>/` (as `engine.py build`), appends its hash and
+It builds and checks the published GGUF (as `weights.py build`), makes the golden engine build into `.cache/engine/<edition>/` (as `engine.py build`), appends its hash and
 commit to the record as `[engine]`, puts the GGUF and engine into the app's local R2, and uploads
-the GGUF, its license, its source and the engine to R2 (as `weights.py upload`, below).
+the GGUF, its license, its source (fetched first) and the engine to R2 (as `weights.py upload`, below).
 `--update-env` then sets `VITE_EDITION` in `app/.env.deploy`, the edition `npm run deploy` serves.
 Commit the record and `.env.deploy`.
 
 - `--local-only` stops before R2: the edition runs in `npm run preview` (built with
-  `--mode deploy`) without anything public.
-- `--force` builds the engine from a tree with changes, recording the commit as `<sha>-dirty`.
+  `--mode deploy`) without anything public. It refuses `--update-env`: a deploy would serve an
+  edition that isn't in R2.
+- The engine is built from a clean commit on `origin/main`, so the recorded commit outlives the
+  branch. `--force` builds it anyway, recording the commit as `<sha>-dirty` or `<sha>-unmerged`;
+  only with `--local-only`, since such a build never goes into R2, whose keys are locked.
+- Once a record pins an engine it never changes: `python tools/check_editions.py <base>` fails if
+  one pinned in `<base>` differs (CI runs it against the pull request's base).
 - A rerun is safe: a record that pins an engine reuses that build from `.cache/engine/` (it fails
   if the build isn't there; it's never rebuilt), and keys already in R2 are only checked.
 

@@ -1,0 +1,23 @@
+# A record that pins an engine never changes (tools/check_editions.py): checked against the pull
+# request's base.
+name: editions
+
+on:
+  pull_request:
+    paths:
+      - "editions/**"
+      - "tools/check_editions.py"
+      - ".github/workflows/editions.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  pinned:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: git fetch --depth=1 origin "$BASE"
+        env:
+          BASE: ${{ github.base_ref }}
+      - run: python3 tools/check_editions.py FETCH_HEAD

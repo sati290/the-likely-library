@@ -13,18 +13,21 @@ the sources, llama.cpp, commands and GGUFs, exactly one of them published. `cut`
 3. puts the GGUF and the engine into the app's local R2, for `npm run preview`;
 4. fetches the GGUF's source and uploads the GGUF, its license and the source's files, and the
    engine's `.wasm` and glue, to R2 (skipped with --local-only);
-5. with --update-env, names EDITION in app/.env.deploy, the edition `npm run deploy` serves.
+5. with --update-env, names EDITION in app/.env.deploy, the edition `npm run deploy` serves
+   (not with --local-only: a deploy would serve an edition that isn't in R2).
 
 A record that already pins an engine (a cut that stopped partway) reuses that build from
 .cache/engine/<EDITION>/ and never rebuilds it: a pinned hash never changes
 (docs/decisions/0048-deployed-site-on-v1-rc-editions.md). Every step is skipped or checked when
-already done, so running it again is safe. --force builds the engine from a tree with changes,
-recording the commit as `<sha>-dirty`. Why one command: docs/decisions/0053-one-command-cuts-an-edition.md.
+already done, so running it again is safe. The engine is built from a clean commit on
+origin/main; --force builds it anyway, recording the commit as `<sha>-dirty` or `<sha>-unmerged`,
+and such a build only goes into the local R2 (--local-only), never into R2, whose keys are locked. Why one command: docs/decisions/0053-one-command-cuts-an-edition.md.
 
 Runs in tools/.venv, like weights.py (it reruns itself there); R2's keys as for weights.py upload.
 """
 
 import argparse
+import re
 import subprocess
 import sys
 from argparse import Namespace
@@ -36,6 +39,8 @@ from weights import Failed, Upload
 ROOT = weights.ROOT
 DEPLOY_ENV = ROOT / "app" / ".env.deploy"
 DEPLOY_VAR = "VITE_EDITION"
+# As app/edition.ts accepts: an R2 key prefix, the same whatever the file system's case rules.
+NAME = re.compile(r"[a-z0-9.-]+")
 
 
 def git(*args: str) -> str:
@@ -46,13 +51,20 @@ def git(*args: str) -> str:
 
 
 def commit(force: bool) -> str:
-    """HEAD, refusing a tree with changes (untracked files included) unless forced."""
+    """HEAD, if it's on origin/main and the tree is clean (untracked files included): a commit that
+    outlives the branch it was cut from, since branches are squash-merged. Otherwise refused, or,
+    forced, marked `-unmerged` or `-dirty`, a build only the local R2 takes."""
     head = git("rev-parse", "HEAD")
-    if not git("status", "--porcelain"):
+    if git("status", "--porcelain"):
+        problem, mark = "the git tree has changes", "dirty"
+    elif subprocess.run(["git", "-C", str(ROOT), "merge-base", "--is-ancestor", "HEAD",
+                         "origin/main"]).returncode != 0:
+        problem, mark = "HEAD isn't on origin/main", "unmerged"
+    else:
         return head
     if not force:
-        raise Failed("the git tree has changes: cut from a clean commit, or pass --force")
-    return f"{head}-dirty"
+        raise Failed(f"{problem}: cut from a clean, fresh main, or pass --force")
+    return f"{head}-{mark}"
 
 
 def check_record(edition: str, rec: dict) -> dict:
@@ -110,11 +122,22 @@ def engine_uploads(edition: str, engine_hash: str, built_from: str) -> list[Uplo
 
 def cut(args: Namespace) -> None:
     edition = args.edition
+    if not NAME.fullmatch(edition):
+        raise Failed(f"not an edition name: {edition!r} (lowercase letters, digits, '.' and '-')")
+    if args.local_only and args.update_env:
+        raise Failed("--update-env with --local-only: a deploy would serve an edition not in R2")
+    if not weights.record_path(edition).exists():
+        raise Failed(f"no record: {weights.record_path(edition).relative_to(ROOT).as_posix()}")
     rec = weights.load(edition)
     gguf = check_record(edition, rec)
     pinned = rec.get("engine")
+    if pinned is not None and not (pinned.get("sha256") and pinned.get("commit")):
+        raise Failed(f"{edition}: [engine] needs both sha256 and commit")
     # Before the long steps, and only when the engine is still to be built.
     built_from = pinned["commit"] if pinned else commit(args.force)
+    if built_from.endswith(("-dirty", "-unmerged")) and not args.local_only:
+        raise Failed(f"the engine is built from {built_from}: such a build goes only into the "
+                     "local R2 (--local-only), never into R2")
 
     print("weights:")
     weights.build(rec, [gguf["name"]])

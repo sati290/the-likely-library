@@ -1,22 +1,24 @@
 # 0053. One command cuts an edition; the app bundles its record; `.env.deploy` names the deployed one
 
-Status: accepted (2026-12-10) · Topic: editions · Supersedes: —
+Status: accepted (2026-12-10) · Topic: editions · Supersedes: the upload by hand in [0047](0047-engine-wasm-and-glue-per-edition.md) and [0048](0048-deployed-site-on-v1-rc-editions.md)
 
 **Decision:** an edition other than `dev` is made by one command, `tools/edition.py cut
 <edition>`, from a record written by hand up to its engine. The command builds and checks the
-weights, makes the golden engine build from a clean commit, appends that build's hash and commit
-to the record as `[engine]`, puts everything into the app's local R2, and uploads it all to R2.
+weights, makes the golden engine build from a clean commit on main, appends that build's hash
+and commit to the record as `[engine]`, puts everything into the app's local R2, and uploads it all to R2.
 The app reads the record at build time: a Vite plugin bundles `editions/<edition>.toml` as
 `virtual:edition`. `npm run deploy` builds in mode `deploy`, which takes the edition from
-`VITE_EDITION` in the committed `app/.env.deploy`; `cut --update-env` sets it. Every other mode
-serves `dev`, and a deploy of `dev` fails the build.
+`VITE_EDITION` in the committed `app/.env.deploy`; `cut --update-env` sets it. Other modes serve
+`dev` unless `VITE_EDITION` is set, and a deploy of `dev` fails the build.
 
 **Why:**
 - One command can't skip a step or run them out of order. The engine's hash can't be known until
   the build, so the command writes it into the record, as the weights pipeline's record is
   written once and then only checked.
-- Pinning from a clean commit makes the recorded `commit` mean the code the build came from.
-  `--force` exists for trying a cut, and marks the commit `-dirty`.
+- Pinning from a clean commit on main makes the recorded `commit` mean the code the build came
+  from, and keeps it after a squash merge deletes the branch. `--force` exists for trying a cut:
+  it marks the commit `-dirty` or `-unmerged`, and such a build never leaves the local R2.
+- A record that pins an engine never changes; CI checks it (`tools/check_editions.py`).
 - A rerun is safe: a record that already pins an engine reuses that build and never rebuilds it
   ([0048](0048-deployed-site-on-v1-rc-editions.md): a pinned hash never changes), and keys already
   in R2 are checked, not uploaded again.

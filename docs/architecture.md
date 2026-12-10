@@ -28,7 +28,7 @@ cap has an address.
 | WASM build: the wasm-bindgen API | `engine/likely-wasm` | [engine/README.md](../engine/README.md) |
 | Engine browser build: `.wasm`, glue and `.d.ts` | `tools/engine.py` | [tools/README.md](../tools/README.md) |
 | Weights pipeline, R2, reference dumps, test vectors | `tools/`, `editions/` | [tools/README.md](../tools/README.md) |
-| Cutting an edition: weights, golden engine, R2 | `tools/edition.py` | [tools/README.md](../tools/README.md) |
+| Cutting an edition: weights, golden engine, R2 | `tools/edition.py`, `tools/check_editions.py` | [tools/README.md](../tools/README.md) |
 | The build's edition, from its record | `app/edition.ts` | [app/README.md](../app/README.md) |
 | Proof of concept | `poc/` | [research/poc.md](research/poc.md) |
 | Cloudflare Worker | `app/worker/` | [app/README.md](../app/README.md) |

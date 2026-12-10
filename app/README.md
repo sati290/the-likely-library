@@ -33,7 +33,8 @@ The app serves one edition, bundled from its record at build time as `virtual:ed
 `dev`, except `deploy`: `npm run deploy` serves the edition `VITE_EDITION` names in the committed
 `.env.deploy`, which `python tools/edition.py cut <edition> --update-env` sets
 ([tools/README.md](../tools/README.md#editionpy-cutting-an-edition)). To try a cut edition
-locally, cut it with `--local-only` and run `npx vite build --mode deploy`, then `npm run preview`.
+locally, cut it with `--local-only`, build it with `VITE_EDITION=<edition> npx vite build --mode
+deploy` (the environment wins over `.env.deploy`), then `npm run preview`.
 
 ### The engine
 

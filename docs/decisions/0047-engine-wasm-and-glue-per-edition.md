@@ -1,6 +1,6 @@
 # 0047. An edition's engine is its `.wasm` and glue in R2; the app is typed by the `.d.ts`
 
-Status: accepted (2026-12-09) · Topic: editions · Supersedes: —
+Status: accepted (2026-12-09); its upload by hand superseded by [0053](0053-one-command-cuts-an-edition.md) · Topic: editions · Supersedes: —
 
 **Decision:** an edition's engine is likely-wasm's `.wasm` together with the wasm-bindgen JS glue
 generated from it: one build, named by the `.wasm`'s SHA-256, both files in R2 under that one hash

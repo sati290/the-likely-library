@@ -20,6 +20,7 @@ A frozen or candidate edition's golden build is made by tools/edition.py, with `
 
 import argparse
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -92,9 +93,20 @@ def build(edition: str) -> str:
     # A RUSTFLAGS in the environment would replace .cargo/config.toml's SIMD128 flag.
     env = {k: v for k, v in os.environ.items() if k != "RUSTFLAGS"}
     target = "wasm32-unknown-unknown"
+    # Panic locations embed source paths: the dependencies' under CARGO_HOME, the standard
+    # library's under the toolchain (both in the home directory, with the user's name) and the
+    # repo's own. Remapped, since a cut edition's build is public; the standard library to the
+    # /rustc/<commit> it has without a remap. A --config array is joined to
+    # .cargo/config.toml's, so the SIMD128 flag stays.
+    rustc = tool("rustc")
+    sysroot = run([rustc, "--print", "sysroot"], ENGINE).strip()
+    rustc_commit = re.search(r"^commit-hash: (\S+)$", run([rustc, "-vV"], ENGINE), re.M).group(1)
+    cargo_home = Path(env.get("CARGO_HOME") or Path.home() / ".cargo").resolve()
+    remap = [f"--remap-path-prefix={Path(sysroot) / 'lib' / 'rustlib' / 'src' / 'rust'}=/rustc/{rustc_commit}",
+             f"--remap-path-prefix={cargo_home}=/cargo", f"--remap-path-prefix={ROOT}=/likely"]
     run(
-        [tool("cargo"), "build", "--release", "--target", target,
-         "-p", "likely-wasm"],
+        [tool("cargo"), "build", "--release", "--target", target, "-p", "likely-wasm",
+         "--config", f"target.{target}.rustflags={json.dumps(remap)}"],
         ENGINE, env,
     )
     shutil.rmtree(BINDGEN, ignore_errors=True)

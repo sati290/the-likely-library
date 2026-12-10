@@ -1,8 +1,8 @@
 // The edition the app serves, from its record, bundled at build time as `virtual:edition`
 // (docs/architecture.md#editions). `npm run deploy` builds in mode `deploy`, which reads
 // app/.env.deploy: VITE_EDITION, set by `tools/edition.py cut --update-env`. Every other mode
-// serves `dev`, which the deployed site never does
-// (docs/decisions/0048-deployed-site-on-v1-rc-editions.md).
+// serves `dev` unless VITE_EDITION is set some other way (say, in the environment, to preview a
+// cut edition); a deploy never serves `dev` (docs/decisions/0048-deployed-site-on-v1-rc-editions.md).
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parse } from "smol-toml";
@@ -42,7 +42,7 @@ export function readEdition(name: string, record: string, devEngine?: string): E
     throw new Error(`editions/${name}.toml: needs exactly one published GGUF with its sha256`);
   }
   const engine = name === "dev" ? (devEngine ?? "") : rec.engine?.sha256;
-  if (engine === undefined) {
+  if (engine === undefined || (name !== "dev" && !engine)) {
     throw new Error(`editions/${name}.toml pins no engine: python tools/edition.py cut ${name}`);
   }
   return { name, engine, gguf: published[0].sha256 };
