@@ -5,7 +5,7 @@
 //! Decoding (address → tokens) and encoding (tokens → address) go through the same interval,
 //! so a decoded document's shortest address decodes to it again.
 
-use alloc::{vec, vec::Vec};
+use alloc::vec::Vec;
 use core::fmt::{self, Write};
 
 use num_bigint::BigUint;
@@ -36,16 +36,23 @@ pub struct Freqs {
 
 impl Freqs {
     /// A table for `vocab` tokens (1 ≤ `vocab` < 2²⁴), all zero until [`Freqs::quantize`].
+    #[cfg(feature = "validation")]
     pub fn new(vocab: usize) -> Self {
+        Freqs::try_new(vocab).expect("memory for a frequency table")
+    }
+
+    /// [`Freqs::new`], or [`Error::Memory`] if the table can't be allocated: a decoder's or
+    /// encoder's, made with its slot (docs/decisions/0052-only-find-slot-fallible.md).
+    pub(crate) fn try_new(vocab: usize) -> Result<Self, Error> {
         assert!(
             vocab >= 1 && vocab < FREQ_TOTAL as usize,
             "vocabulary of {vocab}"
         );
-        Freqs {
-            freq: vec![0; vocab],
+        Ok(Freqs {
+            freq: crate::zeros(vocab)?,
             total: 0,
-            p: vec![0.0; vocab],
-        }
+            p: crate::zeros(vocab)?,
+        })
     }
 
     /// Fills the table from one step's logits (one per token, in token-id order).

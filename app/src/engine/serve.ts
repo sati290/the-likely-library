@@ -149,13 +149,23 @@ export function serve(port: Port, sources: Sources): void {
       try {
         d = m.decoder(cap ?? e.CAP());
       } catch (error) {
-        m.free();
+        freeAfter(m);
         throw error;
       }
       [model, decoder] = [m, d];
       return { type: "loaded", sha256: gguf, cap: d.cap() };
     } finally {
-      if (!finishing) loader.free();
+      if (!finishing) freeAfter(loader);
+    }
+  }
+
+  /** Frees `value` on the way out of a failure: after a trap mid-call the glue still counts the
+   * value borrowed, and `free` throws its own error, which would hide the trap's. */
+  function freeAfter(value: { free(): void }) {
+    try {
+      value.free();
+    } catch {
+      // The failure under way is the one to report.
     }
   }
 

@@ -18,6 +18,8 @@ const show = (s: string) => (status.value = s);
 const failed = (error: unknown) => show(`failed: ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`);
 
 let client = EngineClient.spawn();
+/** `failed`, unless a load has replaced `from` since: its jobs reject as terminated. */
+const failedOn = (from: EngineClient, error: unknown) => from === client && failed(error);
 
 byId<HTMLFormElement>("load").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -45,8 +47,9 @@ let utf8 = new TextDecoder();
 
 async function next() {
   show("decoding");
+  const from = client;
   try {
-    const outcome = await client.next(256, (bytes) => text.append(utf8.decode(bytes, { stream: true })));
+    const outcome = await from.next(256, (bytes) => text.append(utf8.decode(bytes, { stream: true })));
     if (outcome.type === "ended") {
       text.append(utf8.decode());
       const fingerprint = outcome.fingerprint.toString(16).padStart(8, "0");
@@ -55,17 +58,19 @@ async function next() {
       show(outcome.type === "paused" ? `paused, ${outcome.tokens} tokens` : outcome.type);
     }
   } catch (error) {
-    failed(error);
+    failedOn(from, error);
   }
 }
 
 byId<HTMLFormElement>("open").addEventListener("submit", async (event) => {
   event.preventDefault();
+  const from = client;
   try {
-    await client.open(field(event, "address"));
+    await from.open(field(event, "address"));
   } catch (error) {
-    return failed(error);
+    return failedOn(from, error);
   }
+  if (from !== client) return;
   utf8 = new TextDecoder();
   text.textContent = "";
   await next();
@@ -75,15 +80,16 @@ byId("stop").addEventListener("click", () => client.stop());
 
 byId<HTMLFormElement>("find").addEventListener("submit", async (event) => {
   event.preventDefault();
+  const from = client;
   try {
-    const found = await client.find(field(event, "text"), (done, total) =>
+    const found = await from.find(field(event, "text"), (done, total) =>
       show(`finding, step ${done} of ${total}`),
     );
     if (found.type !== "found") return show(found.type);
     byId<HTMLInputElement>("open").querySelector("input")!.value = found.address;
     show(`found, ${found.tokens} tokens${found.dropped ? ", bytes dropped" : ""}: ${found.address}`);
   } catch (error) {
-    failed(error);
+    failedOn(from, error);
   }
 });
 

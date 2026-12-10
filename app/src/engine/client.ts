@@ -23,6 +23,7 @@ type Pending = { onProgress?: (reply: Progress) => void; resolve: (o: Outcome) =
 export class EngineClient {
   #next = 0;
   #pending = new Map<number, Pending>();
+  #terminated = false;
   readonly #port: WorkerPort;
 
   constructor(port: WorkerPort) {
@@ -49,8 +50,10 @@ export class EngineClient {
     return new EngineClient(worker as unknown as WorkerPort);
   }
 
-  /** Stops the worker, if the port is one: every job waiting rejects, named `Worker`. */
+  /** Stops the worker, if the port is one: every job waiting, and every job sent after, rejects,
+   * named `Worker`. */
   terminate(): void {
+    this.#terminated = true;
     this.#port.terminate?.();
     this.#abandon("the worker was terminated");
   }
@@ -65,6 +68,7 @@ export class EngineClient {
   #send<T extends Outcome["type"]>(job: Job, onProgress?: (reply: Progress) => void): Promise<Ended<T | "stopped">> {
     const id = this.#next++;
     return new Promise((resolve, reject) => {
+      if (this.#terminated) return reject(new WorkerError("Worker", "the worker was terminated"));
       this.#pending.set(id, { onProgress, resolve: resolve as (o: Outcome) => void, reject });
       this.#port.postMessage({ ...job, id });
     });

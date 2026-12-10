@@ -77,16 +77,13 @@ pub trait Model: Send + Sync + sealed::Sealed {
     /// [`Error::Memory`] if the cache can't be allocated.
     fn decoder(&self, cap: usize) -> Result<Decoder, Error> {
         check_cap(&self.shared().cfg, cap)?;
-        Ok(Decoder::new(self.new_state(cap, 1)?, cap))
+        Decoder::new(self.new_state(cap, 1)?, cap)
     }
 
     /// An encoder for texts of at most `cap` tokens, as [`Model::decoder`].
     fn encoder(&self, cap: usize) -> Result<Encoder, Error> {
         check_cap(&self.shared().cfg, cap)?;
-        Ok(Encoder::new(
-            self.new_state(cap, Encoder::BATCH.min(cap))?,
-            cap,
-        ))
+        Encoder::new(self.new_state(cap, Encoder::BATCH.min(cap))?, cap)
     }
 
     /// The GGUF file's bytes, to parse beside the model.

@@ -2,7 +2,7 @@
 
 Status: accepted (2026-12-10) · Topic: engine · Supersedes: [0042](0042-failed-load-new-instance.md) · Superseded by: —
 
-**Decision:** making a decoder or an encoder allocates its buffers fallibly (`try_reserve_exact`),
+**Decision:** making a decoder or an encoder allocates its buffers fallibly (`bytemuck`'s `try_zeroed_vec`),
 and fails as `Memory` if they can't be allocated. Nothing else in the engine does: any other failed
 allocation aborts, and the WASM instance traps. The worker keeps going after only one failure, a
 find whose slot can't be made: the open document stays as it was, and every later find fails as
@@ -28,7 +28,8 @@ loads once (kept from 0042).
   state, and the engine's 470 KB `.wasm` comes from the browser's caches.
 - Zeroed by the allocator through `bytemuck`'s `try_zeroed_vec`, as `vec![0; n]` was: no `unsafe` in
   the engine ([0035](0035-no-unsafe-engine.md)), no 50 MB of zeros written, and a KV cache's pages
-  stay uncommitted until a document reaches them.
+  stay uncommitted until a document reaches them. So `bytemuck` now builds on every target, not
+  for WASM only as in 0035.
 
 **Rejected:**
 - **`try_reserve_exact`, then `resize`:** writes every byte, committing the whole cache at once.
