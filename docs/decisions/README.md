@@ -48,7 +48,7 @@ the topic you're changing; architecture.md and the code link the ones that shape
 | [0033](0033-drift-check-in-test-steps.md) | The drift check runs in CI's existing test steps | engine | accepted |
 | [0034](0034-streaming-load-sha2.md) | Streaming load in the engine, hashed with the `sha2` crate | engine | superseded by 0036 |
 | [0035](0035-no-unsafe-engine.md) | No `unsafe` in the engine | engine | accepted |
-| [0036](0036-load-caller-buffer.md) | Streaming load into the caller's buffer, hashed with the `sha2` crate | engine | accepted |
+| [0036](0036-load-caller-buffer.md) | Streaming load into the caller's buffer, hashed with the `sha2` crate | engine | superseded by 0050 |
 | [0037](0037-one-thread.md) | One thread, natively too: no `Parallel`, no rayon | engine | accepted |
 | [0038](0038-f16-table-static.md) | The f16 table as a static, built at compile time | engine | accepted |
 | [0039](0039-validation-crate.md) | The validation tools in a crate of their own; `validation` only gates | engine | accepted |
@@ -62,3 +62,4 @@ the topic you're changing; architecture.md and the code link the ones that shape
 | [0047](0047-engine-wasm-and-glue-per-edition.md) | An edition's engine is its `.wasm` and glue in R2; the app is typed by the `.d.ts` | editions | accepted |
 | [0048](0048-deployed-site-on-v1-rc-editions.md) | Before `v1`, the deployed site runs `v1-rcN` editions; `dev` stays local | editions | accepted |
 | [0049](0049-find-slot-on-demand.md) | Separate slots for open and find; find's made on first use | engine | accepted |
+| [0050](0050-load-write-chunks.md) | The load copies each chunk in with `write`, natively and in WASM | engine | accepted |

@@ -1,5 +1,5 @@
 //! [`Loader`]: the GGUF streamed into one buffer allocated up front, hashed with SHA-256 on the way
-//! (docs/decisions/0036-load-caller-buffer.md), then opened as a model that owns the buffer
+//! (docs/decisions/0050-load-write-chunks.md), then opened as a model that owns the buffer
 //! (docs/decisions/0040-model-owns-its-file.md).
 
 use alloc::boxed::Box;
@@ -11,8 +11,7 @@ use sha2::Digest;
 use crate::{Error, Model};
 
 /// A load in progress: a buffer of the file's length, filled from the front and hashed as it
-/// fills. Write the next bytes into [`Loader::spare`], mark them with [`Loader::filled`], then
-/// [`Loader::finish`].
+/// fills. Give it the file in order with [`Loader::write`], then [`Loader::finish`].
 pub struct Loader {
     buf: Vec<u8>,
     at: usize,
@@ -41,21 +40,22 @@ impl Loader {
         }
     }
 
-    /// The part not loaded yet, to write the next bytes into; then [`Loader::filled`].
-    pub fn spare(&mut self) -> &mut [u8] {
-        &mut self.buf[self.at..]
-    }
-
-    /// The first `n` bytes of [`Loader::spare`] are written: hashes them and moves on.
-    /// [`Error::File`] if `n` is past the end, a file longer than its length: then nothing moves.
-    pub fn filled(&mut self, n: usize) -> Result<(), Error> {
-        if n > self.buf.len() - self.at {
+    /// Copies the file's next bytes in after the last ones and hashes them. [`Error::File`] if they
+    /// go past the end, a file longer than its length: then nothing is written.
+    pub fn write(&mut self, chunk: &[u8]) -> Result<(), Error> {
+        let end = self.at + chunk.len();
+        let Some(dst) = self.buf.get_mut(self.at..end) else {
             return Err(Error::File);
-        }
-        let end = self.at + n;
-        self.sha.update(&self.buf[self.at..end]);
+        };
+        dst.copy_from_slice(chunk);
+        self.sha.update(chunk);
         self.at = end;
         Ok(())
+    }
+
+    /// Bytes still to come.
+    pub fn remaining(&self) -> usize {
+        self.buf.len() - self.at
     }
 
     /// Opens the loaded file as a model, which owns its bytes and keeps their hash:
@@ -82,8 +82,6 @@ impl Loader {
 
 /// A GGUF file's bytes already in memory, opened as by a [`Loader`] given them in one chunk.
 pub fn open(bytes: Vec<u8>) -> Result<Box<dyn Model>, Error> {
-    let n = bytes.len();
-    let mut l = Loader::new(bytes);
-    l.filled(n)?;
-    l.finish()
+    let sha256 = Sha256(sha2::Sha256::digest(&bytes).into());
+    crate::model::open(bytes, sha256)
 }

@@ -10,12 +10,8 @@ use codec::{Doc, TEXT, decode, find};
 
 const GGUF: &[u8] = include_bytes!("../../testdata/tiny.gguf");
 
-/// The coder fingerprints of two fixed addresses (one ends at end-of-text, one at a cap of 256):
-/// change only with the engine's numerics, the coder or the tiny model (docs/architecture.md#validation).
-const GOLDEN: [(&str, usize, u32); 2] = [
-    ("abc", 185, 0x207d_84c7),
-    ("vutsrqponmlkjihgfedcba9876543210", 256, 0xc7e0_1dbc),
-];
+/// The coder fingerprints of fixed addresses, shared with the app's engine test in Node.
+const GOLDEN: &str = include_str!("../../testdata/golden.json");
 
 fn model() -> Box<dyn Model> {
     open(GGUF.to_vec()).unwrap()
@@ -38,9 +34,16 @@ fn addresses(n: usize, chars: usize) -> Vec<String> {
 
 #[test]
 fn golden_fingerprints() {
+    let golden: serde_json::Value = serde_json::from_str(GOLDEN).unwrap();
+    let docs = golden["documents"].as_array().unwrap();
+    // One ends at end-of-text, one at the cap.
+    assert!(docs.len() >= 2);
     let m = model();
-    let mut dec = m.decoder(256).unwrap();
-    for (address, tokens, fp) in GOLDEN {
+    let mut dec = m.decoder(golden["cap"].as_u64().unwrap() as usize).unwrap();
+    for g in docs {
+        let address = g["address"].as_str().unwrap();
+        let tokens = g["tokens"].as_u64().unwrap() as usize;
+        let fp = u32::from_str_radix(g["fingerprint"].as_str().unwrap(), 16).unwrap();
         let d = decode(&mut dec, address);
         assert_eq!(
             (dec.tokens(), d.fingerprint.0),

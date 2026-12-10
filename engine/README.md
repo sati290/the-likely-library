@@ -1,6 +1,6 @@
 # Engine
 
-The Rust engine: how to build and test it, and the bench page. How it works: the code's doc
+The Rust engine: how to build and test it. How it works: the code's doc
 comments, and [docs/architecture.md](../docs/architecture.md) for the big picture.
 
 ## Building and testing
@@ -20,8 +20,6 @@ RUSTFLAGS="-C target-feature=+simd128" cargo clippy -p likely-engine \
     -- -D warnings                                                       # SIMD128
 cargo clippy -p likely-wasm --target wasm32-unknown-unknown \
     -- -D warnings                                                       # the app's WASM
-cargo clippy -p likely-wasm --features raw \
-    --target wasm32-unknown-unknown -- -D warnings                       # the bench page's
 cargo build --release                                                    # native, `likely`
 cargo build --release --target wasm32-unknown-unknown -p likely-wasm     # WASM, SIMD128
 cargo test --release -- --include-ignored                                # native
@@ -63,31 +61,3 @@ cargo test --release -p likely-engine-validation --test reference
 
 `$LIKELY_REFERENCE` and `$LIKELY_GGUF_F32` can point elsewhere than `.cache/reference/` and
 `.cache/weights/SmolLM2-135M-F32.gguf`.
-
-## Bench page and WASM runner
-
-The spike's WASM build, run outside the browser (Deno) and in browsers (the bench page). Raw
-`extern "C"` exports from `likely-wasm`'s `raw` feature, in place of the wasm-bindgen API that
-`tools/engine.py` builds for the app; Phase 3 deletes them. Both stream
-the GGUF into WASM memory and print its SHA-256 (`likely info` prints it natively).
-
-Build it into its own target directory, so the default build (the app's) doesn't overwrite it:
-`cargo build --release --target wasm32-unknown-unknown -p likely-wasm --features raw --target-dir target/raw`.
-
-Deno (WASM outside a browser; `W` is `.cache/weights/SmolLM2-135M-Q8_0.gguf`):
-
-```sh
-deno run --allow-read web/run.js target/raw/wasm32-unknown-unknown/release/likely_wasm.wasm $W fingerprint 4096
-deno run --allow-read web/run.js target/raw/wasm32-unknown-unknown/release/likely_wasm.wasm $W bench
-deno run --allow-read web/run.js target/raw/wasm32-unknown-unknown/release/likely_wasm.wasm $W prefill 16,1024 1,4,16
-```
-
-`prefill DEPTHS BATCHES` times find's batched prefill: 128 tokens after each depth, in batches of
-each size. Natively, `likely bench GGUF --depth 16,1024 --steps 128 --batch 1,4,16` does the same.
-
-Browsers: `python engine/web/serve.py`, then <http://127.0.0.1:8766/>. It serves this folder, the
-GGUFs from `.cache/weights/` and the WASM build, cross-origin isolated (COOP/COEP). The page runs
-the same fingerprint and bench as `run.js` (not `prefill`) and shows WASM memory.
-
-The fingerprint is greedy from token 0 (argmax, lowest id on ties), FNV-1a over every logit's bits:
-the same as `likely fingerprint` natively, so the three must print the same value.

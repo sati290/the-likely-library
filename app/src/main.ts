@@ -11,7 +11,7 @@ if (!devEngine) {
   engine.value = "not built: python tools/engine.py build";
 } else {
   loadEngine("dev", devEngine).then(
-    (e) => (engine.value = `version ${e.engineVersion()}`),
+    (e) => (engine.value = `loaded, cap ${e.CAP()} tokens`),
     (error: unknown) => (engine.value = `failed: ${String(error)}`),
   );
 }

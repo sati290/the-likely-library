@@ -1,0 +1,8 @@
+{
+  "comment": "The tiny model's coder fingerprints for fixed addresses, read by likely-engine's tests/codec.rs (native, WASM) and the app's engine test (Node). They change only with the engine's numerics, the coder or the tiny model (docs/architecture.md#validation).",
+  "cap": 256,
+  "documents": [
+    { "address": "abc", "tokens": 185, "fingerprint": "207d84c7" },
+    { "address": "vutsrqponmlkjihgfedcba9876543210", "tokens": 256, "fingerprint": "c7e01dbc" }
+  ]
+}

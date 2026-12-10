@@ -19,11 +19,9 @@ the gate is **cross-browser identical**, since an address must open the same doc
   with a pull-based protocol: `load` (progress), `open(addr)`, `next` (streams `{bytes, bits}` per
   token), `stop`, `find(text)`. The UI thread never blocks. The self-test comes at the end of
   Phase 4 ([4-bare-app.md](4-bare-app.md)).
-- [ ] **The WASM API finalized:** `likely-wasm`'s raw `extern "C"` exports (the spike's) replaced
-  by the `wasm-bindgen` API (its `raw` feature deleted, and the placeholder `engineVersion`), and
-  their only users, the bench page and the Deno runner
-  (`engine/web/`), deleted rather than ported, along with their sections in
-  [engine/README.md](../../engine/README.md).
+- [x] **The WASM API finalized:** `likely-wasm`'s raw exports and their bench page and Deno runner
+  deleted; the `wasm-bindgen` API is the engine's one to one, its load a `write(chunk)` in the
+  engine too ([0050](../decisions/0050-load-write-chunks.md)), checked in Node on the tiny model.
 - [ ] **Memory** ([0049](../decisions/0049-find-slot-on-demand.md)): the model and the decoder
   allocated at load, the download streamed into it; find's encoder made on the first find and
   kept; retrieved text kept. A device that can't afford the decoder fails on the boot screen; one
