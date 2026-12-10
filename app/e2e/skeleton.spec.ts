@@ -1,11 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import { fileURLToPath } from "node:url";
 import { loadEnv } from "vite";
-import { golden, TEXT, tinySha256 } from "../src/engine/fixtures";
+import { golden, TEXT, tinySha256, withEngine as withBuild } from "../src/engine/fixtures";
 
-/** As in ../src/engine/testing.ts: the engine's tests need a dev engine built, and always run in CI. */
-const app = fileURLToPath(new URL("..", import.meta.url));
-const withEngine = Boolean(loadEnv("production", app, "VITE_").VITE_DEV_ENGINE_HASH) || Boolean(process.env.CI);
+/** Whether the engine's tests run: Vite's env files, as the build reads them. */
+const withEngine = withBuild(loadEnv("production", fileURLToPath(new URL("..", import.meta.url)), "VITE_").VITE_DEV_ENGINE_HASH);
 
 test("the page is cross-origin isolated", async ({ page }) => {
   await page.goto("/");

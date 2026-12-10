@@ -3,6 +3,7 @@
 // `server.proxy` never sees /w/: the Cloudflare plugin hands it to the local Worker first, so this
 // runs before that plugin.
 import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import type { ReadableStream } from "node:stream/web";
 import type { Plugin } from "vite";
 import { editionName } from "./edition.ts";
@@ -15,27 +16,29 @@ const HOP = new Set(["connection", "keep-alive", "transfer-encoding"]);
 
 /** In `vite dev` on any edition but `dev`, /w/ from the deployed site. */
 export function siteProxy(): Plugin {
-  let site: string | undefined;
   return {
     name: "likely-site-proxy",
     apply: (_, env) => env.command === "serve" && !env.isPreview,
     enforce: "pre",
-    configResolved(config) {
-      if (editionName(config.mode, config.env) !== "dev") site = siteUrl();
-    },
     configureServer(server) {
-      if (!site) return;
-      server.middlewares.use("/w/", (req, res, next) => {
+      if (editionName(server.config.mode, server.config.env) === "dev") return;
+      const site = siteUrl();
+      server.middlewares.use("/w/", async (req, res, next) => {
         // Identity, so the body is passed on as served, its Content-Length right.
         const headers: Record<string, string> = { "accept-encoding": "identity" };
         for (const name of FORWARD) if (req.headers[name]) headers[name] = String(req.headers[name]);
-        fetch(new URL(req.originalUrl!, site), { method: req.method, headers })
-          .then((upstream) => {
-            res.writeHead(upstream.status, Object.fromEntries([...upstream.headers].filter(([name]) => !HOP.has(name))));
-            if (upstream.body) Readable.fromWeb(upstream.body as ReadableStream).pipe(res);
-            else res.end();
-          })
-          .catch(next);
+        // A page that drops a download (a reload mid-GGUF) drops it upstream too.
+        const abort = new AbortController();
+        res.on("close", () => abort.abort());
+        try {
+          const upstream = await fetch(new URL(req.originalUrl!, site), { method: req.method, headers, signal: abort.signal });
+          res.writeHead(upstream.status, Object.fromEntries([...upstream.headers].filter(([name]) => !HOP.has(name))));
+          if (upstream.body) await pipeline(Readable.fromWeb(upstream.body as ReadableStream), res);
+          else res.end();
+        } catch (error) {
+          if (!res.headersSent) next(error);
+          else res.destroy();
+        }
       });
     },
   };

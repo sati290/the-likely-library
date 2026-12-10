@@ -1,8 +1,8 @@
-// The dev engine, for the tests in Node, built by `python ../tools/engine.py build`. App work needs
-// no engine build, so its tests skip without one, except in CI, which always builds it
-// (docs/decisions/0054-app-dev-on-the-deployed-edition.md).
+// The dev engine, for the tests in Node, built by `python ../tools/engine.py build`; its tests skip
+// without one (./fixtures.ts's withEngine).
 import { readFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { withEngine as withBuild } from "./fixtures";
 import type { Engine } from "./load";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
@@ -10,8 +10,8 @@ const root = fileURLToPath(new URL("../../../", import.meta.url));
 const hash = import.meta.env.VITE_DEV_ENGINE_HASH;
 const base = `${root}.cache/engine/dev/${hash}`;
 
-/** Whether the engine's tests run: with a dev engine built, and always in CI (failing without one). */
-export const withEngine = Boolean(hash) || Boolean(process.env.CI);
+/** Whether the engine's tests run. */
+export const withEngine = withBuild(hash);
 
 let module: WebAssembly.Module | undefined;
 

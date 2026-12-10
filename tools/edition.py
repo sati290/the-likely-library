@@ -36,6 +36,7 @@ import re
 import subprocess
 import sys
 from argparse import Namespace
+from pathlib import Path
 
 import engine
 import weights
@@ -82,6 +83,11 @@ def check_record(edition: str, rec: dict) -> dict:
     if len(published) != 1:
         raise Failed(f"{edition} publishes {len(published)} GGUFs; the app loads exactly one")
     return published[0]
+
+
+def gguf_local(edition: str, gguf: dict) -> tuple[str, Path, str]:
+    """A GGUF's entry for engine.put_local: its key, its file in .cache/weights/, its content type."""
+    return weights.public_key(edition, gguf, "gguf"), weights.gguf_path(gguf["name"]), "application/octet-stream"
 
 
 def build_and_pin(edition: str, built_from: str) -> str:
@@ -157,8 +163,7 @@ def cut(args: Namespace) -> None:
     print("local R2:")
     engine.put_local([(key, path, engine.CONTENT_TYPES[path.suffix])
                       for key, path in engine.objects(edition, engine_hash)]
-                     + [(weights.public_key(edition, gguf, "gguf"), weights.gguf_path(gguf["name"]),
-                         "application/octet-stream")])
+                     + [gguf_local(edition, gguf)])
 
     if not args.local_only:
         print("R2:")
@@ -175,9 +180,7 @@ def local(args: Namespace) -> None:
     print("weights:")
     weights.cmd_download(rec, Namespace(edition=args.edition, names=[]))
     print("local R2:")
-    engine.put_local([(weights.public_key(args.edition, g, "gguf"), weights.gguf_path(g["name"]),
-                       "application/octet-stream")
-                      for g in weights.published(rec, [], args.edition)])
+    engine.put_local([gguf_local(args.edition, g) for g in weights.published(rec, [], args.edition)])
 
 
 def main() -> int:
@@ -190,15 +193,17 @@ def main() -> int:
     s.add_argument("--update-env", action="store_true",
                    help="set VITE_EDITION to it in app/.env.deploy, for `npm run deploy`")
     s.add_argument("--force", action="store_true", help="build the engine from a tree with changes")
+    s.set_defaults(run=cut, venv=True)
     s = sub.add_parser("local", help="the dev GGUF, downloaded, into the app's local R2")
     # A cut edition is put into the local R2 by `cut`.
     s.add_argument("edition", choices=["dev"])
+    s.set_defaults(run=local, venv=False)
     args = p.parse_args()
-    if args.cmd == "cut" and (code := weights.rerun_in_venv(__file__)) is not None:
+    if args.venv and (code := weights.rerun_in_venv(__file__)) is not None:
         return code
     weights.hf_env()
     try:
-        (cut if args.cmd == "cut" else local)(args)
+        args.run(args)
     except (Failed, engine.Failed) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1

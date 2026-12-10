@@ -1,8 +1,14 @@
 // The tiny test model and its golden documents, for the tests in Node and the browser
-// (docs/architecture.md#validation). Data only: the dev engine is ./testing.ts's.
+// (docs/architecture.md#validation). Data, and when the engine's tests run: the dev engine is
+// ./testing.ts's.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+
+/** Whether the engine's tests run, given the dev engine's hash (VITE_DEV_ENGINE_HASH): with a build,
+ * and always in CI, which builds it and fails without one
+ * (docs/decisions/0054-app-dev-on-the-deployed-edition.md). */
+export const withEngine = (hash: string | undefined): boolean => Boolean(hash) || Boolean(process.env.CI);
 
 export const TINY = fileURLToPath(new URL("../../../engine/testdata/tiny.gguf", import.meta.url));
 export const tiny = new Uint8Array(readFileSync(TINY));
