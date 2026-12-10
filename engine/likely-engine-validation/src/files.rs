@@ -27,9 +27,9 @@ pub fn gguf(path: &str) -> Result<(Vec<u8>, Sha256), String> {
         .map_err(|e| format!("{path}: {e}"))
 }
 
-/// Streams a GGUF into one buffer, hashing it on the way (docs/decisions/0036-load-caller-buffer.md), in 1 MiB reads
+/// Streams a GGUF into one buffer, hashing it on the way (docs/decisions/0050-load-write-chunks.md), in 1 MiB reads
 /// (as `testdata/weights.rs` does), each hashed while still in cache. A pipe or a device has no
-/// length up front, so it is read whole first and loaded in one chunk.
+/// length up front, so it is read whole first and loaded as it is ([`Loader::whole`]).
 fn stream(path: &str) -> Result<Loader, String> {
     let err = |e: &dyn std::fmt::Display| format!("{path}: {e}");
     let mut f = fs::File::open(path).map_err(|e| err(&e))?;
@@ -37,17 +37,16 @@ fn stream(path: &str) -> Result<Loader, String> {
     if !meta.is_file() {
         let mut bytes = Vec::new();
         f.read_to_end(&mut bytes).map_err(|e| err(&e))?;
-        let n = bytes.len();
-        let mut l = Loader::new(bytes);
-        l.filled(n).map_err(|e| err(&e))?;
-        return Ok(l);
+        return Ok(Loader::whole(bytes));
     }
     let len = usize::try_from(meta.len()).map_err(|e| err(&e))?;
     let mut l = Loader::new(vec![0; len]);
-    while !l.spare().is_empty() {
-        let n = l.spare().len().min(1 << 20);
-        f.read_exact(&mut l.spare()[..n]).map_err(|e| err(&e))?;
-        l.filled(n).map_err(|e| err(&e))?;
+    let mut chunk = vec![0; 1 << 20];
+    while l.remaining() > 0 {
+        let n = l.remaining().min(chunk.len());
+        let c = &mut chunk[..n];
+        f.read_exact(c).map_err(|e| err(&e))?;
+        l.write(c).map_err(|e| err(&e))?;
     }
     if f.read(&mut [0]).map_err(|e| err(&e))? != 0 {
         return Err(err(&"grew while being read"));

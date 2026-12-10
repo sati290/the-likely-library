@@ -46,18 +46,19 @@ fn default_path() -> PathBuf {
     root.join(".cache/weights/SmolLM2-135M-Q8_0.gguf")
 }
 
-/// Streamed in (docs/decisions/0036-load-caller-buffer.md), in 1 MiB reads: wasmtime 51 fails one read of
+/// Streamed in (docs/decisions/0050-load-write-chunks.md), in 1 MiB reads: wasmtime 51 fails one read of
 /// the whole file (WASI errno 48, `Out of memory`).
 fn load(path: &std::path::Path) -> Result<Box<dyn Model>, String> {
     use std::io::Read;
     let mut f = std::fs::File::open(path).map_err(|e| e.to_string())?;
     let len = f.metadata().map_err(|e| e.to_string())?.len() as usize;
     let mut l = likely_engine::Loader::new(vec![0; len]);
-    while !l.spare().is_empty() {
-        let n = l.spare().len().min(1 << 20);
-        f.read_exact(&mut l.spare()[..n])
-            .map_err(|e| e.to_string())?;
-        l.filled(n).map_err(|e| e.to_string())?;
+    let mut chunk = vec![0; 1 << 20];
+    while l.remaining() > 0 {
+        let n = l.remaining().min(chunk.len());
+        let c = &mut chunk[..n];
+        f.read_exact(c).map_err(|e| e.to_string())?;
+        l.write(c).map_err(|e| e.to_string())?;
     }
     l.finish().map_err(|e| e.to_string())
 }

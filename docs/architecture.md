@@ -25,7 +25,7 @@ cap has an address.
 | Engine: GGUF, forward pass, tokenizer, coder, API | `engine/likely-engine` | [engine/README.md](../engine/README.md) |
 | Validation tools | `engine/likely-engine-validation` | [engine/README.md](../engine/README.md) |
 | Native CLI `likely` | `engine/likely-cli` | [engine/README.md](../engine/README.md) |
-| WASM build | `engine/likely-wasm`, `engine/web/` | [engine/README.md](../engine/README.md) |
+| WASM build: the wasm-bindgen API | `engine/likely-wasm` | [engine/README.md](../engine/README.md) |
 | Engine browser build: `.wasm`, glue and `.d.ts` | `tools/engine.py` | [tools/README.md](../tools/README.md) |
 | Weights pipeline, R2, reference dumps, test vectors | `tools/`, `editions/` | [tools/README.md](../tools/README.md) |
 | Proof of concept | `poc/` | [research/poc.md](research/poc.md) |
@@ -46,7 +46,9 @@ Dotted: planned.
 ## Contracts
 
 - **Engine API** (`likely-engine`'s public items): the one way into the engine, for the CLI, the
-  tests and the WASM build. The document rules live behind it.
+  tests and the WASM build. The document rules live behind it. The WASM build's wasm-bindgen API
+  (`likely-wasm`) is the same API one to one, its errors thrown as JS `Error`s named by kind; the
+  app is typed by the `.d.ts` generated from it.
 - **Worker protocol** between the app and the Web Worker (Status: planned,
   [Phase 3](roadmap/3-wasm-and-worker.md)).
 - **URL:** carries the edition and the address (Status: planned, [Phase 4](roadmap/4-bare-app.md)).
@@ -91,6 +93,8 @@ that alters any golden fingerprint is a new edition.
 Golden fingerprints (FNV-1a over every logit, or every frequency table) are checked natively and
 under wasmtime, scalar and SIMD128, on a tiny test model and, in CI, the real one
 ([0024](decisions/0024-tiny-test-model.md), [0033](decisions/0033-drift-check-in-test-steps.md)).
+The tiny model's coder fingerprints (`engine/testdata/golden.json`) are also checked in Node, on
+the app's WASM build through its wasm-bindgen API.
 Closeness to llama.cpp is checked locally
 ([research/engine-spike.md](research/engine-spike.md#criteria)). An intended change to the numerics
 updates the golden values in the same commit.

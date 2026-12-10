@@ -12,8 +12,7 @@ const TINY_SHA256: &str = "bc15ff1db532f867f1874c0d0461c26108e90b9e07cfb7ddbaf3b
 fn fill(bytes: &[u8], chunk: usize) -> Loader {
     let mut l = Loader::new(vec![0; bytes.len()]);
     for c in bytes.chunks(chunk) {
-        l.spare()[..c.len()].copy_from_slice(c);
-        l.filled(c.len()).unwrap();
+        l.write(c).unwrap();
     }
     l
 }
@@ -53,10 +52,17 @@ fn sha256_vector() {
 #[test]
 fn errors() {
     let mut l = Loader::new(vec![0; 4]);
-    l.spare()[..3].copy_from_slice(b"abc");
-    l.filled(3).unwrap();
-    assert_eq!(l.filled(2), Err(Error::File), "past the end");
-    assert_eq!(l.spare().len(), 1, "nothing moved");
+    l.write(b"abc").unwrap();
+    assert_eq!(l.write(b"de"), Err(Error::File), "past the end");
+    assert_eq!(l.remaining(), 1, "nothing moved");
+    l.write(b"d").unwrap();
+    assert_eq!(
+        l.finish_bytes().unwrap().0,
+        b"abcd",
+        "nothing written past the end"
+    );
+    let mut l = Loader::new(vec![0; 4]);
+    l.write(b"abc").unwrap();
     assert_eq!(l.finish().err(), Some(Error::File), "short");
     assert_eq!(fill(b"", 1).finish().err(), Some(Error::File), "empty");
     assert_eq!(open(vec![]).err(), Some(Error::File));

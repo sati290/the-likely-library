@@ -17,7 +17,7 @@ python ../tools/engine.py build   # the dev engine, into the local R2 (below)
 npm run dev                       # Vite, with the Worker and a local R2 in workerd
 npm run build                     # type check, then the site into .cloudflare/output/
 npm run preview                   # the built site, served as deployed, on the local R2
-npm test                          # Vitest: the Worker in the Workers runtime, the app in Node
+npm test                          # Vitest: the Worker in the Workers runtime, the app and the dev engine in Node
 npm run e2e                       # Playwright on the built site (Chromium)
 npm run deploy                    # builds and deploys; needs `npx cf auth login`
 ```

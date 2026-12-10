@@ -21,6 +21,19 @@ pub enum Error {
     TooLong { tokens: usize },
 }
 
+impl Error {
+    /// The variant's name (`File`, `Address`, …): what the WASM API names its errors by.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Error::File => "File",
+            Error::Address(_) => "Address",
+            Error::Unsupported => "Unsupported",
+            Error::Cap => "Cap",
+            Error::TooLong { .. } => "TooLong",
+        }
+    }
+}
+
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

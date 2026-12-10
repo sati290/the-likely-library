@@ -12,14 +12,6 @@
         "127.0.0.1"
       ],
       "port": 8765
-    },
-    {
-      "name": "bench",
-      "runtimeExecutable": "python",
-      "runtimeArgs": [
-        "engine/web/serve.py"
-      ],
-      "port": 8766
     }
   ]
 }

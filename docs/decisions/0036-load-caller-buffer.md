@@ -1,6 +1,6 @@
 # 0036. Streaming load into the caller's buffer, hashed with the `sha2` crate
 
-Status: accepted (2026-12-08) · Topic: engine · Supersedes: [0034](0034-streaming-load-sha2.md) · Superseded by: —
+Status: superseded by [0050](0050-load-write-chunks.md) · Topic: engine · Supersedes: [0034](0034-streaming-load-sha2.md) · Superseded by: [0050](0050-load-write-chunks.md)
 
 **Decision:** the engine's `Load` streams the GGUF into one buffer of the file's length, which the
 caller allocates once and hands over. It takes the bytes in chunks written straight into that
