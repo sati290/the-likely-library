@@ -23,7 +23,7 @@ npm run e2e                       # Playwright on the built site in each browser
 npm run deploy                    # builds and deploys; needs `npx cf auth login`
 ```
 
-CI runs all but `dev` and `deploy` (`.github/workflows/app.yml`). Playwright needs its browser
+CI runs all but `dev` and `deploy` (`.github/workflows/app.yml`). Playwright needs its browsers
 once: `npx playwright install`.
 
 ### The engine
