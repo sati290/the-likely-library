@@ -17,7 +17,7 @@ test("the page is cross-origin isolated and serves the deployed edition", async 
   await expect(page.locator("#engine")).toHaveText(`${edition.name}/${edition.engine}`);
 });
 
-/** Fetches `key` from the page, so the browser's own COEP and CORP rules apply. */
+/** Fetches `key` from the page, as the app does: same-origin, from a cross-origin isolated page. */
 function fetchFromPage(page: Page, key: string, range?: string) {
   return page.evaluate(
     async ([path, range]) => {
@@ -41,6 +41,14 @@ test("the GGUF answers a range request", async ({ page }) => {
   expect(got.status).toBe(206);
   expect(got.headers).toMatchObject({ ...isolatedAndImmutable, "content-range": expect.stringMatching(/^bytes 0-3\/\d+$/) });
   expect(String.fromCharCode(...got.head)).toBe("GGUF");
+  // The loader reads the whole file and needs its Content-Length (src/engine/serve.ts): only the
+  // headers of a full GET, its body cancelled.
+  const full = await page.evaluate(async (path) => {
+    const response = await fetch(path);
+    await response.body?.cancel();
+    return { status: response.status, length: response.headers.get("content-length") };
+  }, r2Path(`${edition.name}/${edition.gguf}.gguf`));
+  expect(full).toEqual({ status: 200, length: got.headers["content-range"].split("/")[1] });
 });
 
 test("the engine's .wasm and glue are served as such", async ({ page }) => {
