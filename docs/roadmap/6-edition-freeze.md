@@ -11,11 +11,12 @@ edition.
 
 - [ ] Lock the `v1` edition record ([architecture.md#editions](../architecture.md#editions)), with
   the 4,096 cap. The app shows the edition.
-- [ ] Upload the edition's weights and engine (a golden build's `.wasm` and glue, by hand, its
-  hash pinned in the record: [0047](../decisions/0047-engine-wasm-and-glue-per-edition.md)) to
-  R2 under immutable, hash-named keys (`v1/…`, [0013](../decisions/0013-immutable-r2-keys.md)):
-  the last `v1-rcN`'s build if the numerics didn't change since
-  ([0048](../decisions/0048-deployed-site-on-v1-rc-editions.md)).
+- [ ] Cut `v1` (`tools/edition.py cut v1`, [0053](../decisions/0053-one-command-cuts-an-edition.md)):
+  weights and a golden engine build, its hash pinned in the record
+  ([0047](../decisions/0047-engine-wasm-and-glue-per-edition.md)), in R2 under immutable,
+  hash-named keys (`v1/…`, [0013](../decisions/0013-immutable-r2-keys.md)). If the numerics
+  didn't change since the last `v1-rcN`, its build ([0048](../decisions/0048-deployed-site-on-v1-rc-editions.md);
+  see To decide).
 - [ ] The deployed site's edition goes from `v1-rcN` to `v1`, and the unsupported-edition fallback
   and warning go in, so the candidates' links still open.
 - [ ] Publish the test vectors and the native CLI, so anyone can check an address offline.
@@ -29,3 +30,7 @@ edition.
   the URL switches to the current edition, so sharing it again is consistent. Old editions might
   be kept, no promises, so a link must still open something.
 - Where the test vectors and the CLI are published (the repo's releases, R2, or both).
+- **The last candidate's engine as `v1`'s:** `cut` makes a new golden build, whose hash differs
+  from the candidate's unless the build is byte for byte the same. Taking the candidate's pinned build instead needs `cut` to
+  be told where it comes from (say, `--engine-from v1-rcN`), or `v1` gets a new build checked
+  against the candidate's golden fingerprints.

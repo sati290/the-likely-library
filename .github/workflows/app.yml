@@ -12,6 +12,8 @@ on:
       - "engine/Cargo.lock"
       - "engine/rust-toolchain.toml"
       - "engine/.cargo/**"
+      # The records the app bundles.
+      - "editions/**"
       # What the engine's Node test reads.
       - "engine/testdata/**"
       - "tools/engine.py"

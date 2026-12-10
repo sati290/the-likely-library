@@ -9,7 +9,7 @@
 <h2>The engine, in its worker</h2>
 <form id="load">
   <p>Engine: <output id="engine"></output></p>
-  <label>GGUF (dev edition, by SHA-256) <input name="gguf" size="70" value="025c4d364533a98855ad06afecc834155e1f28059f165d3a38f1d69452370bf5"></label>
+  <label>GGUF (by SHA-256) <input name="gguf" size="70"></label>
   <label>Cap <input name="cap" size="5" placeholder="edition's"></label>
   <button>Load</button>
   <progress id="progress" value="0"></progress>
@@ -29,7 +29,7 @@
 
 <h2>R2 under /w/</h2>
 <form id="probe">
-  <label>R2 key <input name="key" size="80" value="dev/025c4d364533a98855ad06afecc834155e1f28059f165d3a38f1d69452370bf5.gguf"></label>
+  <label>R2 key <input name="key" size="80"></label>
   <button>Fetch its first 4 bytes</button>
 </form>
 <pre id="result"></pre>

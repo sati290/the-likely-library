@@ -65,3 +65,4 @@ the topic you're changing; architecture.md and the code link the ones that shape
 | [0050](0050-load-write-chunks.md) | The load copies each chunk in with `write`, natively and in WASM | engine | accepted |
 | [0051](0051-worker-protocol.md) | The worker protocol: pulled by count, one job at a time | engine | accepted |
 | [0052](0052-only-find-slot-fallible.md) | Only find's slot fails softly; any other failure gets a new worker | engine | accepted |
+| [0053](0053-one-command-cuts-an-edition.md) | One command cuts an edition; the app bundles its record; `.env.deploy` names the deployed one | editions | accepted |
