@@ -1,5 +1,6 @@
-// A skeleton page: cross-origin isolation, the dev edition's engine in its Web Worker, driven by
-// hand (and by e2e/), and a probe of R2 under /w/.
+// A skeleton page: cross-origin isolation, the build's edition (virtual:edition, edition.ts) in
+// the engine's Web Worker, driven by hand (and by e2e/), and a probe of R2 under /w/.
+import edition from "virtual:edition";
 import { EngineClient } from "./engine/client";
 import { r2Path } from "./engine/load";
 
@@ -9,8 +10,12 @@ const field = (event: Event, name: string) => String(new FormData(event.target a
 
 byId<HTMLOutputElement>("isolated").value = String(self.crossOriginIsolated);
 
-const devEngine = import.meta.env.VITE_DEV_ENGINE_HASH;
-byId<HTMLOutputElement>("engine").value = devEngine ? `dev/${devEngine}` : "not built: python tools/engine.py build";
+byId<HTMLOutputElement>("engine").value = edition.engine
+  ? `${edition.name}/${edition.engine}`
+  : "not built: python tools/engine.py build";
+// The edition's GGUF, unless the tests load another (the tiny model, as a dev GGUF).
+byId<HTMLFormElement>("load").querySelector("input")!.value = edition.gguf;
+byId<HTMLFormElement>("probe").querySelector("input")!.value = `${edition.name}/${edition.gguf}.gguf`;
 
 const status = byId<HTMLOutputElement>("status");
 const text = byId("text");
@@ -30,7 +35,7 @@ byId<HTMLFormElement>("load").addEventListener("submit", async (event) => {
   show("loading");
   try {
     const loaded = await client.load(
-      { edition: "dev", engine: devEngine ?? "", gguf: field(event, "gguf"), cap },
+      { edition: edition.name, engine: edition.engine, gguf: field(event, "gguf"), cap },
       (done, total) => {
         progress.max = total;
         progress.value = done;

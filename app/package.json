@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "deploy": "cf deploy --provision=false",
+    "deploy": "tsc && vite build --mode deploy && cf deploy --provision=false --prebuilt",
     "test": "vitest run",
     "build": "tsc && vite build",
     "preview": "vite preview",
@@ -16,6 +16,7 @@
     "@playwright/test": "1.65.2",
     "@types/node": "24.19.4",
     "cf": "1.0.0",
+    "smol-toml": "1.9.1",
     "typescript": "7.0.2",
     "vite": "8.4.2",
     "vitest": "4.1.12",

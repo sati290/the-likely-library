@@ -7,9 +7,10 @@
     "types": ["node", "vite/client"],
     "strict": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
     "skipLibCheck": true
   },
-  "include": ["src", "e2e", "vite.config.ts", "playwright.config.ts", "cloudflare.config.ts"]
+  "include": ["src", "e2e", "edition.ts", "edition.test.ts", "vite.config.ts", "playwright.config.ts", "cloudflare.config.ts"]
 }

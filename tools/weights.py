@@ -6,7 +6,9 @@
     python tools/weights.py check                    re-hash everything in the cache
     python tools/weights.py compare A.gguf B.gguf    compare two GGUFs tensor by tensor
     python tools/weights.py download [NAME...]       the published GGUFs, from public R2
-    python tools/weights.py upload                   publish to R2 (GGUFs, licenses, sources)
+    python tools/weights.py upload                   publish dev to R2 (GGUFs, licenses, sources)
+
+A candidate or frozen edition is made whole, weights and engine, by tools/edition.py cut.
 
 `build` is lazy: it works out which GGUFs are missing, don't match their pinned hash, or have an
 input that was just rebuilt, and only then sets up what those need: the llama.cpp checkout at the
@@ -37,6 +39,7 @@ import sys
 import tomllib
 import urllib.request
 from pathlib import Path
+from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parent.parent
 CACHE = ROOT / ".cache"
@@ -74,8 +77,12 @@ def posix(path: Path) -> str:
     return path.as_posix()
 
 
+def record_path(edition: str) -> Path:
+    return ROOT / "editions" / f"{edition}.toml"
+
+
 def load(edition: str) -> dict:
-    with open(ROOT / "editions" / f"{edition}.toml", "rb") as f:
+    with open(record_path(edition), "rb") as f:
         return tomllib.load(f)
 
 
@@ -332,7 +339,11 @@ def build_one(rec: dict, g: dict) -> None:
 
 
 def cmd_build(rec: dict, args) -> None:
-    todo = plan(rec, args.names, args.force)
+    build(rec, args.names, args.force)
+
+
+def build(rec: dict, names: list[str], force: bool = False) -> None:
+    todo = plan(rec, names, force)
     if not todo:
         print("up to date")
         return
@@ -347,6 +358,10 @@ def cmd_build(rec: dict, args) -> None:
 
 
 def cmd_fetch(rec: dict, args) -> None:
+    fetch(rec)
+
+
+def fetch(rec: dict) -> None:
     for key, src in rec["sources"].items():
         fetch_source(key, src)
 
@@ -423,20 +438,34 @@ def cmd_download(rec: dict, args) -> None:
 
 
 def cmd_upload(rec: dict, args) -> None:
-    """Puts every published GGUF and its source's license in the public bucket, and that source's
-    files in the private one. Keys already there are skipped (after checking their recorded
-    hash): the locks wouldn't let them be overwritten anyway. Every local file is hashed first."""
-    import boto3
-    from boto3.s3.transfer import TransferConfig
-    from botocore.config import Config
-    from botocore.exceptions import ClientError
+    # Any other edition goes up whole, with its engine, or not at all.
+    if args.edition != "dev":
+        raise Failed(f"{args.edition}: an edition but dev is uploaded by `tools/edition.py cut`")
+    put_r2(uploads(rec, args.edition))
 
-    # (bucket, key, path, content type, Content-Disposition filename, metadata). The metadata
-    # says what an object is to someone who finds it by its hash alone (S3 metadata: ASCII only).
-    record = f"editions/{args.edition}.toml in {REPO}"
+
+class Upload(NamedTuple):
+    """An object to put in R2. The metadata says what it is to someone who finds it by its hash
+    alone (S3 metadata: ASCII only), and must carry its `sha256`."""
+    bucket: str
+    key: str
+    path: Path
+    content_type: str
+    filename: str  # for Content-Disposition
+    metadata: dict[str, str]
+
+
+def record_name(edition: str) -> str:
+    return f"editions/{edition}.toml in {REPO}"
+
+
+def uploads(rec: dict, edition: str) -> list[Upload]:
+    """Every published GGUF and its source's license, for the public bucket, and that source's
+    files, for the private one. Every local file is hashed first."""
+    record = record_name(edition)
     todo = []
     sources = {}
-    for g in published(rec, [], args.edition):
+    for g in published(rec, [], edition):
         path = gguf_path(g["name"])
         if not path.exists() or sha256(path) != g["sha256"]:
             raise Failed(f"{g['name']}: not built or doesn't match: run `weights.py build` first")
@@ -445,24 +474,35 @@ def cmd_upload(rec: dict, args) -> None:
         if src.get("license") not in LICENSES:
             raise Failed(f"sources.{key}: no license file for {src.get('license')!r}")
         made_from = f"https://huggingface.co/{src['repo']} at {src['commit']}"
-        todo.append((PUBLIC_BUCKET, public_key(args.edition, g, "gguf"), path,
-                     "application/octet-stream", f"{g['name']}.gguf", {
-                         "sha256": g["sha256"], "name": g["name"], "edition": args.edition,
-                         "made-from": made_from, "license": src["license"], "record": record}))
+        todo.append(Upload(PUBLIC_BUCKET, public_key(edition, g, "gguf"), path,
+                           "application/octet-stream", f"{g['name']}.gguf", {
+                               "sha256": g["sha256"], "name": g["name"], "edition": edition,
+                               "made-from": made_from, "license": src["license"],
+                               "record": record}))
         lic = LICENSES[src["license"]]
-        todo.append((PUBLIC_BUCKET, public_key(args.edition, g, "LICENSE"), lic,
-                     "text/plain; charset=utf-8", f"{g['name']}.LICENSE.txt", {
-                         "sha256": sha256(lic), "name": f"{src['license']} license",
-                         "license-of": public_key(args.edition, g, "gguf"), "record": record}))
+        todo.append(Upload(PUBLIC_BUCKET, public_key(edition, g, "LICENSE"), lic,
+                           "text/plain; charset=utf-8", f"{g['name']}.LICENSE.txt", {
+                               "sha256": sha256(lic), "name": f"{src['license']} license",
+                               "license-of": public_key(edition, g, "gguf"), "record": record}))
         sources[key] = src
     for key, src in sources.items():
         for name, path, expected in source_files(key, src):
             if not path.exists() or sha256(path) != expected:
                 raise Failed(f"{key}/{name}: missing or doesn't match: run `weights.py fetch`")
-            todo.append((PRIVATE_BUCKET, expected, path, "application/octet-stream", name, {
+            todo.append(Upload(PRIVATE_BUCKET, expected, path, "application/octet-stream", name, {
                 "sha256": expected, "name": name,
                 "source": f"https://huggingface.co/{src['repo']}/blob/{src['commit']}/{name}",
                 "license": src.get("license", "unknown"), "record": record}))
+    return todo
+
+
+def put_r2(todo: list[Upload]) -> None:
+    """Puts each object in R2, unless its key is already there: then only its recorded hash is
+    checked, since the locks wouldn't let it be overwritten anyway."""
+    import boto3
+    from boto3.s3.transfer import TransferConfig
+    from botocore.config import Config
+    from botocore.exceptions import ClientError
 
     s3 = boto3.client(
         "s3", endpoint_url=f"https://{config('CLOUDFLARE_ACCOUNT_ID')}.r2.cloudflarestorage.com",
@@ -548,14 +588,19 @@ def cmd_compare(rec, args) -> None:
         raise Failed("tensors differ")
 
 
-def main() -> int:
-    sys.stdout.reconfigure(line_buffering=True)  # keep our lines in order with subprocess output
+def hf_env() -> None:
+    """huggingface_hub's settings, before it's imported."""
     os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
     os.environ.setdefault("HF_XET_TELEMETRY_ENABLED", "0")
     # Hugging Face's CDN can throttle each connection (seen: ~35 KB/s), and Xet's adaptive
     # concurrency then backs off to one connection. A fixed number of parallel range requests
     # gets the full bandwidth.
     os.environ.setdefault("HF_XET_FIXED_DOWNLOAD_CONCURRENCY", "8")
+
+
+def main() -> int:
+    sys.stdout.reconfigure(line_buffering=True)  # keep our lines in order with subprocess output
+    hf_env()
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
     edition = argparse.ArgumentParser(add_help=False)

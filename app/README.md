@@ -20,11 +20,21 @@ npm run build                     # type check, then the site into .cloudflare/o
 npm run preview                   # the built site, served as deployed, on the local R2
 npm test                          # Vitest: the Worker in the Workers runtime; the app, the dev engine and the worker protocol in Node
 npm run e2e                       # Playwright on the built site in each browser it has, the worker on the tiny model
-npm run deploy                    # builds and deploys; needs `npx cf auth login`
+npm run deploy                    # builds in mode `deploy` and deploys; needs `npx cf auth login`
 ```
 
 CI runs all but `dev` and `deploy` (`.github/workflows/app.yml`). Playwright needs its browsers
 once: `npx playwright install`.
+
+### The edition
+
+The app serves one edition, bundled from its record at build time as `virtual:edition`
+(`edition.ts`, [0053](../docs/decisions/0053-one-command-cuts-an-edition.md)). Every mode serves
+`dev`, except `deploy`: `npm run deploy` serves the edition `VITE_EDITION` names in the committed
+`.env.deploy`, which `python tools/edition.py cut <edition> --update-env` sets
+([tools/README.md](../tools/README.md#editionpy-cutting-an-edition)). To try a cut edition
+locally, cut it with `--local-only`, build it with `VITE_EDITION=<edition> npx vite build --mode
+deploy` (the environment wins over `.env.deploy`), then `npm run preview`.
 
 ### The engine
 

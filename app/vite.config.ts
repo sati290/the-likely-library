@@ -2,9 +2,10 @@
 // workerd, for `vite dev` and `vite preview` alike (docs/decisions/0046-cloudflare-vite-plugin.md).
 import { cloudflare } from "@cloudflare/vite-plugin";
 import { defineConfig } from "vite";
+import { edition } from "./edition.ts";
 
 export default defineConfig({
-  plugins: [cloudflare()],
+  plugins: [cloudflare(), edition()],
   // The engine's Web Worker as a module, as in dev: it imports the engine's glue at runtime.
   worker: { format: "es" },
   server: {

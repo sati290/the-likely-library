@@ -14,7 +14,7 @@ export default defineConfig({
     },
     env: {
       ASSETS: bindings.assets(),
-      // tools/cloudflare.py creates it; tools/weights.py upload fills it.
+      // tools/cloudflare.py creates it; tools/edition.py cut (and weights.py upload, for dev) fill it.
       EDITIONS: bindings.r2({ name: "likely-editions" }),
     },
   },

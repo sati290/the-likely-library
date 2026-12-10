@@ -1,6 +1,6 @@
 # 0048. Before `v1`, the deployed site runs `v1-rcN` editions; `dev` stays local
 
-Status: accepted (2026-12-09) · Topic: editions · Supersedes: —
+Status: accepted (2026-12-09); its upload by hand superseded by [0053](0053-one-command-cuts-an-edition.md) · Topic: editions · Supersedes: —
 
 **Decision:** before `v1` is frozen, the deployed site runs a release-candidate edition,
 `v1-rc1`, `v1-rc2`, …: a full edition with its own record and its own keys in R2
