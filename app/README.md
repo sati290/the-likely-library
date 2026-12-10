@@ -33,7 +33,7 @@ By hand, from a clean main, to the Worker's `workers.dev` URL
 ([0054](../docs/decisions/0054-deploys-by-hand-workers-dev.md)): `npm run deploy`, then
 `npm run e2e:deployed`. The smoke test reads the site's URL from `LIKELY_SITE_URL`, in the
 environment or the root's git-ignored `.env` (`npm run deploy` prints it), and the edition from
-`.env.deploy`. It checks the edition the page bundles, cross-origin isolation, and the GGUF's,
+`.env.deploy`, as the deploy's build does. It checks the edition the page bundles, cross-origin isolation, and the GGUF's,
 `.wasm`'s and glue's headers under `/w/`, but not a model load: check that by hand on the page.
 
 ### The edition

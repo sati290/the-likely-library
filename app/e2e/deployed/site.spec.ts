@@ -1,14 +1,15 @@
-// The deployed site serves what the deploy built: the edition in app/.env.deploy, cross-origin
-// isolated, its files from R2 under /w/ with the headers docs/architecture.md#hosting asks for.
-// Only a few bytes of the GGUF: loading the model is checked by hand.
-import { expect, test } from "@playwright/test";
-import { readFileSync } from "node:fs";
-import { readEdition } from "../../edition";
+// The deployed site serves what the deploy built: the edition `npm run deploy` bundles (edition.ts),
+// cross-origin isolated, its files from R2 under /w/ with the headers docs/architecture.md#hosting
+// asks for. Only a few bytes of each file: loading the model is checked by hand.
+import { expect, test, type Page } from "@playwright/test";
+import { fileURLToPath } from "node:url";
+import { loadEnv } from "vite";
+import { editionName, loadEdition } from "../../edition";
 import { r2Path } from "../../src/engine/load";
 
-const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf-8");
-const name = process.env.VITE_EDITION || /^VITE_EDITION=(.+)$/m.exec(read("../../.env.deploy"))![1].trim();
-const edition = readEdition(name, read(`../../../editions/${name}.toml`));
+// As the deploy's build reads it: mode `deploy`, the environment winning over .env.deploy.
+const app = fileURLToPath(new URL("../..", import.meta.url));
+const edition = loadEdition(editionName("deploy", loadEnv("deploy", app, "VITE_")));
 
 test("the page is cross-origin isolated and serves the deployed edition", async ({ page }) => {
   await page.goto("/");
@@ -17,13 +18,12 @@ test("the page is cross-origin isolated and serves the deployed edition", async 
 });
 
 /** Fetches `key` from the page, so the browser's own COEP and CORP rules apply. */
-async function fetchFromPage(page: import("@playwright/test").Page, key: string, range?: string) {
-  await page.goto("/");
+function fetchFromPage(page: Page, key: string, range?: string) {
   return page.evaluate(
     async ([path, range]) => {
       const response = await fetch(path, range ? { headers: { Range: range } } : {});
-      const body = new Uint8Array(await response.arrayBuffer());
-      return { status: response.status, headers: Object.fromEntries(response.headers), size: body.length, head: [...body.slice(0, 4)] };
+      const head = [...new Uint8Array(await response.arrayBuffer()).slice(0, 4)];
+      return { status: response.status, headers: Object.fromEntries(response.headers), head };
     },
     [r2Path(key), range] as const,
   );
@@ -36,6 +36,7 @@ const isolatedAndImmutable = {
 };
 
 test("the GGUF answers a range request", async ({ page }) => {
+  await page.goto("/");
   const got = await fetchFromPage(page, `${edition.name}/${edition.gguf}.gguf`, "bytes=0-3");
   expect(got.status).toBe(206);
   expect(got.headers).toMatchObject({ ...isolatedAndImmutable, "content-range": expect.stringMatching(/^bytes 0-3\/\d+$/) });
@@ -43,12 +44,15 @@ test("the GGUF answers a range request", async ({ page }) => {
 });
 
 test("the engine's .wasm and glue are served as such", async ({ page }) => {
+  await page.goto("/");
   const key = `${edition.name}/${edition.engine}`;
-  const wasm = await fetchFromPage(page, `${key}.wasm`);
-  expect(wasm.status).toBe(200);
+  const [wasm, glue] = await Promise.all([
+    fetchFromPage(page, `${key}.wasm`, "bytes=0-3"),
+    fetchFromPage(page, `${key}.js`),
+  ]);
+  expect(wasm.status).toBe(206);
   expect(wasm.headers).toMatchObject({ ...isolatedAndImmutable, "content-type": "application/wasm" });
   expect(wasm.head).toEqual([0, 0x61, 0x73, 0x6d]);
-  const glue = await fetchFromPage(page, `${key}.js`);
   expect(glue.status).toBe(200);
   expect(glue.headers).toMatchObject({ ...isolatedAndImmutable, "content-type": expect.stringMatching(/javascript/) });
 });
