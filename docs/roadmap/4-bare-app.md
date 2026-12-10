@@ -21,16 +21,18 @@ prove the engine, the worker, the hosting and the app logic together before any 
 - [ ] Load: download with progress, Cache API, hash check; a load error shown as text.
 - [ ] Open an address, a random document (2,048 random bits from `crypto.getRandomValues`, a
   410-character address), find a text and open its address; Prev / Next / Stop; end-of-text, and
-  the token limit; self-test with fingerprints. A token can hold part of a UTF-8 character, so the
+  the token limit. A token can hold part of a UTF-8 character, so the
   byte stream goes through a streaming `TextDecoder`.
 - [ ] **Pages and URL:** back/forward, keyboard keys, cuts on characters. Prefetch waits for
   Phase 5. The URL carries the edition: `e=dev` locally, `e=v1-rcN` deployed; Phase 6 makes it
   `v1`.
-- [ ] **How many KV slots the app holds** (see To decide).
 - [ ] Per-token bits available to the page (a plain number or `title` is enough here).
 - [ ] **App logic separate from the DOM:** a state machine (states as in
   [ui/README.md](../ui/README.md)) plus a thin view. Phase 5 swaps the view; the logic, tested with
   Vitest, stays.
+- [ ] **Self-test**, last: the PoC's, at first. It encodes a fixed sample sentence, decodes its
+  address, passes if the text and the shortest address come back, and shows the coder fingerprint
+  to compare across browsers ([research/poc.md](../research/poc.md)). See To decide.
 
 **Done when:** on the deployed site, in Chrome, Firefox and Safari, a shared link opens the same
 document with the same self-test fingerprint, and find → open round-trips.
@@ -47,6 +49,8 @@ document with the same self-test fingerprint, and find → open round-trips.
   `editions/*.toml` at build time, or fetched), how a deploy picks the edition it serves (a build
   variable, or the newest record), and whether the engine's golden build and upload are
   `engine.py` commands or a tool of their own.
-- **KV slots:** one decoder, and an encoder only for a find, or both at once (a second slot, about
-  245 MB in all): inside the 200–300 MB range but away from its low end
-  ([3-wasm-and-worker.md](3-wasm-and-worker.md)).
+- **Self-test:** where its decode runs. Open and find have separate slots
+  ([0049](../decisions/0049-find-slot-on-demand.md)): the open document's decoder (the document is
+  then decoded again from its start), find's slot turned into a decoder and back (an engine API
+  change), or a temporary decoder (about 50 MB more for the rest of the session). Also, whether it
+  checks golden values from the edition rather than only printing a fingerprint.
