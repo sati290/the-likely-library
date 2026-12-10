@@ -20,7 +20,7 @@ A record that already pins an engine (a cut that stopped partway) reuses that bu
 .cache/engine/<EDITION>/ and never rebuilds it: a pinned hash never changes
 (docs/decisions/0048-deployed-site-on-v1-rc-editions.md). Every step is skipped or checked when
 already done, so running it again is safe. The engine is built from a clean commit on
-origin/main; --force builds it anyway, recording the commit as `<sha>-dirty` or `<sha>-unmerged`,
+origin/main; --force builds it anyway, recording the commit as `<sha>-dirty` or `<sha>-<branch>`,
 and such a build only goes into the local R2 (--local-only), never into R2, whose keys are locked. Why one command: docs/decisions/0053-one-command-cuts-an-edition.md.
 
 Runs in tools/.venv, like weights.py (it reruns itself there); R2's keys as for weights.py upload.
@@ -53,13 +53,15 @@ def git(*args: str) -> str:
 def commit(force: bool) -> str:
     """HEAD, if it's on origin/main and the tree is clean (untracked files included): a commit that
     outlives the branch it was cut from, since branches are squash-merged. Otherwise refused, or,
-    forced, marked `-unmerged` or `-dirty`, a build only the local R2 takes."""
+    forced, marked `-dirty`, or with the branch's name (`-unmerged` when detached), a build only
+    the local R2 takes."""
     head = git("rev-parse", "HEAD")
     if git("status", "--porcelain"):
         problem, mark = "the git tree has changes", "dirty"
     elif subprocess.run(["git", "-C", str(ROOT), "merge-base", "--is-ancestor", "HEAD",
                          "origin/main"]).returncode != 0:
-        problem, mark = "HEAD isn't on origin/main", "unmerged"
+        branch = git("rev-parse", "--abbrev-ref", "HEAD")
+        problem, mark = "HEAD isn't on origin/main", "unmerged" if branch == "HEAD" else branch
     else:
         return head
     if not force:
@@ -135,7 +137,7 @@ def cut(args: Namespace) -> None:
         raise Failed(f"{edition}: [engine] needs both sha256 and commit")
     # Before the long steps, and only when the engine is still to be built.
     built_from = pinned["commit"] if pinned else commit(args.force)
-    if built_from.endswith(("-dirty", "-unmerged")) and not args.local_only:
+    if "-" in built_from and not args.local_only:  # a bare commit is hex
         raise Failed(f"the engine is built from {built_from}: such a build goes only into the "
                      "local R2 (--local-only), never into R2")
 

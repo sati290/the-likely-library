@@ -17,7 +17,7 @@ The app reads the record at build time: a Vite plugin bundles `editions/<edition
   written once and then only checked.
 - Pinning from a clean commit on main makes the recorded `commit` mean the code the build came
   from, and keeps it after a squash merge deletes the branch. `--force` exists for trying a cut:
-  it marks the commit `-dirty` or `-unmerged`, and such a build never leaves the local R2.
+  it marks the commit `-dirty` or with its branch (`-<branch>`), and such a build never leaves the local R2.
 - A record that pins an engine never changes; CI checks it (`tools/check_editions.py`).
 - A rerun is safe: a record that already pins an engine reuses that build and never rebuilds it
   ([0048](0048-deployed-site-on-v1-rc-editions.md): a pinned hash never changes), and keys already

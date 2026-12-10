@@ -86,7 +86,7 @@ Commit the record and `.env.deploy`.
   `--mode deploy`) without anything public. It refuses `--update-env`: a deploy would serve an
   edition that isn't in R2.
 - The engine is built from a clean commit on `origin/main`, so the recorded commit outlives the
-  branch. `--force` builds it anyway, recording the commit as `<sha>-dirty` or `<sha>-unmerged`;
+  branch. `--force` builds it anyway, recording the commit as `<sha>-dirty` or `<sha>-<branch>`;
   only with `--local-only`, since such a build never goes into R2, whose keys are locked.
 - Once a record pins an engine it never changes: `python tools/check_editions.py <base>` fails if
   one pinned in `<base>` differs (CI runs it against the pull request's base).
