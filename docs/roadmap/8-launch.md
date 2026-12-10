@@ -11,6 +11,10 @@ to send anyone.
 - [ ] A service worker for offline use after the first visit.
 - [ ] A short about/how-it-works page.
 - [ ] Check Rocket Loader and similar optimisations are off.
+- [ ] Limits on `/w/` (rate limiting, or Cloudflare's bot rules), against repeated downloads of
+  the 145 MB GGUF; the Worker's own requests under `/w/` count against its quota.
+- [ ] Whether deploys move to CI on merge, with the domain in the config
+  ([0054](../decisions/0054-deploys-by-hand-workers-dev.md)).
 - [ ] Check the notices are complete: `THIRD_PARTY_NOTICES` matches what actually ships
   (regenerate the crate list, fonts, ggml if ported), the model license sits next to the weights in
   R2, and the about band credits the model.

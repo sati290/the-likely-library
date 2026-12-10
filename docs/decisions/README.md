@@ -66,3 +66,4 @@ the topic you're changing; architecture.md and the code link the ones that shape
 | [0051](0051-worker-protocol.md) | The worker protocol: pulled by count, one job at a time | engine | accepted |
 | [0052](0052-only-find-slot-fallible.md) | Only find's slot fails softly; any other failure gets a new worker | engine | accepted |
 | [0053](0053-one-command-cuts-an-edition.md) | One command cuts an edition; the app bundles its record; `.env.deploy` names the deployed one | editions | accepted |
+| [0054](0054-deploys-by-hand-workers-dev.md) | Until launch, deploys run by hand on workers.dev, checked by a smoke test | hosting | accepted |

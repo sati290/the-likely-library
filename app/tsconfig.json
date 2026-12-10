@@ -12,5 +12,5 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true
   },
-  "include": ["src", "e2e", "edition.ts", "edition.test.ts", "vite.config.ts", "playwright.config.ts", "cloudflare.config.ts"]
+  "include": ["src", "e2e", "edition.ts", "edition.test.ts", "vite.config.ts", "playwright.config.ts", "playwright.deployed.config.ts", "cloudflare.config.ts"]
 }

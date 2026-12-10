@@ -7,6 +7,8 @@ const PORT = 4173;
 
 export default defineConfig({
   testDir: "e2e",
+  // The deployed site has its own config: playwright.deployed.config.ts.
+  testIgnore: "deployed/**",
   globalSetup: "./e2e/setup.ts",
   forbidOnly: !!process.env.CI,
   reporter: process.env.CI ? "github" : "list",

@@ -12,8 +12,9 @@ prove the engine, the worker, the hosting and the app logic together before any 
   `editions/v1-rc1.toml`, written up to its engine.
 - [x] **Cut `v1-rc1`** on Phase 3's final API, with `python tools/edition.py cut v1-rc1 --update-env`
   from main. A later change to the engine's numerics or API is `v1-rc2`, the same way.
-- [ ] Served from Cloudflare (`npm run dev`, then a real deploy of `v1-rc1`): app from static
+- [x] Served from Cloudflare (`npm run dev`, then a real deploy of `v1-rc1`): app from static
   assets, weights and the engine's `.wasm` and glue from R2 through the Worker, with COOP/COEP.
+  Deployed by hand, checked by `npm run e2e:deployed` ([0054](../decisions/0054-deploys-by-hand-workers-dev.md)).
 - [ ] Load: download with progress, Cache API, hash check. A failed load, whatever the error
   (`Download`, `File`, `Memory`, `Trap`), goes to an error screen whose retry spawns a new worker
   ([0052](../decisions/0052-only-find-slot-fallible.md)); shown as text.
