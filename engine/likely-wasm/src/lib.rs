@@ -8,6 +8,9 @@
 //! `Cap`, `TooLong`, or `Memory` for a buffer that couldn't be allocated) and whose message is the
 //! engine's.
 
+// `unsafe` only where allowed: the buffer's zeroed allocation (`zeroed`).
+#![deny(unsafe_code)]
+
 // The browser's build is SIMD128 only (docs/decisions/0044-wasm-simd128-only.md): a `RUSTFLAGS`
 // in the environment replaces `.cargo/config.toml`'s, so fail rather than build scalar.
 #[cfg(all(
@@ -93,6 +96,7 @@ impl Loader {
 /// `len` zero bytes, or `None` if there isn't the memory. Zeroed by the allocator, which skips the
 /// work on fresh pages (WASM's grown memory), where `vec![0; len]` would abort and a resize would
 /// write every byte (docs/decisions/0035-no-unsafe-engine.md keeps this out of the engine).
+#[allow(unsafe_code)]
 fn zeroed(len: usize) -> Option<Vec<u8>> {
     if len == 0 {
         return Some(Vec::new());
