@@ -6,13 +6,13 @@
 EDITION's record, editions/<EDITION>.toml, is written by hand first, with no [engine] table:
 the sources, llama.cpp, commands and GGUFs, exactly one of them published. `cut` then:
 
-1. builds and checks the record's GGUFs and fetches their sources (tools/weights.py build, fetch);
+1. builds and checks the published GGUF, with its inputs (tools/weights.py build);
 2. makes the golden engine build (tools/engine.py's build, into .cache/engine/<EDITION>/) from a
    clean git tree, and appends its hash and commit to the record as [engine]
    (docs/decisions/0047-engine-wasm-and-glue-per-edition.md);
 3. puts the GGUF and the engine into the app's local R2, for `npm run preview`;
-4. uploads the GGUF, its license and its source's files, and the engine's `.wasm` and glue, to R2
-   (skipped with --local-only);
+4. fetches the GGUF's source and uploads the GGUF, its license and the source's files, and the
+   engine's `.wasm` and glue, to R2 (skipped with --local-only);
 5. with --update-env, names EDITION in app/.env.deploy, the edition `npm run deploy` serves.
 
 A record that already pins an engine (a cut that stopped partway) reuses that build from
@@ -27,9 +27,7 @@ Runs in tools/.venv, like weights.py (it reruns itself there); R2's keys as for 
 import argparse
 import subprocess
 import sys
-import tomllib
 from argparse import Namespace
-from pathlib import Path
 
 import engine
 import weights
@@ -41,8 +39,10 @@ DEPLOY_VAR = "VITE_EDITION"
 
 
 def git(*args: str) -> str:
-    return subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, text=True,
-                          check=True).stdout.strip()
+    result = subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, text=True)
+    if result.returncode != 0:
+        raise Failed(f"git {args[0]} failed: {result.stderr.strip()}")
+    return result.stdout.strip()
 
 
 def commit(force: bool) -> str:
@@ -55,10 +55,6 @@ def commit(force: bool) -> str:
     return f"{head}-dirty"
 
 
-def record_path(edition: str) -> Path:
-    return ROOT / "editions" / f"{edition}.toml"
-
-
 def check_record(edition: str, rec: dict) -> dict:
     """The record's one published GGUF: the app loads exactly one."""
     if edition == "dev":
@@ -69,9 +65,12 @@ def check_record(edition: str, rec: dict) -> dict:
     return published[0]
 
 
-def pin_engine(edition: str, engine_hash: str, built_from: str) -> None:
-    """Appends [engine] to the record, as text, so its comments and layout stay as written."""
-    path = record_path(edition)
+def build_and_pin(edition: str, built_from: str) -> str:
+    """Makes the golden engine build and appends it to the record as [engine], as text, so the
+    record's comments and layout stay as written. Its hash."""
+    print("engine:")
+    engine_hash = engine.build(edition)
+    path = weights.record_path(edition)
     text = path.read_text(encoding="utf-8").rstrip("\n")
     path.write_text(
         f"{text}\n\n"
@@ -82,74 +81,62 @@ def pin_engine(edition: str, engine_hash: str, built_from: str) -> None:
         f'commit = "{built_from}"\n',
         encoding="utf-8",
     )
-    if weights.load(edition).get("engine", {}).get("sha256") != engine_hash:
-        raise Failed(f"{path}: [engine] didn't read back as written")
+    print(f"  pinned in {path.relative_to(ROOT).as_posix()}")
+    return engine_hash
 
 
-def golden_engine(edition: str, rec: dict, built_from: str | None) -> tuple[str, str]:
-    """The pinned engine build's (hash, commit), made and pinned now if the record has none."""
-    pinned = rec.get("engine")
-    if pinned is None:
-        assert built_from is not None
-        print("engine:")
-        engine_hash = engine.build(edition)
-        pin_engine(edition, engine_hash, built_from)
-        print(f"  pinned in {record_path(edition).relative_to(ROOT).as_posix()}")
-        return engine_hash, built_from
-    for path in engine.files(edition, pinned["sha256"]):
+def check_pinned(edition: str, engine_hash: str) -> None:
+    """The pinned build is in .cache/engine/, as built: it's never rebuilt."""
+    (_, wasm), (_, js) = engine.objects(edition, engine_hash)
+    for path in (wasm, js):
         if not path.exists():
-            raise Failed(f"{edition} pins engine {pinned['sha256']}, but {path} isn't here: "
+            raise Failed(f"{edition} pins engine {engine_hash}, but {path} isn't here: "
                          "a golden build is never rebuilt")
-    wasm, _ = engine.files(edition, pinned["sha256"])
-    if not weights.check_file(wasm, pinned["sha256"]):
+    if not weights.check_file(wasm, engine_hash):
         raise Failed(f"{wasm}: doesn't match the pinned hash")
-    return pinned["sha256"], pinned["commit"]
 
 
 def engine_uploads(edition: str, engine_hash: str, built_from: str) -> list[Upload]:
-    wasm, js = engine.files(edition, engine_hash)
-    key = f"{edition}/{engine_hash}"
+    (wasm_key, wasm), (js_key, js) = engine.objects(edition, engine_hash)
     common = {"edition": edition, "commit": built_from, "record": weights.record_name(edition)}
     return [
-        Upload(weights.PUBLIC_BUCKET, f"{key}.wasm", wasm, engine.CONTENT_TYPES[".wasm"],
+        Upload(weights.PUBLIC_BUCKET, wasm_key, wasm, engine.CONTENT_TYPES[".wasm"],
                "likely_wasm.wasm", {"sha256": engine_hash, "name": "likely-wasm", **common}),
-        Upload(weights.PUBLIC_BUCKET, f"{key}.js", js, engine.CONTENT_TYPES[".js"],
+        Upload(weights.PUBLIC_BUCKET, js_key, js, engine.CONTENT_TYPES[".js"],
                "likely_wasm.js", {"sha256": weights.sha256(js), "name": "likely-wasm glue",
-                                  "glue-of": f"{key}.wasm", **common}),
+                                  "glue-of": wasm_key, **common}),
     ]
-
-
-def update_env(edition: str) -> None:
-    DEPLOY_ENV.write_text(
-        "# The edition `npm run deploy` serves; set by tools/edition.py cut --update-env.\n"
-        f"{DEPLOY_VAR}={edition}\n",
-        encoding="utf-8",
-    )
-    print(f"env: {DEPLOY_ENV.relative_to(ROOT).as_posix()} names {edition}")
 
 
 def cut(args: Namespace) -> None:
     edition = args.edition
     rec = weights.load(edition)
     gguf = check_record(edition, rec)
-    # Checked before the long steps, and only when the engine is still to be built.
-    built_from = commit(args.force) if "engine" not in rec else None
+    pinned = rec.get("engine")
+    # Before the long steps, and only when the engine is still to be built.
+    built_from = pinned["commit"] if pinned else commit(args.force)
 
     print("weights:")
-    weights.cmd_build(rec, Namespace(names=[], force=False))
-    weights.cmd_fetch(rec, Namespace())
-    engine_hash, built_from = golden_engine(edition, rec, built_from)
+    weights.build(rec, [gguf["name"]])
+    if pinned:
+        engine_hash = pinned["sha256"]
+        check_pinned(edition, engine_hash)
+    else:
+        engine_hash = build_and_pin(edition, built_from)
 
     print("local R2:")
-    wasm, js = engine.files(edition, engine_hash)
-    engine.put_local([(weights.public_key(edition, gguf, "gguf"), weights.gguf_path(gguf["name"])),
-                      (f"{edition}/{wasm.name}", wasm), (f"{edition}/{js.name}", js)])
+    engine.put_local([(key, path, engine.CONTENT_TYPES[path.suffix])
+                      for key, path in engine.objects(edition, engine_hash)]
+                     + [(weights.public_key(edition, gguf, "gguf"), weights.gguf_path(gguf["name"]),
+                         "application/octet-stream")])
 
     if not args.local_only:
         print("R2:")
+        weights.fetch(rec)  # the source's files, archived with the GGUF
         weights.put_r2(weights.uploads(rec, edition) + engine_uploads(edition, engine_hash, built_from))
     if args.update_env:
-        update_env(edition)
+        engine.set_env(DEPLOY_ENV, DEPLOY_VAR, edition)
+        print(f"env: {DEPLOY_VAR}={edition} in {DEPLOY_ENV.relative_to(ROOT).as_posix()}")
     print(f"{edition}: cut, engine {engine_hash}")
 
 

@@ -213,7 +213,8 @@ It prints the public bucket's r2.dev URL: put it in `.env` as `LIKELY_R2_URL` (b
 
 ## R2: `weights.py upload` and `download`
 
-`edition.py cut` runs this upload with the engine added. The GGUFs marked `publish = true` in the edition record go to `likely-editions` as
+`upload` takes only `dev`; any other edition goes up whole, engine included, with `edition.py cut`,
+which runs this same upload. The GGUFs marked `publish = true` in the edition record go to `likely-editions` as
 `<edition>/<sha256>.gguf`, with their source's license as `<sha256>.LICENSE`; every file of that
 source goes to the private `likely-sources` as `<sha256>`. Each object's metadata says what it is
 to someone who finds it by its hash alone: its name, SHA-256, license, where it comes from (the

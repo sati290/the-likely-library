@@ -77,8 +77,12 @@ def posix(path: Path) -> str:
     return path.as_posix()
 
 
+def record_path(edition: str) -> Path:
+    return ROOT / "editions" / f"{edition}.toml"
+
+
 def load(edition: str) -> dict:
-    with open(ROOT / "editions" / f"{edition}.toml", "rb") as f:
+    with open(record_path(edition), "rb") as f:
         return tomllib.load(f)
 
 
@@ -335,7 +339,11 @@ def build_one(rec: dict, g: dict) -> None:
 
 
 def cmd_build(rec: dict, args) -> None:
-    todo = plan(rec, args.names, args.force)
+    build(rec, args.names, args.force)
+
+
+def build(rec: dict, names: list[str], force: bool = False) -> None:
+    todo = plan(rec, names, force)
     if not todo:
         print("up to date")
         return
@@ -350,6 +358,10 @@ def cmd_build(rec: dict, args) -> None:
 
 
 def cmd_fetch(rec: dict, args) -> None:
+    fetch(rec)
+
+
+def fetch(rec: dict) -> None:
     for key, src in rec["sources"].items():
         fetch_source(key, src)
 
@@ -426,6 +438,9 @@ def cmd_download(rec: dict, args) -> None:
 
 
 def cmd_upload(rec: dict, args) -> None:
+    # Any other edition goes up whole, with its engine, or not at all.
+    if args.edition != "dev":
+        raise Failed(f"{args.edition}: an edition but dev is uploaded by `tools/edition.py cut`")
     put_r2(uploads(rec, args.edition))
 
 

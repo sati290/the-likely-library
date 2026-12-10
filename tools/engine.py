@@ -38,11 +38,7 @@ ENV_VAR = "VITE_DEV_ENGINE_HASH"
 BUCKET = "likely-editions"
 EDITION = "dev"
 
-CONTENT_TYPES = {
-    ".wasm": "application/wasm",
-    ".js": "text/javascript; charset=utf-8",
-    ".gguf": "application/octet-stream",
-}
+CONTENT_TYPES = {".wasm": "application/wasm", ".js": "text/javascript; charset=utf-8"}
 
 
 class Failed(Exception):
@@ -111,7 +107,7 @@ def build(edition: str) -> str:
     # One build, one name: the glue is generated with this `.wasm` and works with no other.
     wasm = BINDGEN / "likely_wasm_bg.wasm"
     engine_hash = sha256(wasm)
-    wasm_path, js_path = files(edition, engine_hash)
+    (_, wasm_path), (_, js_path) = objects(edition, engine_hash)
     wasm_path.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(wasm, wasm_path)
     shutil.copyfile(BINDGEN / "likely_wasm.js", js_path)
@@ -119,26 +115,27 @@ def build(edition: str) -> str:
     return engine_hash
 
 
-def files(edition: str, engine_hash: str) -> tuple[Path, Path]:
-    """A build's `.wasm` and glue in .cache/engine/: `<edition>/<sha256>.wasm`, `.js`, as in R2."""
-    base = CACHE / edition / engine_hash
-    return base.with_suffix(".wasm"), base.with_suffix(".js")
+def objects(edition: str, engine_hash: str) -> list[tuple[str, Path]]:
+    """A build's `.wasm` and glue, as (R2 key, file in .cache/engine/): `<edition>/<sha256>.wasm`,
+    `.js` in both."""
+    keys = [f"{edition}/{engine_hash}{ext}" for ext in (".wasm", ".js")]
+    return [(key, CACHE / key) for key in keys]
 
 
-def set_env(engine_hash: str) -> None:
-    """Sets the variable in app/.env.local, which Vite reads in every mode; other lines are kept."""
-    lines = ENV_FILE.read_text(encoding="utf-8").splitlines() if ENV_FILE.exists() else []
-    lines = [line for line in lines if not line.startswith(f"{ENV_VAR}=")]
-    ENV_FILE.write_text("\n".join([*lines, f"{ENV_VAR}={engine_hash}"]) + "\n", encoding="utf-8")
+def set_env(file: Path, var: str, value: str) -> None:
+    """Sets `var` in a `.env` file, which Vite reads; the file's other lines are kept."""
+    lines = file.read_text(encoding="utf-8").splitlines() if file.exists() else []
+    lines = [line for line in lines if not line.startswith(f"{var}=")]
+    file.write_text("\n".join([*lines, f"{var}={value}"]) + "\n", encoding="utf-8")
 
 
-def put_local(objects: list[tuple[str, Path]]) -> None:
-    """Puts (key, file) pairs into the app's local R2, typed by the file's suffix."""
+def put_local(todo: list[tuple[str, Path, str]]) -> None:
+    """Puts (key, file, content type) into the app's local R2 bucket."""
     npx = tool("npx")
-    for key, path in objects:
+    for key, path, content_type in todo:
         run(
             [npx, "--no-install", "cf", "r2", "objects", "put", key, "--bucket-name", BUCKET,
-             "--local", "--file", str(path), "--content-type", CONTENT_TYPES[path.suffix]],
+             "--local", "--file", str(path), "--content-type", content_type],
             APP,
         )
 
@@ -147,8 +144,8 @@ def build_dev() -> None:
     engine_hash = build(EDITION)
     # Newlines as wasm-bindgen writes them, whatever the platform.
     DTS.write_bytes((BINDGEN / "likely_wasm.d.ts").read_bytes())
-    set_env(engine_hash)
-    put_local([(f"{EDITION}/{path.name}", path) for path in files(EDITION, engine_hash)])
+    set_env(ENV_FILE, ENV_VAR, engine_hash)
+    put_local([(key, path, CONTENT_TYPES[path.suffix]) for key, path in objects(EDITION, engine_hash)])
 
 
 def main() -> int:
