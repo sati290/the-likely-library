@@ -38,7 +38,8 @@ export type Outcome =
   | { type: "found"; address: string; tokens: number; dropped: boolean }
   | { type: "stopped" }
   /** `name` is the engine's error name (`File`, `Address`, `Unsupported`, `Cap`, `TooLong`,
-   * `Memory`), `Download` for a failed fetch, or `State` for a request out of order. */
+   * `Memory`), `Download` for a failed fetch, or `State` for a request out of order. The client
+   * adds `Worker`, for a worker that failed outside any job. */
   | { type: "failed"; name: string; message: string };
 
 export type Reply = (Progress | Outcome) & { id: number };

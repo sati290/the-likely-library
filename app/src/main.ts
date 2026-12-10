@@ -17,13 +17,24 @@ const text = byId("text");
 const show = (s: string) => (status.value = s);
 const failed = (error: unknown) => show(`failed: ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`);
 
-const worker = new Worker(new URL("./engine/worker.ts", import.meta.url), { type: "module" });
-const client = new EngineClient(worker as unknown as WorkerPort);
+/** A new worker and its client: a worker loads once, so each load after the first gets its own
+ * (docs/decisions/0042-failed-load-new-instance.md). */
+function newWorker() {
+  const w = new Worker(new URL("./engine/worker.ts", import.meta.url), { type: "module" });
+  return { worker: w, client: new EngineClient(w as unknown as WorkerPort) };
+}
+let { worker, client } = newWorker();
+let loadTried = false;
 
 byId<HTMLFormElement>("load").addEventListener("submit", async (event) => {
   event.preventDefault();
   const progress = byId<HTMLProgressElement>("progress");
   const cap = Number(field(event, "cap")) || undefined;
+  if (loadTried) {
+    worker.terminate();
+    ({ worker, client } = newWorker());
+  }
+  loadTried = true;
   show("loading");
   try {
     const loaded = await client.load(

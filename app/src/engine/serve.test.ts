@@ -11,11 +11,13 @@ const LOAD = { edition: "test", engine: "dev", gguf: sha256, cap: golden.cap };
 
 const ports: MessagePort[] = [];
 afterEach(() => ports.splice(0).forEach((p) => p.close()));
+/** Never reset: a tag used twice imports the same glue, and so the same instance. */
+let instances = 0;
 
 /** A served worker on a new engine instance; R2 holds the tiny model at `test/<sha256>.gguf`,
  * streamed in chunks of 10,000 bytes. */
 async function worker(files: Record<string, Uint8Array> = { [`/w/test/${sha256}.gguf`]: tiny }) {
-  const { engine } = await instance(`serve${ports.length}`);
+  const { engine } = await instance(`serve${instances++}`);
   const { port1, port2 } = new MessageChannel();
   ports.push(port1, port2);
   serve(port2 as unknown as Port, {

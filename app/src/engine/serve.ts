@@ -93,20 +93,23 @@ export function serve(port: Port, sources: Sources): void {
     progress: (reply: Progress) => void,
   ): Promise<Outcome> {
     // An instance never loads twice (docs/decisions/0042-failed-load-new-instance.md).
-    if (loading) throw new WorkerError("State", "this worker has loaded already");
+    if (loading) throw new WorkerError("State", "this worker has tried a load already");
     loading = true;
     const key = `${edition}/${gguf}.gguf`;
-    // Both at once: the engine is small next to the GGUF.
+    const download = sources.fetch(r2Path(key)).catch((error: unknown) => {
+      throw new WorkerError("Download", `${key}: ${String(error)}`);
+    });
+    // Both at once: the engine is small next to the GGUF. A failed engine stops the download.
     const [e, response] = await Promise.all([
       sources.engine(edition, hash).catch((error: unknown) => {
+        void download.then((r) => r.body?.cancel(), () => {});
         throw new WorkerError("Download", `the engine ${edition}/${hash}: ${String(error)}`);
       }),
-      sources.fetch(r2Path(key)).catch((error: unknown) => {
-        throw new WorkerError("Download", `${key}: ${String(error)}`);
-      }),
+      download,
     ]);
     const total = Number(response.headers.get("Content-Length"));
     if (!response.ok || !response.body || !total) {
+      void response.body?.cancel();
       throw new WorkerError("Download", `${key}: ${response.status} ${response.statusText}`);
     }
     const loader = new e.Loader(total);
@@ -134,7 +137,13 @@ export function serve(port: Port, sources: Sources): void {
         m.free();
         throw new WorkerError("File", `${key} has the SHA-256 ${sha256}`);
       }
-      const d = m.decoder(cap ?? e.CAP());
+      let d: Decoder;
+      try {
+        d = m.decoder(cap ?? e.CAP());
+      } catch (error) {
+        m.free();
+        throw error;
+      }
       [model, decoder] = [m, d];
       return { type: "loaded", sha256: gguf, cap: d.cap() };
     } finally {

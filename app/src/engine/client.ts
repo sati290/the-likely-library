@@ -8,6 +8,8 @@ export { WorkerError };
 export interface WorkerPort {
   postMessage(message: Request): void;
   onmessage: ((event: MessageEvent<Reply>) => void) | null;
+  /** A Worker's: it failed to start, or threw outside a job. */
+  onerror?: ((event: ErrorEvent) => void) | null;
 }
 
 type Ended<T extends Outcome["type"]> = Extract<Outcome, { type: T }>;
@@ -34,6 +36,12 @@ export class EngineClient {
       this.#pending.delete(id);
       if (outcome.type === "failed") pending.reject(new WorkerError(outcome.name, outcome.message));
       else pending.resolve(outcome);
+    };
+    // No reply will come: every job waiting rejects, named `Worker`.
+    port.onerror = (event) => {
+      const error = new WorkerError("Worker", event.message || "the worker failed");
+      for (const pending of this.#pending.values()) pending.reject(error);
+      this.#pending.clear();
     };
   }
 
