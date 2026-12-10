@@ -2,6 +2,10 @@
 """Cut an edition: everything its record pins, built, checked and put into R2, in one command.
 
     python tools/edition.py cut EDITION [--local-only] [--update-env] [--force]
+    python tools/edition.py local dev
+
+`local dev` downloads the dev edition's published GGUF from public R2 (as weights.py download)
+and puts it into the app's local R2, for `npm run dev:engine`; its engine is tools/engine.py build's.
 
 EDITION's record, editions/<EDITION>.toml, is written by hand first, with no [engine] table:
 the sources, llama.cpp, commands and GGUFs, exactly one of them published. `cut` then:
@@ -23,7 +27,8 @@ already done, so running it again is safe. The engine is built from a clean comm
 origin/main; --force builds it anyway, recording the commit as `<sha>-dirty` or `<sha>-<branch>`,
 and such a build only goes into the local R2 (--local-only), never into R2, whose keys are locked. Why one command: docs/decisions/0053-one-command-cuts-an-edition.md.
 
-Runs in tools/.venv, like weights.py (it reruns itself there); R2's keys as for weights.py upload.
+`cut` runs in tools/.venv, like weights.py (it reruns itself there); R2's keys as for weights.py
+upload. `local` needs only the standard library and LIKELY_R2_URL.
 """
 
 import argparse
@@ -31,6 +36,7 @@ import re
 import subprocess
 import sys
 from argparse import Namespace
+from pathlib import Path
 
 import engine
 import weights
@@ -77,6 +83,11 @@ def check_record(edition: str, rec: dict) -> dict:
     if len(published) != 1:
         raise Failed(f"{edition} publishes {len(published)} GGUFs; the app loads exactly one")
     return published[0]
+
+
+def gguf_local(edition: str, gguf: dict) -> tuple[str, Path, str]:
+    """A GGUF's entry for engine.put_local: its key, its file in .cache/weights/, its content type."""
+    return weights.public_key(edition, gguf, "gguf"), weights.gguf_path(gguf["name"]), "application/octet-stream"
 
 
 def build_and_pin(edition: str, built_from: str) -> str:
@@ -152,8 +163,7 @@ def cut(args: Namespace) -> None:
     print("local R2:")
     engine.put_local([(key, path, engine.CONTENT_TYPES[path.suffix])
                       for key, path in engine.objects(edition, engine_hash)]
-                     + [(weights.public_key(edition, gguf, "gguf"), weights.gguf_path(gguf["name"]),
-                         "application/octet-stream")])
+                     + [gguf_local(edition, gguf)])
 
     if not args.local_only:
         print("R2:")
@@ -163,6 +173,14 @@ def cut(args: Namespace) -> None:
         engine.set_env(DEPLOY_ENV, DEPLOY_VAR, edition)
         print(f"env: {DEPLOY_VAR}={edition} in {DEPLOY_ENV.relative_to(ROOT).as_posix()}")
     print(f"{edition}: cut, engine {engine_hash}")
+
+
+def local(args: Namespace) -> None:
+    rec = weights.load(args.edition)
+    print("weights:")
+    weights.cmd_download(rec, Namespace(edition=args.edition, names=[]))
+    print("local R2:")
+    engine.put_local([gguf_local(args.edition, g) for g in weights.published(rec, [], args.edition)])
 
 
 def main() -> int:
@@ -175,12 +193,17 @@ def main() -> int:
     s.add_argument("--update-env", action="store_true",
                    help="set VITE_EDITION to it in app/.env.deploy, for `npm run deploy`")
     s.add_argument("--force", action="store_true", help="build the engine from a tree with changes")
+    s.set_defaults(run=cut, venv=True)
+    s = sub.add_parser("local", help="the dev GGUF, downloaded, into the app's local R2")
+    # A cut edition is put into the local R2 by `cut`.
+    s.add_argument("edition", choices=["dev"])
+    s.set_defaults(run=local, venv=False)
     args = p.parse_args()
-    if (code := weights.rerun_in_venv(__file__)) is not None:
+    if args.venv and (code := weights.rerun_in_venv(__file__)) is not None:
         return code
     weights.hf_env()
     try:
-        cut(args)
+        args.run(args)
     except (Failed, engine.Failed) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1

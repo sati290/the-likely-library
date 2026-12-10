@@ -83,7 +83,7 @@ the GGUF, its license, its source (fetched first) and the engine to R2 (as `weig
 Commit the record and `.env.deploy`.
 
 - `--local-only` stops before R2: the edition runs in `npm run preview` (built with
-  `--mode deploy`) without anything public. It refuses `--update-env`: a deploy would serve an
+  `VITE_EDITION=<edition> npm run build`) without anything public. It refuses `--update-env`: a deploy would serve an
   edition that isn't in R2.
 - The engine is built from a clean commit on `origin/main`, so the recorded commit outlives the
   branch. `--force` builds it anyway, recording the commit as `<sha>-dirty` or `<sha>-<branch>`;
@@ -94,6 +94,10 @@ Commit the record and `.env.deploy`.
   if the build isn't there; it's never rebuilt), and keys already in R2 are only checked.
 
 Needs what `weights.py` and `engine.py` need, and R2's keys as for `upload`.
+
+`python tools/edition.py local dev` puts the dev edition's published GGUF into the app's local R2,
+downloaded first as `weights.py download` does, for `npm run dev:engine` (with `engine.py build`).
+Standard library only, and `LIKELY_R2_URL` when it downloads.
 
 ## `measure.py`: comparing the candidates (Phase 0.5)
 

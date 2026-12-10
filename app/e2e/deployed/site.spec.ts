@@ -2,14 +2,11 @@
 // cross-origin isolated, its files from R2 under /w/ with the headers docs/architecture.md#hosting
 // asks for. Only a few bytes of each file: loading the model is checked by hand.
 import { expect, test, type Page } from "@playwright/test";
-import { fileURLToPath } from "node:url";
-import { loadEnv } from "vite";
-import { editionName, loadEdition } from "../../edition";
+import { deployEnv, editionName, loadEdition } from "../../edition";
 import { r2Path } from "../../src/engine/load";
 
-// As the deploy's build reads it: mode `deploy`, the environment winning over .env.deploy.
-const app = fileURLToPath(new URL("../..", import.meta.url));
-const edition = loadEdition(editionName("deploy", loadEnv("deploy", app, "VITE_")));
+// As the deploy's build reads it: the default mode, the environment winning over .env.deploy.
+const edition = loadEdition(editionName("production", deployEnv()));
 
 test("the page is cross-origin isolated and serves the deployed edition", async ({ page }) => {
   await page.goto("/");

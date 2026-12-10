@@ -22,7 +22,8 @@ export default defineConfig({
   use: { baseURL: `http://localhost:${PORT}` },
   projects: browsers,
   webServer: {
-    command: `npm run preview -- --port ${PORT} --strictPort`,
+    // Built here, in mode engine: the dev edition, on the dev engine (edition.ts).
+    command: `npx --no-install vite build --mode engine && npx --no-install vite preview --port ${PORT} --strictPort`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: !process.env.CI,
   },
