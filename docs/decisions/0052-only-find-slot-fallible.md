@@ -5,11 +5,11 @@ Status: accepted (2026-12-10) · Topic: engine · Supersedes: [0042](0042-failed
 **Decision:** making a decoder or an encoder allocates its buffers fallibly (`bytemuck`'s
 `try_zeroed_vec`), and fails as `Memory` if they can't be allocated. Nothing else in the engine
 does: any other failed allocation aborts, and the WASM instance traps; a stack overflow counts as a
-trap too. The worker keeps going after only one failure, a find whose slot can't be made: the open document stays as it was, and every later find fails as
-`Memory` straight away. A trap kills the worker: the job that trapped and every one after it fail
-as `Trap`. A failed load, whatever the cause, goes to an error screen, and its retry runs in a new
-Web Worker; so does the app after a trap, which loads again and reopens the address. A worker
-loads once (kept from 0042).
+trap too. The worker keeps going after only one failure, a find whose slot can't be made: the open
+document stays as it was, and every later find fails as `Memory` straight away. A trap kills the
+worker: the job that trapped and every one after it fail as `Trap`. A failed load, whatever the
+cause, and a trap at any time, reading included, go to an error screen, whose retry runs in a new
+Web Worker. A worker loads once (kept from 0042).
 
 **Why:**
 - What fails is one large request. Find's slot is about 54 MB at once ([0049](0049-find-slot-on-demand.md)),

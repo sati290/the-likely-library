@@ -25,8 +25,8 @@ the gate is **cross-browser identical**, since an address must open the same doc
   [0052](../decisions/0052-only-find-slot-fallible.md)): the model and the decoder allocated at
   load, the download streamed into it; find's encoder made on the first find and kept. A load short
   of memory fails as `Memory`; a find short of memory for its slot fails as `Memory` and keeps the
-  open document; a trap fails every job as `Trap`. The error screen and the restart after a trap
-  are Phase 4's ([4-bare-app.md](4-bare-app.md)).
+  open document; a trap fails every job as `Trap`. The error screen, for a failed load and for a
+  trap, is Phase 4's ([4-bare-app.md](4-bare-app.md)).
 - [x] **A failed load starts a new worker** ([0052](../decisions/0052-only-find-slot-fallible.md)):
   `EngineClient.spawn`, one per load attempt.
 - [ ] **Cross-platform check in CI:** native vs Node (WASM) vs headless Chrome and Firefox, same

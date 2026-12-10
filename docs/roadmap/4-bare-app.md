@@ -21,9 +21,9 @@ prove the engine, the worker, the hosting and the app logic together before any 
 - [ ] Load: download with progress, Cache API, hash check. A failed load, whatever the error
   (`Download`, `File`, `Memory`, `Trap`), goes to an error screen whose retry spawns a new worker
   ([0052](../decisions/0052-only-find-slot-fallible.md)); shown as text.
-- [ ] **After a trap** (`Trap` while reading): a new worker, the load again, the address reopened
-  and decoded back to the reader's page. A find failed as `Memory` turns find off for the session
-  with a message; the open document goes on.
+- [ ] **A trap while reading** (`Trap` from open, next or find) goes to the same error screen. A
+  find failed as `Memory` turns find off for the session with a message; the open document goes
+  on.
 - [ ] Open an address, a random document (2,048 random bits from `crypto.getRandomValues`, a
   410-character address), find a text and open its address; Prev / Next / Stop; end-of-text, and
   the token limit. A token can hold part of a UTF-8 character, so the
