@@ -21,20 +21,14 @@ the gate is **cross-browser identical**, since an address must open the same doc
 - [x] **The WASM API finalized:** `likely-wasm`'s raw exports and their bench page and Deno runner
   deleted; the `wasm-bindgen` API is the engine's one to one, its load a `write(chunk)` in the
   engine too ([0050](../decisions/0050-load-write-chunks.md)), checked in Node on the tiny model.
-- [ ] **Memory** ([0049](../decisions/0049-find-slot-on-demand.md)): the model and the decoder
-  allocated at load, the download streamed into it; find's encoder made on the first find and
-  kept; retrieved text kept. A device that can't afford the decoder fails on the boot screen; one
-  that can't afford find's slot fails the find with a message and keeps the open document (see
-  To decide).
-- [ ] **A failed load starts a new instance** ([0042](../decisions/0042-failed-load-new-instance.md)).
+- [x] **Memory** ([0049](../decisions/0049-find-slot-on-demand.md),
+  [0052](../decisions/0052-only-find-slot-fallible.md)): the model and the decoder allocated at
+  load, the download streamed into it; find's encoder made on the first find and kept. A load short
+  of memory fails as `Memory`; a find short of memory for its slot fails as `Memory` and keeps the
+  open document; a trap fails every job as `Trap`. The error screen, for a failed load and for a
+  trap, is Phase 4's ([4-bare-app.md](4-bare-app.md)).
+- [x] **A failed load starts a new worker** ([0052](../decisions/0052-only-find-slot-fallible.md)):
+  `EngineClient.spawn`, one per load attempt.
 - [ ] **Cross-platform check in CI:** native vs Node (WASM) vs headless Chrome and Firefox, same
   fingerprints. Safari checked by hand: Playwright's WebKit is a useful extra, but it isn't Safari.
   Playwright runs Chromium only so far: Firefox comes in with this check.
-
-## To decide
-
-- **A failed allocation for find's slot:** in WASM, Rust aborts when the allocator can't grow
-  memory, and the trap leaves the instance unusable, which would lose the open document too. One
-  option: the worker grows the `WebAssembly.Memory` by the slot's size before making the encoder,
-  since a failed `grow` throws a `RangeError` instead of trapping. The other: the engine allocates
-  the slot fallibly.

@@ -124,7 +124,8 @@ impl Model {
     }
 
     /// A decoder for documents of at most `cap` tokens, with its own KV cache (allocated here,
-    /// once). Throws `Cap` unless 1 ≤ `cap` ≤ the model's context.
+    /// once). Throws `Cap` unless 1 ≤ `cap` ≤ the model's context, `Memory` if the cache can't be
+    /// allocated.
     pub fn decoder(&self, cap: usize) -> Result<Decoder, JsValue> {
         self.0.decoder(cap).map(Decoder).map_err(error)
     }

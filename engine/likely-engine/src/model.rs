@@ -73,19 +73,17 @@ pub trait Model: Send + Sync + sealed::Sealed {
     }
 
     /// A decoder for documents of at most `cap` tokens, with its own KV cache for them (allocated
-    /// here, once). [`Error::Cap`] unless 1 ≤ `cap` ≤ the context the model was trained for.
+    /// here, once). [`Error::Cap`] unless 1 ≤ `cap` ≤ the context the model was trained for;
+    /// [`Error::Memory`] if the cache can't be allocated.
     fn decoder(&self, cap: usize) -> Result<Decoder, Error> {
         check_cap(&self.shared().cfg, cap)?;
-        Ok(Decoder::new(self.new_state(cap, 1), cap))
+        Decoder::new(self.new_state(cap, 1)?, cap)
     }
 
     /// An encoder for texts of at most `cap` tokens, as [`Model::decoder`].
     fn encoder(&self, cap: usize) -> Result<Encoder, Error> {
         check_cap(&self.shared().cfg, cap)?;
-        Ok(Encoder::new(
-            self.new_state(cap, Encoder::BATCH.min(cap)),
-            cap,
-        ))
+        Encoder::new(self.new_state(cap, Encoder::BATCH.min(cap))?, cap)
     }
 
     /// The GGUF file's bytes, to parse beside the model.
@@ -110,13 +108,14 @@ pub trait Model: Send + Sync + sealed::Sealed {
     /// one token at a time.
     #[cfg(feature = "validation")]
     fn state(&self, max_ctx: usize) -> Box<dyn State> {
-        self.new_state(max_ctx, 1)
+        self.batched_state(max_ctx, 1)
     }
 
     /// [`Model::state`] taking batches of up to `batch` tokens (`State::step_batch`).
     #[cfg(feature = "validation")]
     fn batched_state(&self, max_ctx: usize, batch: usize) -> Box<dyn State> {
         self.new_state(max_ctx, batch)
+            .expect("memory for the state")
     }
 }
 
@@ -134,12 +133,14 @@ pub(crate) mod sealed {
 
     use super::State;
     use super::weights::Shared;
+    use crate::Error;
     use crate::tokenizer::Tokenizer;
 
     pub trait Sealed {
         fn shared(&self) -> &Shared;
-        /// Scratch for `batch` tokens at once (at least 1).
-        fn new_state(&self, max_ctx: usize, batch: usize) -> Box<dyn State>;
+        /// Scratch for `batch` tokens at once (at least 1); [`Error::Memory`] if the state can't be
+        /// allocated.
+        fn new_state(&self, max_ctx: usize, batch: usize) -> Result<Box<dyn State>, Error>;
     }
 
     pub trait SealedState {

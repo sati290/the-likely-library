@@ -1,7 +1,8 @@
 // The Web Worker's side of the worker protocol (./protocol.ts), apart from the worker itself so
 // that Node can test it over a MessageChannel. The worker holds one model and its two slots
 // (docs/decisions/0049-find-slot-on-demand.md): the decoder made at load, find's encoder made on
-// the first find and kept.
+// the first find and kept. Only find's slot may fail for want of memory and leave the worker
+// working; a trap anywhere else kills it (docs/decisions/0052-only-find-slot-fallible.md).
 import { r2Path, type Engine } from "./load";
 import type { Decoder, Encoder, Model } from "./likely_wasm";
 import { WorkerError, type Job, type Outcome, type Progress, type Reply, type Request } from "./protocol";
@@ -21,6 +22,14 @@ export interface Sources {
 /** Tokens coded per find step: the encoder's batch (docs/research/batched-prefill.md). */
 const FIND_STEP = 16;
 
+/** Whether `e` leaves the engine's instance unusable: a trap (`WebAssembly.RuntimeError`: an abort,
+ * say a failed allocation outside find's slot), or a stack overflow, which leaves the instance's
+ * stack pointer wherever it was (a `RangeError` in Chrome and Safari, an `InternalError` in
+ * Firefox). A `RangeError` from the worker's own code counts too: a restart is safe either way. */
+function trapped(e: Error): boolean {
+  return e instanceof WebAssembly.RuntimeError || e instanceof RangeError || e.name === "InternalError";
+}
+
 /** Lets messages in, so a `stop` is seen between tokens: a task of its own, which a MessageChannel
  * gives without setTimeout's clamp. */
 function yieldTask(): Promise<void> {
@@ -39,6 +48,10 @@ export function serve(port: Port, sources: Sources): void {
   let model: Model | undefined;
   let decoder: Decoder | undefined;
   let encoder: Encoder | undefined;
+  /** Why find's slot couldn't be made: memory never shrinks, so every later find fails the same. */
+  let noEncoder: unknown;
+  /** The trap that killed the engine: every job after it fails as `Trap`. */
+  let trap: WorkerError | undefined;
   let loading = false;
   let opened = false;
 
@@ -65,10 +78,12 @@ export function serve(port: Port, sources: Sources): void {
         port.postMessage({ ...reply, id }, transfer);
       let outcome: Outcome;
       try {
+        if (trap) throw trap;
         outcome = await run(job, progress);
-      } catch (e) {
-        const { name, message } = e instanceof Error ? e : new Error(String(e));
-        outcome = { type: "failed", name, message };
+      } catch (thrown) {
+        let e = thrown instanceof Error ? thrown : new Error(String(thrown));
+        if (trapped(e)) e = trap = new WorkerError("Trap", `the engine trapped: ${e.name}: ${e.message}`);
+        outcome = { type: "failed", name: e.name, message: e.message };
       }
       port.postMessage({ ...outcome, id }, []);
     }
@@ -92,7 +107,7 @@ export function serve(port: Port, sources: Sources): void {
     { edition, engine: hash, gguf, cap }: Extract<Job, { type: "load" }>,
     progress: (reply: Progress) => void,
   ): Promise<Outcome> {
-    // An instance never loads twice (docs/decisions/0042-failed-load-new-instance.md).
+    // An instance never loads twice (docs/decisions/0052-only-find-slot-fallible.md).
     if (loading) throw new WorkerError("State", "this worker has tried a load already");
     loading = true;
     const key = `${edition}/${gguf}.gguf`;
@@ -141,13 +156,23 @@ export function serve(port: Port, sources: Sources): void {
       try {
         d = m.decoder(cap ?? e.CAP());
       } catch (error) {
-        m.free();
+        freeAfter(m);
         throw error;
       }
       [model, decoder] = [m, d];
       return { type: "loaded", sha256: gguf, cap: d.cap() };
     } finally {
-      if (!finishing) loader.free();
+      if (!finishing) freeAfter(loader);
+    }
+  }
+
+  /** Frees `value` on the way out of a failure: after a trap mid-call the glue still counts the
+   * value borrowed, and `free` throws its own error, which would hide the trap's. */
+  function freeAfter(value: { free(): void }) {
+    try {
+      value.free();
+    } catch {
+      // The failure under way is the one to report.
     }
   }
 
@@ -181,7 +206,14 @@ export function serve(port: Port, sources: Sources): void {
 
   async function find(text: string, progress: (reply: Progress) => void): Promise<Outcome> {
     const { model: m, decoder: d } = loaded();
-    encoder ??= m.encoder(d.cap());
+    if (noEncoder) throw noEncoder;
+    try {
+      encoder ??= m.encoder(d.cap());
+    } catch (error) {
+      // `Memory`: the decoder took the same cap, and a trap is `drain`'s.
+      noEncoder = error;
+      throw error;
+    }
     const total = encoder.start(text);
     for (;;) {
       await yieldTask();

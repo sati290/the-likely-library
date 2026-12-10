@@ -19,6 +19,8 @@ pub enum Error {
     Cap,
     /// A text with more tokens than the cap: no document holds it.
     TooLong { tokens: usize },
+    /// A decoder's or encoder's buffers couldn't be allocated (docs/decisions/0052-only-find-slot-fallible.md).
+    Memory,
 }
 
 impl Error {
@@ -30,6 +32,7 @@ impl Error {
             Error::Unsupported => "Unsupported",
             Error::Cap => "Cap",
             Error::TooLong { .. } => "TooLong",
+            Error::Memory => "Memory",
         }
     }
 }
@@ -46,6 +49,7 @@ impl fmt::Display for Error {
             Error::TooLong { tokens } => {
                 write!(f, "the text is {tokens} tokens, more than a document holds")
             }
+            Error::Memory => write!(f, "not enough memory for a decoder or an encoder"),
         }
     }
 }

@@ -1,7 +1,6 @@
 //! The Q8_0 forward pass: a batch of tokens per call (one, unless finding), the KV cache appended in place (docs/decisions/0010-batching-safe.md,
 //! docs/decisions/0021-kv-cache-in-place.md).
 
-use alloc::vec;
 use alloc::vec::Vec;
 
 use super::q8_model::Q8Model;
@@ -12,6 +11,7 @@ use crate::gguf::{Q8_0_BYTES, QK};
 use crate::kernels::{self, Q8Vec};
 use crate::math;
 use crate::tokenizer::Tokenizer;
+use crate::{Error, zeros};
 
 /// A Q8_0 state's buffers: a KV cache for `max_ctx` positions, the position, and scratch for
 /// `batch` tokens at once (one row per token), allocated once.
@@ -213,8 +213,8 @@ pub(crate) struct Q8State {
 
 impl Q8State {
     /// A state at position 0 with a KV cache for `max_ctx` positions and scratch for `batch`
-    /// tokens at once, allocated here, once.
-    pub fn new(model: Q8Model, max_ctx: usize, batch: usize) -> Self {
+    /// tokens at once, allocated here, once: [`Error::Memory`] if they can't be.
+    pub fn new(model: Q8Model, max_ctx: usize, batch: usize) -> Result<Self, Error> {
         assert!(batch >= 1);
         let buf = {
             let cfg = &model.0.cfg;
@@ -222,26 +222,26 @@ impl Q8State {
             Buffers {
                 max_ctx,
                 batch,
-                kv: vec![0; cfg.n_layer * 2 * max_ctx * cfg.kv_dim() / QK * Q8_0_BYTES],
+                kv: zeros(cfg.n_layer * 2 * max_ctx * cfg.kv_dim() / QK * Q8_0_BYTES)?,
                 pos: 0,
-                x: vec![0.0; d],
-                h: vec![0.0; d],
-                hq: Q8Vec::new(d),
-                q: vec![0.0; d],
-                qq: Q8Vec::new(d),
-                k: vec![0.0; kvd],
-                v: vec![0.0; kvd],
-                att: vec![0.0; max_ctx],
-                o: vec![0.0; d],
-                g: vec![0.0; f],
-                u: vec![0.0; f],
-                a: vec![0.0; f],
-                aq: Q8Vec::new(f),
-                cs: vec![(0.0, 0.0); cfg.head_dim / 2 * batch],
-                logits: vec![0.0; cfg.vocab * batch],
+                x: zeros(d)?,
+                h: zeros(d)?,
+                hq: Q8Vec::new(d)?,
+                q: zeros(d)?,
+                qq: Q8Vec::new(d)?,
+                k: zeros(kvd)?,
+                v: zeros(kvd)?,
+                att: zeros(max_ctx)?,
+                o: zeros(d)?,
+                g: zeros(f)?,
+                u: zeros(f)?,
+                a: zeros(f)?,
+                aq: Q8Vec::new(f)?,
+                cs: zeros(cfg.head_dim / 2 * batch)?,
+                logits: zeros(cfg.vocab * batch)?,
             }
         };
-        Q8State { model, buf }
+        Ok(Q8State { model, buf })
     }
 }
 

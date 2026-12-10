@@ -2,7 +2,6 @@
 //! anywhere, plain f32 matvecs and an f32 KV cache. It proves the architecture (RoPE mode, GQA
 //! mapping, norms) against llama.cpp before quantization enters.
 
-use alloc::vec;
 use alloc::vec::Vec;
 
 use super::State;
@@ -12,6 +11,7 @@ use super::weights::{Shared, f32s_into, rope, rope_table};
 use crate::kernels;
 use crate::math;
 use crate::tokenizer::Tokenizer;
+use crate::{Error, zeros};
 
 /// One document's F32 forward pass: its model, KV cache, position and scratch.
 pub(crate) struct F32State {
@@ -44,32 +44,32 @@ struct Buffers {
 
 impl F32State {
     /// A state at position 0 with a KV cache for `max_ctx` positions, allocated here, once; a batch
-    /// of up to `batch` tokens runs one token at a time.
-    pub fn new(model: F32Model, max_ctx: usize, batch: usize) -> Self {
+    /// of up to `batch` tokens runs one token at a time. [`Error::Memory`] if it can't be allocated.
+    pub fn new(model: F32Model, max_ctx: usize, batch: usize) -> Result<Self, Error> {
         assert!(batch >= 1);
         let buf = {
             let cfg = &model.0.cfg;
             let (d, kvd, f) = (cfg.dim, cfg.kv_dim(), cfg.ffn);
             Buffers {
                 max_ctx,
-                kv: vec![0.0; cfg.n_layer * 2 * max_ctx * kvd],
+                kv: zeros(cfg.n_layer * 2 * max_ctx * kvd)?,
                 pos: 0,
-                x: vec![0.0; d],
-                h: vec![0.0; d],
-                q: vec![0.0; d],
-                k: vec![0.0; kvd],
-                v: vec![0.0; kvd],
-                s: vec![0.0; max_ctx],
-                o: vec![0.0; d],
-                tmp: vec![0.0; d],
-                g: vec![0.0; f],
-                u: vec![0.0; f],
-                a: vec![0.0; f],
-                cs: vec![(0.0, 0.0); cfg.head_dim / 2],
-                logits: vec![0.0; cfg.vocab * batch],
+                x: zeros(d)?,
+                h: zeros(d)?,
+                q: zeros(d)?,
+                k: zeros(kvd)?,
+                v: zeros(kvd)?,
+                s: zeros(max_ctx)?,
+                o: zeros(d)?,
+                tmp: zeros(d)?,
+                g: zeros(f)?,
+                u: zeros(f)?,
+                a: zeros(f)?,
+                cs: zeros(cfg.head_dim / 2)?,
+                logits: zeros(cfg.vocab * batch)?,
             }
         };
-        F32State { model, batch, buf }
+        Ok(F32State { model, batch, buf })
     }
 }
 

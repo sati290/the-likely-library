@@ -51,7 +51,8 @@ flowchart LR
   `load`, `open`, `next(count)` and `find`, run one at a time in the order sent, each answered by
   its progress or tokens and then one outcome; `stop` cancels the running job and the queue
   ([0051](decisions/0051-worker-protocol.md)). The worker downloads the GGUF itself and checks its
-  hash; a worker loads once ([0042](decisions/0042-failed-load-new-instance.md)).
+  hash. A worker loads once; only a find short of memory leaves it working after a failure, and
+  otherwise the app shows an error and retries in a new one ([0052](decisions/0052-only-find-slot-fallible.md)).
 - **URL:** carries the edition and the address (Status: planned, [Phase 4](roadmap/4-bare-app.md)).
 - **Edition record** (`editions/<edition>.toml`): what an edition's weights are built from, and
   their hashes.

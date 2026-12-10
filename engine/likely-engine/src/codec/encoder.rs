@@ -31,19 +31,20 @@ impl Encoder {
     /// allocated with the encoder.
     pub const BATCH: usize = 16;
 
-    /// Idle. `st` has a KV cache for `cap`.
-    pub(crate) fn new(st: Box<dyn State>, cap: usize) -> Self {
+    /// Idle. `st` has a KV cache for `cap`. [`Error::Memory`] if its frequency table can't be
+    /// allocated.
+    pub(crate) fn new(st: Box<dyn State>, cap: usize) -> Result<Self, Error> {
         let vocab = st.tokenizer().n_tokens();
-        Encoder {
+        Ok(Encoder {
             st,
-            freqs: Freqs::new(vocab),
+            freqs: Freqs::try_new(vocab)?,
             cap,
             coder: IntervalEncoder::default(),
             syms: Vec::new(),
             done: 0,
             tokens: 0,
             dropped: false,
-        }
+        })
     }
 
     /// Starts finding `text`, dropping any find under way: tokenizes it, and appends end-of-text

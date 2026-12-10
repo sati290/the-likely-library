@@ -3,9 +3,9 @@
 use alloc::boxed::Box;
 
 use super::{EOT, End, Token};
-use crate::Fnv;
 use crate::coder::{Address, Freqs, IntervalDecoder};
 use crate::model::State;
+use crate::{Error, Fnv};
 
 /// Address → document, one token per `next` (it is an [`Iterator`]). Made by `Model::decoder`.
 pub struct Decoder {
@@ -24,18 +24,19 @@ pub struct Decoder {
 }
 
 impl Decoder {
-    /// No document yet. `st` has a KV cache for `cap`.
-    pub(crate) fn new(st: Box<dyn State>, cap: usize) -> Self {
+    /// No document yet. `st` has a KV cache for `cap`. [`Error::Memory`] if its frequency table
+    /// can't be allocated.
+    pub(crate) fn new(st: Box<dyn State>, cap: usize) -> Result<Self, Error> {
         let vocab = st.tokenizer().n_tokens();
-        Decoder {
+        Ok(Decoder {
             st,
-            freqs: Freqs::new(vocab),
+            freqs: Freqs::try_new(vocab)?,
             cap,
             coder: None,
             input: EOT,
             tokens: 0,
             end: None,
-        }
+        })
     }
 
     /// Starts the document at `address`, dropping any other.

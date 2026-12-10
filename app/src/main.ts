@@ -1,6 +1,6 @@
 // A skeleton page: cross-origin isolation, the dev edition's engine in its Web Worker, driven by
 // hand (and by e2e/), and a probe of R2 under /w/.
-import { EngineClient, type WorkerPort } from "./engine/client";
+import { EngineClient } from "./engine/client";
 import { r2Path } from "./engine/load";
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -17,24 +17,16 @@ const text = byId("text");
 const show = (s: string) => (status.value = s);
 const failed = (error: unknown) => show(`failed: ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`);
 
-/** A new worker and its client: a worker loads once, so each load after the first gets its own
- * (docs/decisions/0042-failed-load-new-instance.md). */
-function newWorker() {
-  const w = new Worker(new URL("./engine/worker.ts", import.meta.url), { type: "module" });
-  return { worker: w, client: new EngineClient(w as unknown as WorkerPort) };
-}
-let { worker, client } = newWorker();
-let loadTried = false;
+let client = EngineClient.spawn();
+/** `failed`, unless a load has replaced `from` since: its jobs reject as terminated. */
+const failedOn = (from: EngineClient, error: unknown) => from === client && failed(error);
 
 byId<HTMLFormElement>("load").addEventListener("submit", async (event) => {
   event.preventDefault();
   const progress = byId<HTMLProgressElement>("progress");
   const cap = Number(field(event, "cap")) || undefined;
-  if (loadTried) {
-    worker.terminate();
-    ({ worker, client } = newWorker());
-  }
-  loadTried = true;
+  client.terminate();
+  client = EngineClient.spawn();
   show("loading");
   try {
     const loaded = await client.load(
@@ -55,8 +47,9 @@ let utf8 = new TextDecoder();
 
 async function next() {
   show("decoding");
+  const from = client;
   try {
-    const outcome = await client.next(256, (bytes) => text.append(utf8.decode(bytes, { stream: true })));
+    const outcome = await from.next(256, (bytes) => text.append(utf8.decode(bytes, { stream: true })));
     if (outcome.type === "ended") {
       text.append(utf8.decode());
       const fingerprint = outcome.fingerprint.toString(16).padStart(8, "0");
@@ -65,17 +58,19 @@ async function next() {
       show(outcome.type === "paused" ? `paused, ${outcome.tokens} tokens` : outcome.type);
     }
   } catch (error) {
-    failed(error);
+    failedOn(from, error);
   }
 }
 
 byId<HTMLFormElement>("open").addEventListener("submit", async (event) => {
   event.preventDefault();
+  const from = client;
   try {
-    await client.open(field(event, "address"));
+    await from.open(field(event, "address"));
   } catch (error) {
-    return failed(error);
+    return failedOn(from, error);
   }
+  if (from !== client) return;
   utf8 = new TextDecoder();
   text.textContent = "";
   await next();
@@ -85,15 +80,16 @@ byId("stop").addEventListener("click", () => client.stop());
 
 byId<HTMLFormElement>("find").addEventListener("submit", async (event) => {
   event.preventDefault();
+  const from = client;
   try {
-    const found = await client.find(field(event, "text"), (done, total) =>
+    const found = await from.find(field(event, "text"), (done, total) =>
       show(`finding, step ${done} of ${total}`),
     );
     if (found.type !== "found") return show(found.type);
     byId<HTMLInputElement>("open").querySelector("input")!.value = found.address;
     show(`found, ${found.tokens} tokens${found.dropped ? ", bytes dropped" : ""}: ${found.address}`);
   } catch (error) {
-    failed(error);
+    failedOn(from, error);
   }
 });
 
