@@ -48,6 +48,13 @@ export function readEdition(name: string, record: string, devEngine?: string): E
   return { name, engine, gguf: published[0].sha256 };
 }
 
+/** The path of an edition's record. */
+export const recordPath = (name: string): string => fileURLToPath(new URL(`${name}.toml`, RECORDS));
+
+/** An edition, from its record on disk. */
+export const loadEdition = (name: string, devEngine?: string): Edition =>
+  readEdition(name, readFileSync(recordPath(name), "utf-8"), devEngine);
+
 /** Serves `virtual:edition`, its default export the `Edition` of this build's mode. */
 export function edition(): Plugin {
   let name: string;
@@ -62,9 +69,8 @@ export function edition(): Plugin {
     load(id) {
       if (id !== `\0${ID}`) return;
       // Read here, and watched, so the dev server picks up a record that `cut` just pinned.
-      const path = fileURLToPath(new URL(`${name}.toml`, RECORDS));
-      this.addWatchFile(path);
-      return `export default ${JSON.stringify(readEdition(name, readFileSync(path, "utf-8"), devEngine))};`;
+      this.addWatchFile(recordPath(name));
+      return `export default ${JSON.stringify(loadEdition(name, devEngine))};`;
     },
   };
 }

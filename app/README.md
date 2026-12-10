@@ -21,10 +21,20 @@ npm run preview                   # the built site, served as deployed, on the l
 npm test                          # Vitest: the Worker in the Workers runtime; the app, the dev engine and the worker protocol in Node
 npm run e2e                       # Playwright on the built site in each browser it has, the worker on the tiny model
 npm run deploy                    # builds in mode `deploy` and deploys; needs `npx cf auth login`
+npm run e2e:deployed              # Playwright on the deployed site, at LIKELY_SITE_URL
 ```
 
-CI runs all but `dev` and `deploy` (`.github/workflows/app.yml`). Playwright needs its browsers
+CI runs all but `dev`, `deploy` and `e2e:deployed` (`.github/workflows/app.yml`). Playwright needs its browsers
 once: `npx playwright install`.
+
+### Deploying
+
+By hand, from a clean main, to the Worker's `workers.dev` URL, until the site has its domain:
+`npm run deploy`, then `npm run e2e:deployed`. The URL stays out of the repo, as R2's does
+([0029](../docs/decisions/0029-r2-url-out-of-repo.md)). The smoke test reads the site's URL from `LIKELY_SITE_URL`, in the
+environment or the root's git-ignored `.env` (`npm run deploy` prints it), and the edition from
+`.env.deploy`, as the deploy's build does. It checks the edition the page bundles, cross-origin isolation, and the GGUF's,
+`.wasm`'s and glue's headers under `/w/`, but not a model load: check that by hand on the page.
 
 ### The edition
 

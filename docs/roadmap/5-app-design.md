@@ -9,6 +9,9 @@ the bare app's state machine, which stays as it is.
 
 ## Tasks
 
+- [ ] **Deploys from CI**, first: on merge to main, with the smoke test (`npm run e2e:deployed`)
+  after each one, replacing the deploys by hand ([app/README.md](../../app/README.md#deploying)).
+  See To decide.
 - [ ] Boot screen with the real download meter.
 - [ ] States `home`, `loading`, `retrieving`, `page`, `stopped`, `end`, `limit`, `find`, `help`,
   `selftest`, `error`, with surprisal shading from real per-token bits (tune the 14-bit ceiling
@@ -23,6 +26,11 @@ the bare app's state machine, which stays as it is.
 
 ## To decide
 
+- **Deploys from CI:** on every merge to main, or only when `app/` or `editions/` changes, or by
+  hand from the Actions tab. The Cloudflare token: its scope (Workers edit on this account only)
+  and where it's kept (a repository secret, or an environment that only main can use). Where
+  `LIKELY_SITE_URL` comes from (a repository variable, like `LIKELY_R2_URL`). Whether a failed smoke
+  test rolls back to the previous Worker version.
 - **Prefetch depth** (the plan so far): one page ahead, never further. A page takes longer to read
   than to retrieve, until deep pages, so one page ahead hides the wait; going deeper stays the
   reader's choice, with no CPU spent on pages nobody asked for.
