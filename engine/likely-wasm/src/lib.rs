@@ -43,15 +43,7 @@ fn thrown(name: &str, message: &str) -> JsValue {
 
 /// The engine's error, named by its variant.
 fn error(e: engine::Error) -> JsValue {
-    let name = match e {
-        engine::Error::File => "File",
-        engine::Error::Address(_) => "Address",
-        engine::Error::Unsupported => "Unsupported",
-        engine::Error::Cap => "Cap",
-        engine::Error::TooLong { .. } => "TooLong",
-        _ => "Error",
-    };
-    thrown(name, &e.to_string())
+    thrown(e.name(), &e.to_string())
 }
 
 /// The edition's token cap: a document ends at end-of-text or after this many tokens.

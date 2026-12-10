@@ -55,7 +55,8 @@ fn load(path: &std::path::Path) -> Result<Box<dyn Model>, String> {
     let mut l = likely_engine::Loader::new(vec![0; len]);
     let mut chunk = vec![0; 1 << 20];
     while l.remaining() > 0 {
-        let c = &mut chunk[..l.remaining().min(1 << 20)];
+        let n = l.remaining().min(chunk.len());
+        let c = &mut chunk[..n];
         f.read_exact(c).map_err(|e| e.to_string())?;
         l.write(c).map_err(|e| e.to_string())?;
     }

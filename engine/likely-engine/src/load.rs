@@ -40,6 +40,16 @@ impl Loader {
         }
     }
 
+    /// A load of a file already wholly in memory: hashes it, copying nothing.
+    pub fn whole(buf: Vec<u8>) -> Loader {
+        let sha = sha2::Sha256::new_with_prefix(&buf);
+        Loader {
+            at: buf.len(),
+            buf,
+            sha,
+        }
+    }
+
     /// Copies the file's next bytes in after the last ones and hashes them. [`Error::File`] if they
     /// go past the end, a file longer than its length: then nothing is written.
     pub fn write(&mut self, chunk: &[u8]) -> Result<(), Error> {
@@ -82,6 +92,5 @@ impl Loader {
 
 /// A GGUF file's bytes already in memory, opened as by a [`Loader`] given them in one chunk.
 pub fn open(bytes: Vec<u8>) -> Result<Box<dyn Model>, Error> {
-    let sha256 = Sha256(sha2::Sha256::digest(&bytes).into());
-    crate::model::open(bytes, sha256)
+    Loader::whole(bytes).finish()
 }

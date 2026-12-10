@@ -6,23 +6,27 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Engine } from "./load";
+import type { Model } from "./likely_wasm";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const tiny = new Uint8Array(readFileSync(`${root}engine/testdata/tiny.gguf`));
 const golden = JSON.parse(readFileSync(`${root}engine/testdata/golden.json`, "utf8")) as {
   cap: number;
-  documents: { address: string; tokens: number; fingerprint: string }[];
+  documents: { address: string; tokens: number; end: "eot" | "cap"; fingerprint: string }[];
 };
 const TEXT = "The library holds every text there is, and each one has an address of its own.";
 
+const hash = import.meta.env.VITE_DEV_ENGINE_HASH;
+if (!hash) throw new Error("the dev engine isn't built: python tools/engine.py build");
+const base = `${root}.cache/engine/dev/${hash}`;
+/** Compiled once; each instance has its own memory. */
+const module = new WebAssembly.Module(readFileSync(`${base}.wasm`));
+
 /** A new instance of the dev engine: its glue imported afresh (`tag`), so each has its own memory. */
 async function instance(tag: string): Promise<{ engine: Engine; memory: WebAssembly.Memory }> {
-  const hash = import.meta.env.VITE_DEV_ENGINE_HASH;
-  if (!hash) throw new Error("the dev engine isn't built: python tools/engine.py build");
-  const base = `${root}.cache/engine/dev/${hash}`;
   const url = `${pathToFileURL(`${base}.js`).href}?${tag}`;
   const engine = (await import(/* @vite-ignore */ url)) as Engine;
-  const { memory } = engine.initSync({ module: readFileSync(`${base}.wasm`) });
+  const { memory } = engine.initSync({ module });
   return { engine, memory };
 }
 
@@ -33,20 +37,15 @@ function load(engine: Engine, bytes: Uint8Array, chunk: number) {
   return loader.finish();
 }
 
-/** The error `f` throws. */
-function thrown(f: () => unknown): Error {
-  try {
-    f();
-  } catch (e) {
-    return e as Error;
-  }
-  throw new Error("nothing thrown");
-}
+/** What `toThrow` matches: an error named `name`. */
+const named = (name: string) => expect.objectContaining({ name });
 
 describe("the engine in Node", () => {
   let engine: Engine;
+  let model: Model;
   beforeAll(async () => {
     ({ engine } = await instance("api"));
+    model = load(engine, tiny, 4096);
   });
 
   it("loads in any chunks, with the file's SHA-256", () => {
@@ -57,8 +56,8 @@ describe("the engine in Node", () => {
   });
 
   it("decodes the golden documents", () => {
-    const dec = load(engine, tiny, 4096).decoder(golden.cap);
-    expect(golden.documents.length).toBeGreaterThanOrEqual(2);
+    const dec = model.decoder(golden.cap);
+    expect(new Set(golden.documents.map((g) => g.end))).toEqual(new Set(["eot", "cap"]));
     for (const g of golden.documents) {
       dec.start(g.address);
       let n = 0;
@@ -69,14 +68,13 @@ describe("the engine in Node", () => {
       }
       expect(dec.next()).toBeUndefined();
       expect(dec.tokens(), g.address).toBe(g.tokens);
-      expect(dec.end()).toBe(g.tokens === golden.cap ? "cap" : "eot");
+      expect(dec.end(), g.address).toBe(g.end);
       expect(n).toBe(g.tokens + (dec.end() === "eot" ? 1 : 0));
       expect(dec.fingerprint().toString(16).padStart(8, "0"), g.address).toBe(g.fingerprint);
     }
   });
 
   it("opens what find finds, and the shortest address opens the same", () => {
-    const model = load(engine, tiny, 4096);
     const enc = model.encoder(golden.cap);
     const steps = enc.start(TEXT);
     expect([enc.done(), enc.steps()]).toEqual([0, steps]);
@@ -108,23 +106,23 @@ describe("the engine in Node", () => {
   it("throws errors named by kind", () => {
     const short = new engine.Loader(4);
     short.write(new Uint8Array(3));
-    expect(thrown(() => short.write(new Uint8Array(2))).name).toBe("File");
+    expect(() => short.write(new Uint8Array(2))).toThrow(named("File"));
     expect(short.remaining()).toBe(1);
-    expect(thrown(() => short.finish()).name).toBe("File");
+    expect(() => short.finish()).toThrow(named("File"));
 
     const notGguf = new engine.Loader(4);
     notGguf.write(new Uint8Array(4));
-    expect(thrown(() => notGguf.finish()).name).toBe("File");
+    expect(() => notGguf.finish()).toThrow(named("File"));
 
-    expect(thrown(() => new engine.Loader(2 ** 32 - 1)).name).toBe("Memory");
+    expect(() => new engine.Loader(2 ** 32 - 1)).toThrow(named("Memory"));
 
-    const model = load(engine, tiny, 4096);
-    expect(thrown(() => model.decoder(0)).name).toBe("Cap");
-    expect(thrown(() => model.decoder(1_000_000)).name).toBe("Cap");
+    expect(() => model.decoder(0)).toThrow(named("Cap"));
+    expect(() => model.decoder(1_000_000)).toThrow(named("Cap"));
     const dec = model.decoder(golden.cap);
-    const e = thrown(() => dec.start("abc!"));
-    expect([e.name, e.message]).toEqual(["Address", `"!" is not an address character (use 0-9, a-v)`]);
-    expect(thrown(() => model.encoder(golden.cap).start("x".repeat(1000))).name).toBe("TooLong");
+    expect(() => dec.start("abc!")).toThrow(
+      expect.objectContaining({ name: "Address", message: `"!" is not an address character (use 0-9, a-v)` }),
+    );
+    expect(() => model.encoder(golden.cap).start("x".repeat(1000))).toThrow(named("TooLong"));
   });
 });
 

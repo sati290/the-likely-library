@@ -36,21 +36,25 @@ fn addresses(n: usize, chars: usize) -> Vec<String> {
 fn golden_fingerprints() {
     let golden: serde_json::Value = serde_json::from_str(GOLDEN).unwrap();
     let docs = golden["documents"].as_array().unwrap();
-    // One ends at end-of-text, one at the cap.
-    assert!(docs.len() >= 2);
+    let ends: Vec<_> = docs.iter().map(|g| g["end"].as_str().unwrap()).collect();
+    assert!(ends.contains(&"eot") && ends.contains(&"cap"), "both ends");
     let m = model();
     let mut dec = m.decoder(golden["cap"].as_u64().unwrap() as usize).unwrap();
     for g in docs {
         let address = g["address"].as_str().unwrap();
-        let tokens = g["tokens"].as_u64().unwrap() as usize;
-        let fp = u32::from_str_radix(g["fingerprint"].as_str().unwrap(), 16).unwrap();
         let d = decode(&mut dec, address);
+        let end = match d.end {
+            End::Eot => "eot",
+            End::Cap => "cap",
+        };
         assert_eq!(
-            (dec.tokens(), d.fingerprint.0),
-            (tokens, fp),
-            "{address}: {} tokens, {}",
-            dec.tokens(),
-            d.fingerprint
+            (dec.tokens() as u64, end, d.fingerprint.to_string()),
+            (
+                g["tokens"].as_u64().unwrap(),
+                g["end"].as_str().unwrap(),
+                g["fingerprint"].as_str().unwrap().to_owned()
+            ),
+            "{address}"
         );
     }
 }

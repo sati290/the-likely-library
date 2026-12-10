@@ -13,8 +13,7 @@ on:
       - "engine/rust-toolchain.toml"
       - "engine/.cargo/**"
       # What the engine's Node test reads.
-      - "engine/testdata/tiny.gguf"
-      - "engine/testdata/golden.json"
+      - "engine/testdata/**"
       - "tools/engine.py"
       - ".github/workflows/app.yml"
 
