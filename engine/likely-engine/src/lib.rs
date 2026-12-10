@@ -43,6 +43,17 @@ pub use model::Model;
 #[cfg(feature = "validation")]
 pub use model::{Config, State};
 
+/// `n` zeros, or [`Error::Memory`] if they can't be allocated: a decoder's or encoder's buffers,
+/// so that a device short of memory for find's slot keeps the open document
+/// (docs/decisions/0052-only-find-slot-fallible.md). `resize` writes the zeros, since the engine has
+/// no `unsafe` for `alloc_zeroed` (docs/decisions/0035-no-unsafe-engine.md).
+pub(crate) fn zeros<T: Clone + Default>(n: usize) -> Result<alloc::vec::Vec<T>, Error> {
+    let mut v = alloc::vec::Vec::new();
+    v.try_reserve_exact(n).map_err(|_| Error::Memory)?;
+    v.resize(n, T::default());
+    Ok(v)
+}
+
 /// 32-bit FNV-1a over whole 32-bit words (docs/architecture.md#validation: the logit fingerprint XORs in
 /// each logit's bit pattern).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,4 +97,13 @@ pub fn fingerprint(st: &mut dyn State, steps: usize) -> (Fnv, u32) {
         t = coder::argmax(l) as u32;
     }
     (fp, t)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn zeros_fails_as_memory() {
+        assert_eq!(super::zeros::<u8>(usize::MAX), Err(super::Error::Memory));
+        assert_eq!(super::zeros::<f32>(3).unwrap(), [0.0; 3]);
+    }
 }

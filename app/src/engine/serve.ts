@@ -1,7 +1,8 @@
 // The Web Worker's side of the worker protocol (./protocol.ts), apart from the worker itself so
 // that Node can test it over a MessageChannel. The worker holds one model and its two slots
 // (docs/decisions/0049-find-slot-on-demand.md): the decoder made at load, find's encoder made on
-// the first find and kept.
+// the first find and kept. Only find's slot may fail for want of memory and leave the worker
+// working; a trap anywhere else kills it (docs/decisions/0052-only-find-slot-fallible.md).
 import { r2Path, type Engine } from "./load";
 import type { Decoder, Encoder, Model } from "./likely_wasm";
 import { WorkerError, type Job, type Outcome, type Progress, type Reply, type Request } from "./protocol";
@@ -39,6 +40,10 @@ export function serve(port: Port, sources: Sources): void {
   let model: Model | undefined;
   let decoder: Decoder | undefined;
   let encoder: Encoder | undefined;
+  /** Why find's slot couldn't be made: memory never shrinks, so every later find fails the same. */
+  let noEncoder: unknown;
+  /** The trap that killed the engine: every job after it fails as `Trap`. */
+  let trap: WorkerError | undefined;
   let loading = false;
   let opened = false;
 
@@ -65,9 +70,12 @@ export function serve(port: Port, sources: Sources): void {
         port.postMessage({ ...reply, id }, transfer);
       let outcome: Outcome;
       try {
+        if (trap) throw trap;
         outcome = await run(job, progress);
       } catch (e) {
-        const { name, message } = e instanceof Error ? e : new Error(String(e));
+        // A trap leaves the instance unusable (an abort, say a failed allocation outside find's slot).
+        if (e instanceof WebAssembly.RuntimeError) trap = new WorkerError("Trap", `the engine trapped: ${e.message}`);
+        const { name, message } = trap ?? (e instanceof Error ? e : new Error(String(e)));
         outcome = { type: "failed", name, message };
       }
       port.postMessage({ ...outcome, id }, []);
@@ -92,7 +100,7 @@ export function serve(port: Port, sources: Sources): void {
     { edition, engine: hash, gguf, cap }: Extract<Job, { type: "load" }>,
     progress: (reply: Progress) => void,
   ): Promise<Outcome> {
-    // An instance never loads twice (docs/decisions/0042-failed-load-new-instance.md).
+    // An instance never loads twice (docs/decisions/0052-only-find-slot-fallible.md).
     if (loading) throw new WorkerError("State", "this worker has tried a load already");
     loading = true;
     const key = `${edition}/${gguf}.gguf`;
@@ -181,7 +189,13 @@ export function serve(port: Port, sources: Sources): void {
 
   async function find(text: string, progress: (reply: Progress) => void): Promise<Outcome> {
     const { model: m, decoder: d } = loaded();
-    encoder ??= m.encoder(d.cap());
+    if (noEncoder) throw noEncoder;
+    try {
+      encoder ??= m.encoder(d.cap());
+    } catch (error) {
+      if (error instanceof Error && error.name === "Memory") noEncoder = error;
+      throw error;
+    }
     const total = encoder.start(text);
     for (;;) {
       await yieldTask();

@@ -1,11 +1,12 @@
 // The worker protocol in Node: ./serve.ts behind ./client.ts over a MessageChannel, on the dev
 // engine and the tiny test model. The same golden fingerprints as the engine's own tests, a find
-// that leaves the open document as it was, stop, and failures by name.
+// that leaves the open document as it was, stop, and failures by name, out of memory and trapped.
 import { afterEach, describe, expect, it } from "vitest";
 import { EngineClient, type WorkerPort } from "./client";
 import type { Outcome } from "./protocol";
 import { serve, type Port } from "./serve";
 import { golden, hex8, TEXT, tiny, tinySha256 as sha256 } from "./fixtures";
+import type { Engine } from "./load";
 import { instance } from "./testing";
 const LOAD = { edition: "test", engine: "dev", gguf: sha256, cap: golden.cap };
 
@@ -14,10 +15,14 @@ afterEach(() => ports.splice(0).forEach((p) => p.close()));
 /** Never reset: a tag used twice imports the same glue, and so the same instance. */
 let instances = 0;
 
-/** A served worker on a new engine instance; R2 holds the tiny model at `test/<sha256>.gguf`,
- * streamed in chunks of 10,000 bytes. */
-async function worker(files: Record<string, Uint8Array> = { [`/w/test/${sha256}.gguf`]: tiny }) {
+/** A served worker on a new engine instance, its glue changed by `patch`; R2 holds the tiny model
+ * at `test/<sha256>.gguf`, streamed in chunks of 10,000 bytes. */
+async function worker(
+  files: Record<string, Uint8Array> = { [`/w/test/${sha256}.gguf`]: tiny },
+  patch: (engine: Engine) => void = () => {},
+) {
   const { engine } = await instance(`serve${instances++}`);
+  patch(engine);
   const { port1, port2 } = new MessageChannel();
   ports.push(port1, port2);
   serve(port2 as unknown as Port, {
@@ -38,8 +43,8 @@ async function worker(files: Record<string, Uint8Array> = { [`/w/test/${sha256}.
   return new EngineClient(port1 as unknown as WorkerPort);
 }
 
-async function loaded() {
-  const client = await worker();
+async function loaded(patch?: (engine: Engine) => void) {
+  const client = await worker(undefined, patch);
   await client.load(LOAD);
   return client;
 }
@@ -136,7 +141,7 @@ describe("the worker protocol", () => {
     const fresh = await worker();
     await expect(fresh.open("abc")).rejects.toThrow(named("State"));
     await expect(fresh.load({ ...LOAD, gguf: "0".repeat(64) })).rejects.toThrow(named("Download"));
-    // A worker never loads twice (docs/decisions/0042-failed-load-new-instance.md).
+    // A worker never loads twice (docs/decisions/0052-only-find-slot-fallible.md).
     await expect(fresh.load(LOAD)).rejects.toThrow(named("State"));
 
     const renamed = await worker({ [`/w/test/${"0".repeat(64)}.gguf`]: tiny });
@@ -148,5 +153,34 @@ describe("the worker protocol", () => {
     await expect(client.next(1, () => {})).rejects.toThrow(named("State"));
     await expect(client.open("abc!")).rejects.toThrow(named("Address"));
     await expect(client.find("x".repeat(1000))).rejects.toThrow(named("TooLong"));
+  });
+
+  it("fails a find short of memory, and every find after it, keeping the open document", async () => {
+    let tries = 0;
+    const client = await loaded((engine) => {
+      engine.Model.prototype.encoder = () => {
+        tries++;
+        throw Object.assign(new Error("not enough memory for a decoder or an encoder"), { name: "Memory" });
+      };
+    });
+    const g = golden.documents[0];
+    await client.open(g.address);
+    await read(client, 20);
+    await expect(client.find(TEXT)).rejects.toThrow(named("Memory"));
+    await expect(client.find(TEXT)).rejects.toThrow(named("Memory"));
+    expect(tries).toBe(1);
+    expectGolden((await read(client, golden.cap)).outcome, g);
+  });
+
+  it("fails every job after a trap", async () => {
+    const client = await loaded((engine) => {
+      engine.Decoder.prototype.next = () => {
+        throw new WebAssembly.RuntimeError("unreachable");
+      };
+    });
+    await client.open(golden.documents[0].address);
+    await expect(client.next(1, () => {})).rejects.toThrow(named("Trap"));
+    await expect(client.open(golden.documents[1].address)).rejects.toThrow(named("Trap"));
+    await expect(client.find(TEXT)).rejects.toThrow(named("Trap"));
   });
 });

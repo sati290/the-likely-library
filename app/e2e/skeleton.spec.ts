@@ -36,3 +36,14 @@ test("the worker finds a text, and opens what it found", async ({ page }) => {
   await expect(page.locator("#status")).toHaveText(/^ended eot, /);
   await expect(page.locator("#text")).toHaveText(TEXT);
 });
+
+test("a failed load, then a load in a new worker", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("GGUF").fill("0".repeat(64));
+  await page.getByRole("button", { name: "Load" }).click();
+  await expect(page.locator("#status")).toHaveText(/^failed: Download: /);
+  await page.getByLabel("GGUF").fill(tinySha256);
+  await page.getByLabel("Cap").fill(String(golden.cap));
+  await page.getByRole("button", { name: "Load" }).click();
+  await expect(page.locator("#status")).toHaveText(`loaded, cap ${golden.cap} tokens`);
+});

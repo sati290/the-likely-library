@@ -1,6 +1,6 @@
 # 0042. A failed load retries in a new WASM instance
 
-Status: accepted (2026-12-09) · Topic: engine · Supersedes: —
+Status: superseded by [0052](0052-only-find-slot-fallible.md) · Topic: engine · Supersedes: — · Superseded by: [0052](0052-only-find-slot-fallible.md)
 
 **Decision:** when loading the model fails (a dropped download, a bad hash), the Web Worker drops
 the WASM instance and instantiates a fresh one for the retry. An instance never loads twice.

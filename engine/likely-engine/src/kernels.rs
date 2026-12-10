@@ -5,6 +5,7 @@
 use crate::f16::TABLE;
 use crate::gguf::{Q8_0_BYTES, QK};
 use crate::math;
+use crate::{Error, zeros};
 
 /// A vector quantized to Q8_0, kept unpacked: the values and each block's scale (the f16 scale,
 /// as f32).
@@ -14,12 +15,13 @@ pub struct Q8Vec {
 }
 
 impl Q8Vec {
-    pub fn new(n: usize) -> Self {
+    /// `n` zeros (a whole number of blocks); [`Error::Memory`] if they can't be allocated.
+    pub fn new(n: usize) -> Result<Self, Error> {
         assert!(n.is_multiple_of(QK));
-        Q8Vec {
-            q: alloc::vec![0; n],
-            d: alloc::vec![0.0; n / QK],
-        }
+        Ok(Q8Vec {
+            q: zeros(n)?,
+            d: zeros(n / QK)?,
+        })
     }
 }
 
@@ -419,7 +421,7 @@ mod tests {
         x[2] = 1.5; // tie: to even (2)
         x[3] = -2.5; // tie: to even (−2)
         x[4] = -127.0;
-        let mut q = Q8Vec::new(32);
+        let mut q = Q8Vec::new(32).unwrap();
         quantize(&x, &mut q);
         assert_eq!(q.d[0], 1.0);
         assert_eq!(&q.q[..5], &[127, 0, 2, -2, -127]);
@@ -441,11 +443,11 @@ mod tests {
             let w = blocks(&mut rng, rows * nb);
             for n in [1, 2, 5] {
                 let xs = rng.vec(n * nb * QK, 2.0);
-                let mut x = Q8Vec::new(n * nb * QK);
+                let mut x = Q8Vec::new(n * nb * QK).unwrap();
                 quantize(&xs, &mut x);
                 let mut want = vec![0.0; n * rows];
                 for t in 0..n {
-                    let mut xt = Q8Vec::new(nb * QK);
+                    let mut xt = Q8Vec::new(nb * QK).unwrap();
                     quantize(&xs[t * nb * QK..(t + 1) * nb * QK], &mut xt);
                     matmul(&w, rows, &xt, 1, &mut want[t * rows..(t + 1) * rows]);
                 }
@@ -501,7 +503,7 @@ mod tests {
         // 64 blocks is the SIMD kernel's longest x (2,048 values); 65 takes its fallback.
         for nb in [1, 2, 6, 64, 65] {
             let xs = rng.vec(nb * QK, 2.0);
-            let mut x = Q8Vec::new(nb * QK);
+            let mut x = Q8Vec::new(nb * QK).unwrap();
             quantize(&xs, &mut x);
             // Row counts around the SIMD kernel's 4-row step.
             for rows in [1, 3, 4, 5, 8, 13] {

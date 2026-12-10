@@ -1,6 +1,6 @@
 // A skeleton page: cross-origin isolation, the dev edition's engine in its Web Worker, driven by
 // hand (and by e2e/), and a probe of R2 under /w/.
-import { EngineClient, type WorkerPort } from "./engine/client";
+import { EngineClient } from "./engine/client";
 import { r2Path } from "./engine/load";
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -17,24 +17,15 @@ const text = byId("text");
 const show = (s: string) => (status.value = s);
 const failed = (error: unknown) => show(`failed: ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`);
 
-/** A new worker and its client: a worker loads once, so each load after the first gets its own
- * (docs/decisions/0042-failed-load-new-instance.md). */
-function newWorker() {
-  const w = new Worker(new URL("./engine/worker.ts", import.meta.url), { type: "module" });
-  return { worker: w, client: new EngineClient(w as unknown as WorkerPort) };
-}
-let { worker, client } = newWorker();
-let loadTried = false;
+let client = EngineClient.spawn();
 
 byId<HTMLFormElement>("load").addEventListener("submit", async (event) => {
   event.preventDefault();
   const progress = byId<HTMLProgressElement>("progress");
   const cap = Number(field(event, "cap")) || undefined;
-  if (loadTried) {
-    worker.terminate();
-    ({ worker, client } = newWorker());
-  }
-  loadTried = true;
+  // A worker loads once (docs/decisions/0052-only-find-slot-fallible.md).
+  client.terminate();
+  client = EngineClient.spawn();
   show("loading");
   try {
     const loaded = await client.load(

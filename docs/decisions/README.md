@@ -54,7 +54,7 @@ the topic you're changing; architecture.md and the code link the ones that shape
 | [0039](0039-validation-crate.md) | The validation tools in a crate of their own; `validation` only gates | engine | accepted |
 | [0040](0040-model-owns-its-file.md) | The model owns its GGUF file, and the load gives the model | engine | accepted |
 | [0041](0041-one-worker-same-origin.md) | One Worker, R2 on the same origin, cross-origin isolated | hosting | accepted |
-| [0042](0042-failed-load-new-instance.md) | A failed load retries in a new WASM instance | engine | accepted |
+| [0042](0042-failed-load-new-instance.md) | A failed load retries in a new WASM instance | engine | superseded by 0052 |
 | [0043](0043-memory-200-to-300-mb.md) | Peak memory 200–300 MB, near the low end, allocated once | engine | superseded by 0049 |
 | [0044](0044-wasm-simd128-only.md) | The browser's WASM is SIMD128 only, set in the repo | engine | accepted |
 | [0045](0045-app-typescript-vite.md) | The app: TypeScript + Vite, no UI framework | hosting | accepted |
@@ -64,3 +64,4 @@ the topic you're changing; architecture.md and the code link the ones that shape
 | [0049](0049-find-slot-on-demand.md) | Separate slots for open and find; find's made on first use | engine | accepted |
 | [0050](0050-load-write-chunks.md) | The load copies each chunk in with `write`, natively and in WASM | engine | accepted |
 | [0051](0051-worker-protocol.md) | The worker protocol: pulled by count, one job at a time | engine | accepted |
+| [0052](0052-only-find-slot-fallible.md) | Only find's slot fails softly; any other failure gets a new worker | engine | accepted |

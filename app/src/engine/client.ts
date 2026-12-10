@@ -10,6 +10,8 @@ export interface WorkerPort {
   onmessage: ((event: MessageEvent<Reply>) => void) | null;
   /** A Worker's: it failed to start, or threw outside a job. */
   onerror?: ((event: ErrorEvent) => void) | null;
+  /** A Worker's: stops it. */
+  terminate?(): void;
 }
 
 type Ended<T extends Outcome["type"]> = Extract<Outcome, { type: T }>;
@@ -37,12 +39,27 @@ export class EngineClient {
       if (outcome.type === "failed") pending.reject(new WorkerError(outcome.name, outcome.message));
       else pending.resolve(outcome);
     };
-    // No reply will come: every job waiting rejects, named `Worker`.
-    port.onerror = (event) => {
-      const error = new WorkerError("Worker", event.message || "the worker failed");
-      for (const pending of this.#pending.values()) pending.reject(error);
-      this.#pending.clear();
-    };
+    port.onerror = (event) => this.#abandon(event.message || "the worker failed");
+  }
+
+  /** A client on a new Web Worker running the engine. A worker loads once, so each load attempt
+   * gets a new one, the old one terminated (docs/decisions/0052-only-find-slot-fallible.md). */
+  static spawn(): EngineClient {
+    const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+    return new EngineClient(worker as unknown as WorkerPort);
+  }
+
+  /** Stops the worker, if the port is one: every job waiting rejects, named `Worker`. */
+  terminate(): void {
+    this.#port.terminate?.();
+    this.#abandon("the worker was terminated");
+  }
+
+  /** No reply will come: every job waiting rejects, named `Worker`. */
+  #abandon(message: string) {
+    const error = new WorkerError("Worker", message);
+    for (const pending of this.#pending.values()) pending.reject(error);
+    this.#pending.clear();
   }
 
   #send<T extends Outcome["type"]>(job: Job, onProgress?: (reply: Progress) => void): Promise<Ended<T | "stopped">> {
@@ -54,7 +71,7 @@ export class EngineClient {
   }
 
   /** Loads the engine and the GGUF of `edition`, with the bytes so far. Once per worker: after a
-   * failed load, make a new worker (docs/decisions/0042-failed-load-new-instance.md). */
+   * failed load, `spawn` a new one (docs/decisions/0052-only-find-slot-fallible.md). */
   load(job: Omit<Extract<Job, { type: "load" }>, "type">, onProgress?: (done: number, total: number) => void) {
     return this.#send<"loaded">({ type: "load", ...job }, steps(onProgress));
   }

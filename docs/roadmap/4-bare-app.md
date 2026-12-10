@@ -18,7 +18,12 @@ prove the engine, the worker, the hosting and the app logic together before any 
   `dev` stays local. A later change to the engine's numerics or API is `v1-rc2`, the same way.
 - [ ] Served from Cloudflare (`npm run dev`, then a real deploy of `v1-rc1`): app from static
   assets, weights and the engine's `.wasm` and glue from R2 through the Worker, with COOP/COEP.
-- [ ] Load: download with progress, Cache API, hash check; a load error shown as text.
+- [ ] Load: download with progress, Cache API, hash check. A failed load, whatever the error
+  (`Download`, `File`, `Memory`, `Trap`), goes to an error screen whose retry spawns a new worker
+  ([0052](../decisions/0052-only-find-slot-fallible.md)); shown as text.
+- [ ] **After a trap** (`Trap` while reading): a new worker, the load again, the address reopened
+  and decoded back to the reader's page. A find failed as `Memory` turns find off for the session
+  with a message; the open document goes on.
 - [ ] Open an address, a random document (2,048 random bits from `crypto.getRandomValues`, a
   410-character address), find a text and open its address; Prev / Next / Stop; end-of-text, and
   the token limit. A token can hold part of a UTF-8 character, so the
