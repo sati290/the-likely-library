@@ -71,5 +71,5 @@ unchanged. Brief: [10-rolling-context.md](roadmap/10-rolling-context.md).
   showing any text "from the library". A note on the about page, a report path, or nothing?
 - Privacy: find runs entirely in the browser, so searched text never leaves the device. Keep it
   that way (no server-side find, no logging of addresses) and say so?
-- Safari: never checked. CI runs Playwright's WebKit, which isn't Safari. Before launch, open the
-  golden documents and a find on the skeleton page (or its successor) in Safari, by hand.
+- Safari: never checked, and CI's WebKit isn't Safari ([validation](architecture.md#validation)).
+  Check it by hand before launch: the golden documents and a find, in Safari.

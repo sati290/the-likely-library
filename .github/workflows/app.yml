@@ -60,6 +60,7 @@ jobs:
         run: git diff --exit-code -- app/src/engine/likely_wasm.d.ts
       - run: npm run build
       - run: npm test
-      # Headless only, so Chromium's headless shell rather than full Chromium.
-      - run: npx playwright install --with-deps --only-shell chromium firefox webkit
+      # Playwright's default browsers, the projects in playwright.config.ts; headless only, so
+      # Chromium's headless shell rather than full Chromium.
+      - run: npx playwright install --with-deps --only-shell
       - run: npm run e2e
