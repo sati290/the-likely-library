@@ -31,9 +31,8 @@ hosting, end to end, before the CRT look is touched.
 
 ## 3. WASM and worker
 
-The app scaffold (TypeScript + Vite), and the engine in a Web Worker on a `wasm-bindgen` API, in
-200–300 MB with find's slot made on first use, checked identical across native, Node and browsers
-in CI. Brief: [3-wasm-and-worker.md](roadmap/3-wasm-and-worker.md).
+The app scaffold (TypeScript + Vite), and the engine in a Web Worker on a `wasm-bindgen` API,
+checked identical across native, Node and browsers in CI. Brief: [3-wasm-and-worker.md](roadmap/3-wasm-and-worker.md).
 
 ## 4. Bare app (no CSS)
 
