@@ -15,8 +15,8 @@ prove the engine, the worker, the hosting and the app logic together before any 
 - [x] Served from Cloudflare (`npm run dev`, then a real deploy of `v1-rc1`): app from static
   assets, weights and the engine's `.wasm` and glue from R2 through the Worker, with COOP/COEP.
   Deployed by hand from main to `workers.dev`, checked by `npm run e2e:deployed`
-  ([app/README.md](../../app/README.md#deploying)). For now only: CI deploys and the domain wait for
-  Phase 8, and the smoke test leaves the model load to a check by hand (145 MB a run).
+  ([app/README.md](../../app/README.md#deploying)). For now only: CI deploys wait for Phase 5 and the
+  domain for Phase 8, and the smoke test leaves the model load to a check by hand (145 MB a run).
 - [ ] **App dev workflow:** what `npm run dev` runs the app against by default, decided and
   built. See To decide.
 - [ ] Load: download with progress, Cache API, hash check. A failed load, whatever the error
