@@ -74,8 +74,9 @@ flowchart LR
 One Cloudflare Worker serves everything from one origin, cross-origin isolated: the app as static
 assets, and the public R2 bucket's objects under `/w/<key>`, unchanged and cached as immutable
 ([0041](decisions/0041-one-worker-same-origin.md), [0046](decisions/0046-cloudflare-vite-plugin.md)).
-Until the custom domain (Status: planned, [Phase 8](roadmap/8-launch.md)), it's the Worker's `workers.dev` URL, deployed by hand and checked by a
-smoke test after each deploy ([0054](decisions/0054-deploys-by-hand-workers-dev.md)).
+Until the custom domain (Status: planned, [Phase 8](roadmap/8-launch.md)), it's the Worker's
+`workers.dev` URL, deployed by hand and checked by a smoke test after each deploy
+([app/README.md](../app/README.md#deploying)).
 
 ## Determinism
 
