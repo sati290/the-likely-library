@@ -47,3 +47,9 @@ from = "SmolLM2-135M-F32"
 type = "Q8_0"
 publish = true
 sha256 = "025c4d364533a98855ad06afecc834155e1f28059f165d3a38f1d69452370bf5"
+
+# The golden engine build (tools/edition.py cut): likely-wasm's .wasm and its glue, named by
+# the .wasm's SHA-256, and the commit it was built from.
+[engine]
+sha256 = "dbd12bbc2be603c69884dca4f4f8a7777244a26f950fdcb338dda42ffabf3732"
+commit = "39f1ebb78750134a6c0538286c874cc4da4b5675"

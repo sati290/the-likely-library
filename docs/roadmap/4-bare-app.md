@@ -10,9 +10,8 @@ prove the engine, the worker, the hosting and the app logic together before any 
 - [x] How an edition is cut and deployed: `tools/edition.py cut`, the record bundled into the app,
   `app/.env.deploy` ([0053](../decisions/0053-one-command-cuts-an-edition.md)); and
   `editions/v1-rc1.toml`, written up to its engine.
-- [ ] **Cut `v1-rc1`**, first, on Phase 3's final API: from a fresh main,
-  `python tools/edition.py cut v1-rc1 --update-env`, then commit the record's `[engine]` and
-  `app/.env.deploy`. A later change to the engine's numerics or API is `v1-rc2`, the same way.
+- [x] **Cut `v1-rc1`** on Phase 3's final API, with `python tools/edition.py cut v1-rc1 --update-env`
+  from main. A later change to the engine's numerics or API is `v1-rc2`, the same way.
 - [ ] Served from Cloudflare (`npm run dev`, then a real deploy of `v1-rc1`): app from static
   assets, weights and the engine's `.wasm` and glue from R2 through the Worker, with COOP/COEP.
 - [ ] Load: download with progress, Cache API, hash check. A failed load, whatever the error
