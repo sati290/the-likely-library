@@ -1,0 +1,19 @@
+// The tiny test model and its golden documents, for the tests in Node and the browser
+// (docs/architecture.md#validation). Data only: the dev engine is ./testing.ts's.
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+export const TINY = fileURLToPath(new URL("../../../engine/testdata/tiny.gguf", import.meta.url));
+export const tiny = new Uint8Array(readFileSync(TINY));
+export const tinySha256 = createHash("sha256").update(tiny).digest("hex");
+export const golden = JSON.parse(
+  readFileSync(fileURLToPath(new URL("../../../engine/testdata/golden.json", import.meta.url)), "utf8"),
+) as {
+  cap: number;
+  documents: { address: string; tokens: number; end: "eot" | "cap"; fingerprint: string }[];
+};
+export const TEXT = "The library holds every text there is, and each one has an address of its own.";
+
+/** A coder fingerprint as golden.json writes it. */
+export const hex8 = (fingerprint: number) => fingerprint.toString(16).padStart(8, "0");

@@ -2,33 +2,11 @@
 // the native and WASM tests (engine/testdata/golden.json), round trips, errors by name, and the
 // streaming load's memory. Needs the dev engine built: `python ../tools/engine.py build`.
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { fileURLToPath, pathToFileURL } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Engine } from "./load";
 import type { Model } from "./likely_wasm";
-
-const root = fileURLToPath(new URL("../../../", import.meta.url));
-const tiny = new Uint8Array(readFileSync(`${root}engine/testdata/tiny.gguf`));
-const golden = JSON.parse(readFileSync(`${root}engine/testdata/golden.json`, "utf8")) as {
-  cap: number;
-  documents: { address: string; tokens: number; end: "eot" | "cap"; fingerprint: string }[];
-};
-const TEXT = "The library holds every text there is, and each one has an address of its own.";
-
-const hash = import.meta.env.VITE_DEV_ENGINE_HASH;
-if (!hash) throw new Error("the dev engine isn't built: python tools/engine.py build");
-const base = `${root}.cache/engine/dev/${hash}`;
-/** Compiled once; each instance has its own memory. */
-const module = new WebAssembly.Module(readFileSync(`${base}.wasm`));
-
-/** A new instance of the dev engine: its glue imported afresh (`tag`), so each has its own memory. */
-async function instance(tag: string): Promise<{ engine: Engine; memory: WebAssembly.Memory }> {
-  const url = `${pathToFileURL(`${base}.js`).href}?${tag}`;
-  const engine = (await import(/* @vite-ignore */ url)) as Engine;
-  const { memory } = engine.initSync({ module });
-  return { engine, memory };
-}
+import { golden, hex8, TEXT, tiny } from "./fixtures";
+import { instance } from "./testing";
 
 /** `bytes` loaded `chunk` bytes at a time. */
 function load(engine: Engine, bytes: Uint8Array, chunk: number) {
@@ -70,7 +48,7 @@ describe("the engine in Node", () => {
       expect(dec.tokens(), g.address).toBe(g.tokens);
       expect(dec.end(), g.address).toBe(g.end);
       expect(n).toBe(g.tokens + (dec.end() === "eot" ? 1 : 0));
-      expect(dec.fingerprint().toString(16).padStart(8, "0"), g.address).toBe(g.fingerprint);
+      expect(hex8(dec.fingerprint()), g.address).toBe(g.fingerprint);
     }
   });
 

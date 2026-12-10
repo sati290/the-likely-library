@@ -5,6 +5,8 @@ import { defineConfig } from "vite";
 
 export default defineConfig({
   plugins: [cloudflare()],
+  // The engine's Web Worker as a module, as in dev: it imports the engine's glue at runtime.
+  worker: { format: "es" },
   server: {
     // The dev server's own modules don't get public/_headers (`vite preview` and production do),
     // so the same cross-origin isolation here.

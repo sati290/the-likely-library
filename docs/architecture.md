@@ -30,7 +30,7 @@ cap has an address.
 | Weights pipeline, R2, reference dumps, test vectors | `tools/`, `editions/` | [tools/README.md](../tools/README.md) |
 | Proof of concept | `poc/` | [research/poc.md](research/poc.md) |
 | Cloudflare Worker | `app/worker/` | [app/README.md](../app/README.md) |
-| Web Worker | — | Status: planned ([Phase 3](roadmap/3-wasm-and-worker.md)) |
+| Web Worker: the engine off the UI thread | `app/src/engine/` | [app/README.md](../app/README.md) |
 | App | `app/src/` | [app/README.md](../app/README.md) |
 
 ```mermaid
@@ -38,10 +38,8 @@ flowchart LR
   ED[editions/*.toml] --> T[tools/weights.py] -- upload --> R2[(R2: GGUF, engine)]
   TE[tools/engine.py] -- engine --> R2
   R2 -- download --> CLI[likely CLI, tests] -- engine API --> E[likely-engine]
-  R2 -- same origin --> CF[Cloudflare Worker] --> APP[App] -. worker protocol .-> W[Web Worker] -. engine API .-> EW[likely-engine WASM]
+  R2 -- same origin --> CF[Cloudflare Worker] --> APP[App] -- worker protocol --> W[Web Worker] -- engine API --> EW[likely-engine WASM]
 ```
-
-Dotted: planned.
 
 ## Contracts
 
@@ -49,8 +47,11 @@ Dotted: planned.
   tests and the WASM build. The document rules live behind it. The WASM build's wasm-bindgen API
   (`likely-wasm`) is the same API one to one, its errors thrown as JS `Error`s named by kind; the
   app is typed by the `.d.ts` generated from it.
-- **Worker protocol** between the app and the Web Worker (Status: planned,
-  [Phase 3](roadmap/3-wasm-and-worker.md)).
+- **Worker protocol** between the app and the Web Worker (`app/src/engine/protocol.ts`): jobs
+  `load`, `open`, `next(count)` and `find`, run one at a time in the order sent, each answered by
+  its progress or tokens and then one outcome; `stop` cancels the running job and the queue
+  ([0051](decisions/0051-worker-protocol.md)). The worker downloads the GGUF itself and checks its
+  hash; a worker loads once ([0042](decisions/0042-failed-load-new-instance.md)).
 - **URL:** carries the edition and the address (Status: planned, [Phase 4](roadmap/4-bare-app.md)).
 - **Edition record** (`editions/<edition>.toml`): what an edition's weights are built from, and
   their hashes.
@@ -93,8 +94,9 @@ that alters any golden fingerprint is a new edition.
 Golden fingerprints (FNV-1a over every logit, or every frequency table) are checked natively and
 under wasmtime, scalar and SIMD128, on a tiny test model and, in CI, the real one
 ([0024](decisions/0024-tiny-test-model.md), [0033](decisions/0033-drift-check-in-test-steps.md)).
-The tiny model's coder fingerprints (`engine/testdata/golden.json`) are also checked in Node, on
-the app's WASM build through its wasm-bindgen API.
+The tiny model's coder fingerprints (`engine/testdata/golden.json`) are also checked on the app's
+WASM build: in Node, through its wasm-bindgen API and the worker protocol, and in Chromium through
+the Web Worker.
 Closeness to llama.cpp is checked locally
 ([research/engine-spike.md](research/engine-spike.md#criteria)). An intended change to the numerics
 updates the golden values in the same commit.

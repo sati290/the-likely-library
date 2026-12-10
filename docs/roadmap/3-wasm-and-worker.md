@@ -15,10 +15,9 @@ the gate is **cross-browser identical**, since an address must open the same doc
   apart from the app by `tools/engine.py`, as an edition's `.wasm` and glue that the app imports
   from R2, typed by the generated `.d.ts`
   ([0047](../decisions/0047-engine-wasm-and-glue-per-edition.md)); Vitest and Playwright.
-- [ ] **The worker** on the `wasm-bindgen` build of the engine (`tools/engine.py`),
-  with a pull-based protocol: `load` (progress), `open(addr)`, `next` (streams `{bytes, bits}` per
-  token), `stop`, `find(text)`. The UI thread never blocks. The self-test comes at the end of
-  Phase 4 ([4-bare-app.md](4-bare-app.md)).
+- [x] **The worker** on the `wasm-bindgen` build of the engine, with a pull-based protocol
+  ([0051](../decisions/0051-worker-protocol.md)). The self-test comes at the end of Phase 4
+  ([4-bare-app.md](4-bare-app.md)).
 - [x] **The WASM API finalized:** `likely-wasm`'s raw exports and their bench page and Deno runner
   deleted; the `wasm-bindgen` API is the engine's one to one, its load a `write(chunk)` in the
   engine too ([0050](../decisions/0050-load-write-chunks.md)), checked in Node on the tiny model.

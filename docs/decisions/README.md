@@ -63,3 +63,4 @@ the topic you're changing; architecture.md and the code link the ones that shape
 | [0048](0048-deployed-site-on-v1-rc-editions.md) | Before `v1`, the deployed site runs `v1-rcN` editions; `dev` stays local | editions | accepted |
 | [0049](0049-find-slot-on-demand.md) | Separate slots for open and find; find's made on first use | engine | accepted |
 | [0050](0050-load-write-chunks.md) | The load copies each chunk in with `write`, natively and in WASM | engine | accepted |
+| [0051](0051-worker-protocol.md) | The worker protocol: pulled by count, one job at a time | engine | accepted |
