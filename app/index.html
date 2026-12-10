@@ -5,7 +5,29 @@
 <h1>The Likely Library</h1>
 <p>A skeleton: the app comes later.</p>
 <p>Cross-origin isolated: <output id="isolated"></output></p>
-<p>Engine: <output id="engine">loading</output></p>
+
+<h2>The engine, in its worker</h2>
+<form id="load">
+  <p>Engine: <output id="engine"></output></p>
+  <label>GGUF (dev edition, by SHA-256) <input name="gguf" size="70" value="025c4d364533a98855ad06afecc834155e1f28059f165d3a38f1d69452370bf5"></label>
+  <label>Cap <input name="cap" size="5" placeholder="edition's"></label>
+  <button>Load</button>
+  <progress id="progress" value="0"></progress>
+</form>
+<form id="open">
+  <label>Address <input name="address" size="70"></label>
+  <button>Open</button>
+  <button type="button" id="next">Next 256 tokens</button>
+  <button type="button" id="stop">Stop</button>
+</form>
+<form id="find">
+  <label>Text <textarea name="text" rows="2" cols="70"></textarea></label>
+  <button>Find</button>
+</form>
+<p>Status: <output id="status">not loaded</output></p>
+<pre id="text"></pre>
+
+<h2>R2 under /w/</h2>
 <form id="probe">
   <label>R2 key <input name="key" size="80" value="dev/025c4d364533a98855ad06afecc834155e1f28059f165d3a38f1d69452370bf5.gguf"></label>
   <button>Fetch its first 4 bytes</button>

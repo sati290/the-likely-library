@@ -1,7 +1,8 @@
 # App
 
 The site: the Worker (`worker/`), and the app (`index.html`, `src/`), for now a skeleton page
-(`src/main.ts`). What it serves and why:
+(`src/main.ts`) that drives the engine's Web Worker (`src/engine/worker.ts`) by hand. The worker
+protocol: [docs/architecture.md#contracts](../docs/architecture.md#contracts). What it serves and why:
 [docs/architecture.md#hosting](../docs/architecture.md#hosting). The Worker's config is
 `cloudflare.config.ts`. The buckets are set up by `tools/cloudflare.py`
 ([tools/README.md](../tools/README.md)).
@@ -17,8 +18,8 @@ python ../tools/engine.py build   # the dev engine, into the local R2 (below)
 npm run dev                       # Vite, with the Worker and a local R2 in workerd
 npm run build                     # type check, then the site into .cloudflare/output/
 npm run preview                   # the built site, served as deployed, on the local R2
-npm test                          # Vitest: the Worker in the Workers runtime, the app and the dev engine in Node
-npm run e2e                       # Playwright on the built site (Chromium)
+npm test                          # Vitest: the Worker in the Workers runtime; the app, the dev engine and the worker protocol in Node
+npm run e2e                       # Playwright on the built site (Chromium), the worker on the tiny model
 npm run deploy                    # builds and deploys; needs `npx cf auth login`
 ```
 
@@ -37,7 +38,9 @@ there. Commit the `src/engine/likely_wasm.d.ts` it writes.
 ### The local R2
 
 `npm run dev`, `npm run preview` and the Playwright tests share one local R2, kept in
-`.cloudflare/state/`. It starts empty apart from what `engine.py` puts there. To serve the real
+`.cloudflare/state/`. It starts empty apart from what `engine.py` puts there, and the tiny test
+model, which the Playwright tests put there as a dev GGUF (`e2e/setup.ts`; load it on the skeleton
+page with a cap of 256). To serve the real
 GGUF, put it there from `.cache/weights/` (`python tools/weights.py download` fetches it):
 
 ```sh
