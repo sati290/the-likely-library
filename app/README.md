@@ -15,12 +15,12 @@ plugin, the `cf` CLI, TypeScript, Vitest and Playwright are pinned in `package.j
 ```sh
 npm ci
 npm run dev                       # Vite, on the deployed edition: /w/ from the deployed site (below)
-npm run dev:engine                # Vite on the dev edition, with the Worker and a local R2 in workerd
-npm run build                     # type check, then the site into .cloudflare/output/
+npm run dev:engine                # Vite in mode engine: the dev edition, with the Worker and a local R2 in workerd
+npm run build                     # type check, then the site, on the deployed edition, into .cloudflare/output/
 npm run preview                   # the built site, served as deployed, on the local R2
 npm test                          # Vitest: the Worker in the Workers runtime; the app, the dev engine and the worker protocol in Node
-npm run e2e                       # Playwright on the built site in each browser it has, the worker on the tiny model
-npm run deploy                    # builds in mode `deploy` and deploys; needs `npx cf auth login`
+npm run e2e                       # builds in mode engine, then Playwright on it in each browser it has, the worker on the tiny model
+npm run deploy                    # builds and deploys; needs `npx cf auth login`
 npm run e2e:deployed              # Playwright on the deployed site, at LIKELY_SITE_URL
 ```
 
@@ -48,11 +48,11 @@ environment or the root's git-ignored `.env` (`npm run deploy` prints it), and t
 
 The app serves one edition, bundled from its record at build time as `virtual:edition`
 (`edition.ts`, [0053](../docs/decisions/0053-one-command-cuts-an-edition.md)). Every mode serves
-`dev`, except `deploy`: `npm run dev` and `npm run deploy` serve the edition `VITE_EDITION` names in
-the committed `.env.deploy`, which `python tools/edition.py cut <edition> --update-env` sets
-([tools/README.md](../tools/README.md#editionpy-cutting-an-edition)). To try a cut edition
-locally, cut it with `--local-only`, build it with `VITE_EDITION=<edition> npx vite build --mode
-deploy` (the environment wins over `.env.deploy`), then `npm run preview`.
+the edition `VITE_EDITION` names in the committed `.env.deploy`, which `python tools/edition.py cut
+<edition> --update-env` sets ([tools/README.md](../tools/README.md#editionpy-cutting-an-edition)),
+except mode `engine`, the only one that serves `dev`: `npm run dev:engine` and `npm run e2e`'s build.
+To try a cut edition locally, cut it with `--local-only`, build it with `VITE_EDITION=<edition> npm
+run build` (the environment wins over `.env.deploy`), then `npm run preview`.
 
 ### The engine
 

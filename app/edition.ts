@@ -1,12 +1,13 @@
 // The edition the app serves, from its record, bundled at build time as `virtual:edition`
-// (docs/architecture.md#editions). `npm run deploy` builds, and `npm run dev` serves, in mode `deploy`,
-// which reads app/.env.deploy: VITE_EDITION, set by `tools/edition.py cut --update-env`. Every other mode
-// serves `dev` unless VITE_EDITION is set some other way (say, in the environment, to preview a
-// cut edition); a deploy never serves `dev` (docs/decisions/0048-deployed-site-on-v1-rc-editions.md).
+// (docs/architecture.md#editions). Every mode serves the deployed edition, VITE_EDITION in
+// app/.env.deploy (set by `tools/edition.py cut --update-env`; the environment wins, say to preview a
+// cut edition), except mode `engine`, which serves `dev`: `npm run dev:engine` and the e2e build
+// (docs/decisions/0054-app-dev-on-the-deployed-edition.md). Only mode `engine` serves `dev`, so a
+// deploy never does (docs/decisions/0048-deployed-site-on-v1-rc-editions.md).
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parse } from "smol-toml";
-import type { Plugin } from "vite";
+import { loadEnv, type Plugin } from "vite";
 
 /** What the app needs of an edition: its name, its engine build and its GGUF, by SHA-256. */
 export interface Edition {
@@ -19,13 +20,24 @@ export interface Edition {
 const RECORDS = new URL("../editions/", import.meta.url);
 const ID = "virtual:edition";
 
-/** The edition a build in `mode` serves. */
+/** The mode that serves `dev`, on the dev engine. */
+export const ENGINE_MODE = "engine";
+
+/** app/.env.deploy's settings, the environment winning, whatever the mode. */
+export const deployEnv = (): Record<string, string> =>
+  loadEnv("deploy", fileURLToPath(new URL(".", import.meta.url)), "VITE_");
+
+/** The edition a build in `mode` serves, given `env` (deployEnv's). */
 export function editionName(mode: string, env: Record<string, string | undefined>): string {
-  const name = env.VITE_EDITION || "dev";
-  if (!/^[a-z0-9.-]+$/.test(name)) throw new Error(`VITE_EDITION: not an edition name: ${name}`);
-  if (mode === "deploy" && name === "dev") {
-    throw new Error("a deploy needs VITE_EDITION in app/.env.deploy: tools/edition.py cut --update-env");
+  if (mode === ENGINE_MODE) return "dev";
+  const name = env.VITE_EDITION;
+  if (!name || name === "dev") {
+    throw new Error(
+      "VITE_EDITION in app/.env.deploy names the edition to serve (tools/edition.py cut --update-env); " +
+        `dev is served only in mode ${ENGINE_MODE} (npm run dev:engine)`,
+    );
   }
+  if (!/^[a-z0-9.-]+$/.test(name)) throw new Error(`VITE_EDITION: not an edition name: ${name}`);
   return name;
 }
 
@@ -62,7 +74,7 @@ export function edition(): Plugin {
   return {
     name: "likely-edition",
     configResolved(config) {
-      name = editionName(config.mode, config.env);
+      name = editionName(config.mode, deployEnv());
       devEngine = config.env.VITE_DEV_ENGINE_HASH;
     },
     resolveId: (id) => (id === ID ? `\0${ID}` : undefined),

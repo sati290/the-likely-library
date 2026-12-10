@@ -9,19 +9,22 @@ const HASH = "ab".repeat(32);
 const UNCUT = `[[gguf]]\nname = "a"\npublish = true\nsha256 = "${Q8_0}"\n`;
 
 describe("editionName", () => {
-  it("is dev unless VITE_EDITION names another", () => {
-    expect(editionName("development", {})).toBe("dev");
+  it("is the one VITE_EDITION names, in any mode but engine", () => {
+    expect(editionName("development", { VITE_EDITION: "v1-rc1" })).toBe("v1-rc1");
     expect(editionName("production", { VITE_EDITION: "v1-rc1" })).toBe("v1-rc1");
   });
 
-  it("refuses a deploy of dev", () => {
-    expect(() => editionName("deploy", {})).toThrow(/\.env\.deploy/);
-    expect(() => editionName("deploy", { VITE_EDITION: "dev" })).toThrow(/\.env\.deploy/);
-    expect(editionName("deploy", { VITE_EDITION: "v1-rc1" })).toBe("v1-rc1");
+  it("is dev in mode engine, whatever VITE_EDITION names", () => {
+    expect(editionName("engine", { VITE_EDITION: "v1-rc1" })).toBe("dev");
+  });
+
+  it("refuses dev, or no edition, outside mode engine", () => {
+    expect(() => editionName("production", {})).toThrow(/\.env\.deploy/);
+    expect(() => editionName("development", { VITE_EDITION: "dev" })).toThrow(/mode engine/);
   });
 
   it("refuses what isn't an edition's name", () => {
-    expect(() => editionName("deploy", { VITE_EDITION: "../dev" })).toThrow(/not an edition/);
+    expect(() => editionName("production", { VITE_EDITION: "../dev" })).toThrow(/not an edition/);
   });
 });
 

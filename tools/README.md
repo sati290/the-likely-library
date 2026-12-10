@@ -83,7 +83,7 @@ the GGUF, its license, its source (fetched first) and the engine to R2 (as `weig
 Commit the record and `.env.deploy`.
 
 - `--local-only` stops before R2: the edition runs in `npm run preview` (built with
-  `--mode deploy`) without anything public. It refuses `--update-env`: a deploy would serve an
+  `VITE_EDITION=<edition> npm run build`) without anything public. It refuses `--update-env`: a deploy would serve an
   edition that isn't in R2.
 - The engine is built from a clean commit on `origin/main`, so the recorded commit outlives the
   branch. `--force` builds it anyway, recording the commit as `<sha>-dirty` or `<sha>-<branch>`;

@@ -3,9 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --mode deploy",
-    "dev:engine": "vite",
-    "deploy": "tsc && vite build --mode deploy && cf deploy --provision=false --prebuilt",
+    "dev": "vite",
+    "dev:engine": "vite --mode engine",
+    "deploy": "tsc && vite build && cf deploy --provision=false --prebuilt",
     "test": "vitest run",
     "build": "tsc && vite build",
     "preview": "vite preview",
