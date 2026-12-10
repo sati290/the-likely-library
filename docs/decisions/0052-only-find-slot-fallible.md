@@ -26,10 +26,12 @@ loads once (kept from 0042).
 - A trap leaves the instance unusable, and nothing short of a new one recovers it. A new worker
   rather than a new instance in the same worker (0042's plan): it also clears the worker's own
   state, and the engine's 470 KB `.wasm` comes from the browser's caches.
-- `resize` writes the zeros, about 50 MB once at load and once at the first find (a few ms):
-  `alloc_zeroed` would skip that, but needs `unsafe` in the engine ([0035](0035-no-unsafe-engine.md)).
+- Zeroed by the allocator through `bytemuck`'s `try_zeroed_vec`, as `vec![0; n]` was: no `unsafe` in
+  the engine ([0035](0035-no-unsafe-engine.md)), no 50 MB of zeros written, and a KV cache's pages
+  stay uncommitted until a document reaches them.
 
 **Rejected:**
+- **`try_reserve_exact`, then `resize`:** writes every byte, committing the whole cache at once.
 - **Growing `WebAssembly.Memory` by the slot's size first, from the worker:** a failed `grow`
   throws rather than traps, but Rust's allocator grows memory itself and never uses pages grown
   outside it, so every reader who finds would pay about 54 MB twice.

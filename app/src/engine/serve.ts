@@ -72,11 +72,11 @@ export function serve(port: Port, sources: Sources): void {
       try {
         if (trap) throw trap;
         outcome = await run(job, progress);
-      } catch (e) {
+      } catch (thrown) {
+        let e = thrown instanceof Error ? thrown : new Error(String(thrown));
         // A trap leaves the instance unusable (an abort, say a failed allocation outside find's slot).
-        if (e instanceof WebAssembly.RuntimeError) trap = new WorkerError("Trap", `the engine trapped: ${e.message}`);
-        const { name, message } = trap ?? (e instanceof Error ? e : new Error(String(e)));
-        outcome = { type: "failed", name, message };
+        if (e instanceof WebAssembly.RuntimeError) e = trap = new WorkerError("Trap", `the engine trapped: ${e.message}`);
+        outcome = { type: "failed", name: e.name, message: e.message };
       }
       port.postMessage({ ...outcome, id }, []);
     }
@@ -193,7 +193,8 @@ export function serve(port: Port, sources: Sources): void {
     try {
       encoder ??= m.encoder(d.cap());
     } catch (error) {
-      if (error instanceof Error && error.name === "Memory") noEncoder = error;
+      // `Memory`: the decoder took the same cap, and a trap is `drain`'s.
+      noEncoder = error;
       throw error;
     }
     const total = encoder.start(text);

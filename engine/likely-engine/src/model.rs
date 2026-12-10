@@ -111,7 +111,7 @@ pub trait Model: Send + Sync + sealed::Sealed {
     /// one token at a time.
     #[cfg(feature = "validation")]
     fn state(&self, max_ctx: usize) -> Box<dyn State> {
-        self.new_state(max_ctx, 1).expect("memory for the state")
+        self.batched_state(max_ctx, 1)
     }
 
     /// [`Model::state`] taking batches of up to `batch` tokens (`State::step_batch`).

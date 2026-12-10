@@ -38,11 +38,9 @@ export type Outcome =
   | { type: "found"; address: string; tokens: number; dropped: boolean }
   | { type: "stopped" }
   /** `name` is the engine's error name (`File`, `Address`, `Unsupported`, `Cap`, `TooLong`,
-   * `Memory`), `Download` for a failed fetch, `State` for a request out of order, or `Trap` once the
-   * engine has trapped: the job that trapped and every one after it, as the worker is then dead
-   * (docs/decisions/0052-only-find-slot-fallible.md). A find that fails as `Memory` leaves the open
-   * document as it was, and so does every later find. The client adds `Worker`, for a worker that
-   * failed outside any job or was terminated. */
+   * `Memory`), `Download` for a failed fetch, `State` for a request out of order, or `Trap` for
+   * every job from a trap on (docs/decisions/0052-only-find-slot-fallible.md). The client adds
+   * `Worker`, for a worker that failed outside any job or was terminated. */
   | { type: "failed"; name: string; message: string };
 
 export type Reply = (Progress | Outcome) & { id: number };

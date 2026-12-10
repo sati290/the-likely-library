@@ -70,8 +70,7 @@ export class EngineClient {
     });
   }
 
-  /** Loads the engine and the GGUF of `edition`, with the bytes so far. Once per worker: after a
-   * failed load, `spawn` a new one (docs/decisions/0052-only-find-slot-fallible.md). */
+  /** Loads the engine and the GGUF of `edition`, with the bytes so far. Once per worker (`spawn`). */
   load(job: Omit<Extract<Job, { type: "load" }>, "type">, onProgress?: (done: number, total: number) => void) {
     return this.#send<"loaded">({ type: "load", ...job }, steps(onProgress));
   }

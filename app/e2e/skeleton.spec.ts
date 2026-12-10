@@ -7,9 +7,10 @@ test("the page is cross-origin isolated", async ({ page }) => {
   await expect(page.locator("#engine")).toHaveText(/^dev\/[0-9a-f]{64}$/);
 });
 
-/** Loads the tiny model, from the local R2 (./setup.ts), into the page's worker. */
-async function loadTiny(page: Page) {
-  await page.goto("/");
+/** Loads the tiny model, from the local R2 (./setup.ts), into a new worker; on a new page unless
+ * `goto` is false. */
+async function loadTiny(page: Page, goto = true) {
+  if (goto) await page.goto("/");
   await page.getByLabel("GGUF").fill(tinySha256);
   await page.getByLabel("Cap").fill(String(golden.cap));
   await page.getByRole("button", { name: "Load" }).click();
@@ -42,8 +43,5 @@ test("a failed load, then a load in a new worker", async ({ page }) => {
   await page.getByLabel("GGUF").fill("0".repeat(64));
   await page.getByRole("button", { name: "Load" }).click();
   await expect(page.locator("#status")).toHaveText(/^failed: Download: /);
-  await page.getByLabel("GGUF").fill(tinySha256);
-  await page.getByLabel("Cap").fill(String(golden.cap));
-  await page.getByRole("button", { name: "Load" }).click();
-  await expect(page.locator("#status")).toHaveText(`loaded, cap ${golden.cap} tokens`);
+  await loadTiny(page, false);
 });

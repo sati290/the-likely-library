@@ -23,7 +23,6 @@ byId<HTMLFormElement>("load").addEventListener("submit", async (event) => {
   event.preventDefault();
   const progress = byId<HTMLProgressElement>("progress");
   const cap = Number(field(event, "cap")) || undefined;
-  // A worker loads once (docs/decisions/0052-only-find-slot-fallible.md).
   client.terminate();
   client = EngineClient.spawn();
   show("loading");

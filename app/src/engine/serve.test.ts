@@ -3,7 +3,7 @@
 // that leaves the open document as it was, stop, and failures by name, out of memory and trapped.
 import { afterEach, describe, expect, it } from "vitest";
 import { EngineClient, type WorkerPort } from "./client";
-import type { Outcome } from "./protocol";
+import { WorkerError, type Outcome } from "./protocol";
 import { serve, type Port } from "./serve";
 import { golden, hex8, TEXT, tiny, tinySha256 as sha256 } from "./fixtures";
 import type { Engine } from "./load";
@@ -160,7 +160,7 @@ describe("the worker protocol", () => {
     const client = await loaded((engine) => {
       engine.Model.prototype.encoder = () => {
         tries++;
-        throw Object.assign(new Error("not enough memory for a decoder or an encoder"), { name: "Memory" });
+        throw new WorkerError("Memory", "not enough memory for a decoder or an encoder");
       };
     });
     const g = golden.documents[0];
