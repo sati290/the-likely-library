@@ -19,12 +19,12 @@ npm run dev                       # Vite, with the Worker and a local R2 in work
 npm run build                     # type check, then the site into .cloudflare/output/
 npm run preview                   # the built site, served as deployed, on the local R2
 npm test                          # Vitest: the Worker in the Workers runtime; the app, the dev engine and the worker protocol in Node
-npm run e2e                       # Playwright on the built site (Chromium), the worker on the tiny model
+npm run e2e                       # Playwright on the built site (Chromium, Firefox, WebKit), the worker on the tiny model
 npm run deploy                    # builds and deploys; needs `npx cf auth login`
 ```
 
 CI runs all but `dev` and `deploy` (`.github/workflows/app.yml`). Playwright needs its browser
-once: `npx playwright install chromium`.
+once: `npx playwright install chromium firefox webkit`.
 
 ### The engine
 
