@@ -96,8 +96,8 @@ Golden fingerprints (FNV-1a over every logit, or every frequency table) are chec
 under wasmtime, scalar and SIMD128, on a tiny test model and, in CI, the real one
 ([0024](decisions/0024-tiny-test-model.md), [0033](decisions/0033-drift-check-in-test-steps.md)).
 The tiny model's coder fingerprints (`engine/testdata/golden.json`) are also checked on the app's
-WASM build: in Node, through its wasm-bindgen API and the worker protocol, and in Chromium through
-the Web Worker.
+WASM build: in Node, through its wasm-bindgen API and the worker protocol, and in Chromium, Firefox
+and Playwright's WebKit through the Web Worker. Playwright's WebKit isn't Safari.
 Closeness to llama.cpp is checked locally
 ([research/engine-spike.md](research/engine-spike.md#criteria)). An intended change to the numerics
 updates the golden values in the same commit.

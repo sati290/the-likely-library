@@ -5,8 +5,8 @@ measured against each, and the decision.
 
 ## Decision: go (2026-12-05)
 
-All six criteria are met, Firefox's fingerprint still to check (Phase 3's cross-browser CI at the
-latest). The engine is ours; the llama.cpp fallback ([0019](../decisions/0019-own-rust-engine.md)) isn't needed.
+All six criteria are met, criterion 4 without Firefox; the app's cross-browser CI later checked the
+tiny model's coder fingerprints in Firefox ([validation](../architecture.md#validation)). The engine is ours; the llama.cpp fallback ([0019](../decisions/0019-own-rust-engine.md)) isn't needed.
 
 ## Criteria
 

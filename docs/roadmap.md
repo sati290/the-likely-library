@@ -20,7 +20,7 @@ hosting, end to end, before the CRT look is touched.
 | 1 | [Engine spike](research/engine-spike.md) | Go / no-go on our own Rust engine: **go** | **Go/no-go** | ✅ |
 | 2 | [Engine core](architecture.md#components) | Native CLI that decodes and encodes, test vectors | Tests green natively | ✅ |
 | 2.5 | [Cloudflare skeleton](architecture.md#hosting) | Worker + R2 serving the 145 MB GGUF with the right headers | — | ✅ |
-| 3 | WASM and worker | Engine in a Web Worker, bit-identical to native | **Cross-browser identical** | |
+| 3 | [WASM and worker](architecture.md#validation) | Engine in a Web Worker, bit-identical to native | **Cross-browser identical** | ✅ |
 | 4 | Bare app | Full loop in an unstyled page, deployed to Cloudflare | **Full loop works** | |
 | 5 | App: design | The [ui/](ui/README.md) states on top of the bare app | — | |
 | 6 | Edition freeze | `v1` constants fixed, weights and engine in R2, vectors published | **Freeze** | |
@@ -28,11 +28,6 @@ hosting, end to end, before the CRT look is touched.
 | 8 | Launch | Public site | — | |
 | 9 | Deep links (maybe) | `&p=` links with a loading bar; very low priority | — | |
 | 10 | Rolling context | Documents past 4,096 tokens, every `v1` address unchanged | — | |
-
-## 3. WASM and worker
-
-The app scaffold (TypeScript + Vite), and the engine in a Web Worker on a `wasm-bindgen` API,
-checked identical across native, Node and browsers in CI. Brief: [3-wasm-and-worker.md](roadmap/3-wasm-and-worker.md).
 
 ## 4. Bare app (no CSS)
 
@@ -76,3 +71,6 @@ unchanged. Brief: [10-rolling-context.md](roadmap/10-rolling-context.md).
   showing any text "from the library". A note on the about page, a report path, or nothing?
 - Privacy: find runs entirely in the browser, so searched text never leaves the device. Keep it
   that way (no server-side find, no logging of addresses) and say so?
+
+**Safari:** never checked, since CI's WebKit isn't Safari; it's checked by hand before launch
+([8-launch.md](roadmap/8-launch.md)).
