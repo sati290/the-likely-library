@@ -22,6 +22,14 @@ export interface Sources {
 /** Tokens coded per find step: the encoder's batch (docs/research/batched-prefill.md). */
 const FIND_STEP = 16;
 
+/** Whether `e` leaves the engine's instance unusable: a trap (`WebAssembly.RuntimeError`: an abort,
+ * say a failed allocation outside find's slot), or a stack overflow, which leaves the instance's
+ * stack pointer wherever it was (a `RangeError` in Chrome and Safari, an `InternalError` in
+ * Firefox). A `RangeError` from the worker's own code counts too: a restart is safe either way. */
+function trapped(e: Error): boolean {
+  return e instanceof WebAssembly.RuntimeError || e instanceof RangeError || e.name === "InternalError";
+}
+
 /** Lets messages in, so a `stop` is seen between tokens: a task of its own, which a MessageChannel
  * gives without setTimeout's clamp. */
 function yieldTask(): Promise<void> {
@@ -74,8 +82,7 @@ export function serve(port: Port, sources: Sources): void {
         outcome = await run(job, progress);
       } catch (thrown) {
         let e = thrown instanceof Error ? thrown : new Error(String(thrown));
-        // A trap leaves the instance unusable (an abort, say a failed allocation outside find's slot).
-        if (e instanceof WebAssembly.RuntimeError) e = trap = new WorkerError("Trap", `the engine trapped: ${e.message}`);
+        if (trapped(e)) e = trap = new WorkerError("Trap", `the engine trapped: ${e.name}: ${e.message}`);
         outcome = { type: "failed", name: e.name, message: e.message };
       }
       port.postMessage({ ...outcome, id }, []);

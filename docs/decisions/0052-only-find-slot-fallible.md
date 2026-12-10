@@ -2,10 +2,10 @@
 
 Status: accepted (2026-12-10) · Topic: engine · Supersedes: [0042](0042-failed-load-new-instance.md) · Superseded by: —
 
-**Decision:** making a decoder or an encoder allocates its buffers fallibly (`bytemuck`'s `try_zeroed_vec`),
-and fails as `Memory` if they can't be allocated. Nothing else in the engine does: any other failed
-allocation aborts, and the WASM instance traps. The worker keeps going after only one failure, a
-find whose slot can't be made: the open document stays as it was, and every later find fails as
+**Decision:** making a decoder or an encoder allocates its buffers fallibly (`bytemuck`'s
+`try_zeroed_vec`), and fails as `Memory` if they can't be allocated. Nothing else in the engine
+does: any other failed allocation aborts, and the WASM instance traps; a stack overflow counts as a
+trap too. The worker keeps going after only one failure, a find whose slot can't be made: the open document stays as it was, and every later find fails as
 `Memory` straight away. A trap kills the worker: the job that trapped and every one after it fail
 as `Trap`. A failed load, whatever the cause, goes to an error screen, and its retry runs in a new
 Web Worker; so does the app after a trap, which loads again and reopens the address. A worker
@@ -23,7 +23,9 @@ loads once (kept from 0042).
 - The decoder shares the slot's allocation, so a load short of memory is named `Memory` for the
   error screen rather than an unnamed trap, at no extra cost.
 - Every later find fails at once because WASM memory never shrinks: what didn't fit won't.
-- A trap leaves the instance unusable, and nothing short of a new one recovers it. A new worker
+- A trap leaves the instance unusable, and nothing short of a new one recovers it. So does a stack
+  overflow, which unwinds past the engine without restoring its stack pointer; browsers throw it
+  as a `RangeError` or, in Firefox, an `InternalError`, not a `RuntimeError`. A new worker
   rather than a new instance in the same worker (0042's plan): it also clears the worker's own
   state, and the engine's 470 KB `.wasm` comes from the browser's caches.
 - Zeroed by the allocator through `bytemuck`'s `try_zeroed_vec`, as `vec![0; n]` was: no `unsafe` in

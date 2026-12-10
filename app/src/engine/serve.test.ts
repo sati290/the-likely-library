@@ -172,10 +172,14 @@ describe("the worker protocol", () => {
     expectGolden((await read(client, golden.cap)).outcome, g);
   });
 
-  it("fails every job after a trap", async () => {
+  it.each([
+    ["a trap", () => new WebAssembly.RuntimeError("unreachable")],
+    ["a stack overflow (Chrome, Safari)", () => new RangeError("Maximum call stack size exceeded")],
+    ["a stack overflow (Firefox)", () => Object.assign(new Error("too much recursion"), { name: "InternalError" })],
+  ])("fails every job after %s", async (_, thrown) => {
     const client = await loaded((engine) => {
       engine.Decoder.prototype.next = () => {
-        throw new WebAssembly.RuntimeError("unreachable");
+        throw thrown();
       };
     });
     await client.open(golden.documents[0].address);
