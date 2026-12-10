@@ -1,12 +1,12 @@
 // The dev engine's wasm-bindgen API in Node, on the tiny test model: the same golden fingerprints as
 // the native and WASM tests (engine/testdata/golden.json), round trips, errors by name, and the
-// streaming load's memory. Needs the dev engine built: `python ../tools/engine.py build`.
+// streaming load's memory. Skipped without a dev engine built (./testing.ts).
 import { createHash } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Engine } from "./load";
 import type { Model } from "./likely_wasm";
 import { golden, hex8, TEXT, tiny } from "./fixtures";
-import { instance } from "./testing";
+import { instance, withEngine } from "./testing";
 
 /** `bytes` loaded `chunk` bytes at a time. */
 function load(engine: Engine, bytes: Uint8Array, chunk: number) {
@@ -18,7 +18,7 @@ function load(engine: Engine, bytes: Uint8Array, chunk: number) {
 /** What `toThrow` matches: an error named `name`. */
 const named = (name: string) => expect.objectContaining({ name });
 
-describe("the engine in Node", () => {
+describe.runIf(withEngine)("the engine in Node", () => {
   let engine: Engine;
   let model: Model;
   beforeAll(async () => {
@@ -106,7 +106,7 @@ describe("the engine in Node", () => {
 
 // The file is copied in a chunk at a time through a temporary allocation per chunk, which the
 // allocator reuses: memory grows by the file and little more (docs/decisions/0050-load-write-chunks.md).
-it("a load grows memory by the file and at most 2 MiB more", async () => {
+it.runIf(withEngine)("a load grows memory by the file and at most 2 MiB more", async () => {
   const { engine, memory } = await instance("memory");
   const len = 145 * 2 ** 20;
   const before = memory.buffer.byteLength;

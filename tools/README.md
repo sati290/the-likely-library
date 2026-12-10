@@ -95,6 +95,10 @@ Commit the record and `.env.deploy`.
 
 Needs what `weights.py` and `engine.py` need, and R2's keys as for `upload`.
 
+`python tools/edition.py local dev` puts the dev edition's published GGUF into the app's local R2,
+downloaded first as `weights.py download` does, for `npm run dev:engine` (with `engine.py build`).
+Standard library only, and `LIKELY_R2_URL` when it downloads.
+
 ## `measure.py`: comparing the candidates (Phase 0.5)
 
 Runs an edition's GGUFs (default: all of them) through the pinned llama.cpp and prints a table:

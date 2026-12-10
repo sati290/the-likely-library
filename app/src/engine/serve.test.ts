@@ -7,7 +7,7 @@ import { WorkerError, type Outcome } from "./protocol";
 import { serve, type Port } from "./serve";
 import { golden, hex8, TEXT, tiny, tinySha256 as sha256 } from "./fixtures";
 import type { Engine } from "./load";
-import { instance } from "./testing";
+import { instance, withEngine } from "./testing";
 const LOAD = { edition: "test", engine: "dev", gguf: sha256, cap: golden.cap };
 
 const ports: MessagePort[] = [];
@@ -64,7 +64,7 @@ function expectGolden(outcome: Outcome, g: (typeof golden.documents)[number]) {
   if (outcome.type === "ended") expect(hex8(outcome.fingerprint), g.address).toBe(g.fingerprint);
 }
 
-describe("the worker protocol", () => {
+describe.runIf(withEngine)("the worker protocol", () => {
   it("loads with progress in bytes, and checks the file's hash", async () => {
     const client = await worker();
     const progress: number[] = [];

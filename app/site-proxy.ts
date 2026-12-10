@@ -1,0 +1,42 @@
+// `npm run dev` on a cut edition: /w/ forwarded to the deployed site, so app work needs no engine
+// build and no GGUF on disk (docs/decisions/0054-app-dev-on-the-deployed-edition.md). Vite's own
+// `server.proxy` never sees /w/: the Cloudflare plugin hands it to the local Worker first, so this
+// runs before that plugin.
+import { Readable } from "node:stream";
+import type { ReadableStream } from "node:stream/web";
+import type { Plugin } from "vite";
+import { editionName } from "./edition.ts";
+import { siteUrl } from "./site.ts";
+
+/** What the loader's range and conditional requests need passed on. */
+const FORWARD = ["range", "if-match", "if-none-match", "if-modified-since", "if-unmodified-since"];
+/** The upstream connection's own headers, not the response's. */
+const HOP = new Set(["connection", "keep-alive", "transfer-encoding"]);
+
+/** In `vite dev` on any edition but `dev`, /w/ from the deployed site. */
+export function siteProxy(): Plugin {
+  let site: string | undefined;
+  return {
+    name: "likely-site-proxy",
+    apply: (_, env) => env.command === "serve" && !env.isPreview,
+    enforce: "pre",
+    configResolved(config) {
+      if (editionName(config.mode, config.env) !== "dev") site = siteUrl();
+    },
+    configureServer(server) {
+      if (!site) return;
+      server.middlewares.use("/w/", (req, res, next) => {
+        // Identity, so the body is passed on as served, its Content-Length right.
+        const headers: Record<string, string> = { "accept-encoding": "identity" };
+        for (const name of FORWARD) if (req.headers[name]) headers[name] = String(req.headers[name]);
+        fetch(new URL(req.originalUrl!, site), { method: req.method, headers })
+          .then((upstream) => {
+            res.writeHead(upstream.status, Object.fromEntries([...upstream.headers].filter(([name]) => !HOP.has(name))));
+            if (upstream.body) Readable.fromWeb(upstream.body as ReadableStream).pipe(res);
+            else res.end();
+          })
+          .catch(next);
+      });
+    },
+  };
+}

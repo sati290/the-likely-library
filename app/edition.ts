@@ -1,6 +1,6 @@
 // The edition the app serves, from its record, bundled at build time as `virtual:edition`
-// (docs/architecture.md#editions). `npm run deploy` builds in mode `deploy`, which reads
-// app/.env.deploy: VITE_EDITION, set by `tools/edition.py cut --update-env`. Every other mode
+// (docs/architecture.md#editions). `npm run deploy` builds, and `npm run dev` serves, in mode `deploy`,
+// which reads app/.env.deploy: VITE_EDITION, set by `tools/edition.py cut --update-env`. Every other mode
 // serves `dev` unless VITE_EDITION is set some other way (say, in the environment, to preview a
 // cut edition); a deploy never serves `dev` (docs/decisions/0048-deployed-site-on-v1-rc-editions.md).
 import { readFileSync } from "node:fs";
