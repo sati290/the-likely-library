@@ -17,6 +17,8 @@ export interface Port {
 export interface Sources {
   engine(edition: string, hash: string): Promise<Engine>;
   fetch(path: string): Promise<Response>;
+  /** Drops any copy of `path` kept for later fetches: the file failed to load as `File`. */
+  forget(path: string): Promise<void>;
 }
 
 /** Tokens coded per find step: the encoder's batch (docs/research/batched-prefill.md). */
@@ -29,6 +31,9 @@ const FIND_STEP = 16;
 function trapped(e: Error): boolean {
   return e instanceof WebAssembly.RuntimeError || e instanceof RangeError || e.name === "InternalError";
 }
+
+/** The R2 key of a load's GGUF. */
+const ggufKey = ({ edition, gguf }: { edition: string; gguf: string }) => `${edition}/${gguf}.gguf`;
 
 /** Lets messages in, so a `stop` is seen between tokens: a task of its own, which a MessageChannel
  * gives without setTimeout's clamp. */
@@ -103,14 +108,22 @@ export function serve(port: Port, sources: Sources): void {
     }
   }
 
-  async function load(
-    { edition, engine: hash, gguf, cap }: Extract<Job, { type: "load" }>,
-    progress: (reply: Progress) => void,
-  ): Promise<Outcome> {
+  async function load(job: Extract<Job, { type: "load" }>, progress: (reply: Progress) => void): Promise<Outcome> {
     // An instance never loads twice (docs/decisions/0052-only-find-slot-fallible.md).
     if (loading) throw new WorkerError("State", "this worker has tried a load already");
     loading = true;
-    const key = `${edition}/${gguf}.gguf`;
+    try {
+      return await loadFile(job, progress);
+    } catch (error) {
+      // A kept copy would fail the same way again: the retry downloads it afresh.
+      if (error instanceof Error && error.name === "File") await sources.forget(r2Path(ggufKey(job)));
+      throw error;
+    }
+  }
+
+  async function loadFile(job: Extract<Job, { type: "load" }>, progress: (reply: Progress) => void): Promise<Outcome> {
+    const { edition, engine: hash, gguf, cap } = job;
+    const key = ggufKey(job);
     const download = sources.fetch(r2Path(key)).catch((error: unknown) => {
       throw new WorkerError("Download", `${key}: ${String(error)}`);
     });

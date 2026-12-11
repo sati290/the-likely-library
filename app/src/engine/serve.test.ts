@@ -14,6 +14,9 @@ const ports: MessagePort[] = [];
 afterEach(() => ports.splice(0).forEach((p) => p.close()));
 /** Never reset: a tag used twice imports the same glue, and so the same instance. */
 let instances = 0;
+/** The paths the served workers asked to forget. */
+const forgotten: string[] = [];
+afterEach(() => void forgotten.splice(0));
 
 /** A served worker on a new engine instance, its glue changed by `patch`; R2 holds the tiny model
  * at `test/<sha256>.gguf`, streamed in chunks of 10,000 bytes. */
@@ -39,6 +42,7 @@ async function worker(
       });
       return new Response(body, { headers: { "Content-Length": String(file.length) } });
     },
+    forget: async (path) => void forgotten.push(path),
   });
   return new EngineClient(port1 as unknown as WorkerPort);
 }
@@ -148,6 +152,8 @@ describe.runIf(withEngine)("the worker protocol", () => {
     await expect(renamed.load({ ...LOAD, gguf: "0".repeat(64) })).rejects.toThrow(
       expect.objectContaining({ name: "File", message: expect.stringContaining(sha256) }),
     );
+    // Only a file that failed as `File` is forgotten, so a retry downloads it again.
+    expect(forgotten).toEqual([`/w/test/${"0".repeat(64)}.gguf`]);
 
     const client = await loaded();
     await expect(client.next(1, () => {})).rejects.toThrow(named("State"));

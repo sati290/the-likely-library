@@ -1,0 +1,73 @@
+// The app's logic, apart from the DOM: a state machine over the engine's worker, its states named
+// as in docs/ui/README.md#states, which a view (./view.ts) draws. Phase 5 swaps the view; this
+// stays (docs/decisions/0045-app-typescript-vite.md).
+import type { EngineClient } from "./engine/client";
+import type { Job } from "./engine/protocol";
+
+/** What the app needs of the worker. */
+export type Client = Pick<EngineClient, "load" | "terminate">;
+
+/** The load job: the edition's engine and GGUF, by hash. */
+export type Load = Omit<Extract<Job, { type: "load" }>, "type">;
+
+export type State =
+  /** The boot screen: the engine and the GGUF loading, `done` of `total` bytes (0 before the
+   * download's length is known). */
+  | { name: "loading"; done: number; total: number }
+  /** The library open, no document yet; documents hold up to `cap` tokens. */
+  | { name: "home"; cap: number }
+  /** The boot screen with what failed: `error.name` as the worker protocol names it
+   * (`Download`, `File`, `Memory`, `Trap`, `Worker`, …). Retry loads in a new worker. */
+  | { name: "error"; error: { name: string; message: string } };
+
+export class App {
+  #state: State = { name: "loading", done: 0, total: 0 };
+  #listeners = new Set<(state: State) => void>();
+  #client: Client | undefined;
+  readonly #load: Load;
+  readonly #spawn: () => Client;
+
+  /** `spawn` gives a client on a new worker: one per load (docs/decisions/0052-only-find-slot-fallible.md). */
+  constructor(load: Load, spawn: () => Client) {
+    this.#load = load;
+    this.#spawn = spawn;
+  }
+
+  get state(): State {
+    return this.#state;
+  }
+
+  /** Calls `listener` on every change of state; returns its unsubscribe. */
+  subscribe(listener: (state: State) => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+
+  #set(state: State) {
+    this.#state = state;
+    for (const listener of this.#listeners) listener(state);
+  }
+
+  /** Loads the edition in a new worker, the last one terminated: at start, and the error screen's
+   * retry. */
+  async load(): Promise<void> {
+    this.#client?.terminate();
+    const client = (this.#client = this.#spawn());
+    /** Whether a later load has replaced this one, whose replies are then dropped. */
+    const replaced = () => client !== this.#client;
+    this.#set({ name: "loading", done: 0, total: 0 });
+    try {
+      const loaded = await client.load(this.#load, (done, total) => {
+        if (!replaced()) this.#set({ name: "loading", done, total });
+      });
+      if (replaced()) return;
+      // Nothing stops a load but a new one, which `replaced` has dropped.
+      if (loaded.type !== "loaded") throw new Error(`the load ended ${loaded.type}`);
+      this.#set({ name: "home", cap: loaded.cap });
+    } catch (error) {
+      if (replaced()) return;
+      const e = error instanceof Error ? error : new Error(String(error));
+      this.#set({ name: "error", error: { name: e.name, message: e.message } });
+    }
+  }
+}

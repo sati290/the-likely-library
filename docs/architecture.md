@@ -54,8 +54,8 @@ flowchart LR
 - **Worker protocol** between the app and the Web Worker (`app/src/engine/protocol.ts`): jobs
   `load`, `open`, `next(count)` and `find`, run one at a time in the order sent, each answered by
   its progress or tokens and then one outcome; `stop` cancels the running job and the queue
-  ([0051](decisions/0051-worker-protocol.md)). The worker downloads the GGUF itself and checks its
-  hash. A worker loads once; only a find short of memory leaves it working after a failure, and
+  ([0051](decisions/0051-worker-protocol.md)). The worker downloads the GGUF itself, keeps it in the
+  Cache API ([0055](decisions/0055-gguf-in-cache-api.md)), and checks its hash. A worker loads once; only a find short of memory leaves it working after a failure, and
   otherwise the app shows an error and retries in a new one ([0052](decisions/0052-only-find-slot-fallible.md)).
 - **URL:** carries the edition and the address (Status: planned, [Phase 4](roadmap/4-bare-app.md)).
 - **Edition record** (`editions/<edition>.toml`): what an edition's weights are built from, and

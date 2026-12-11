@@ -10,6 +10,9 @@ export default defineConfig({
   plugins: [siteProxy(), cloudflare(), edition()],
   // The engine's Web Worker as a module, as in dev: it imports the engine's glue at runtime.
   worker: { format: "es" },
+  // The app, and the skeleton page that e2e/skeleton.spec.ts drives until the app opens and finds.
+  // The client's only: the Worker's build has its own input.
+  environments: { client: { build: { rolldownOptions: { input: ["index.html", "skeleton.html"] } } } },
   server: {
     // The dev server's own modules don't get public/_headers (`vite preview` and production do),
     // so the same cross-origin isolation here.

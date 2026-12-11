@@ -8,9 +8,13 @@ import { r2Path } from "../../src/engine/load";
 // As the deploy's build reads it: the default mode, the environment winning over .env.deploy.
 const edition = loadEdition(editionName("production", deployEnv()));
 
+/** A page of the site's origin that loads nothing: the Worker's 404 under /w/. The app's page
+ * starts the model's 145 MB download as it opens, cut off when its test ends. */
+const BLANK = "/w/";
+
 test("the page is cross-origin isolated and serves the deployed edition", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator("#isolated")).toHaveText("true");
+  expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
   await expect(page.locator("#engine")).toHaveText(`${edition.name}/${edition.engine}`);
 });
 
@@ -33,7 +37,7 @@ const isolatedAndImmutable = {
 };
 
 test("the GGUF answers a range request", async ({ page }) => {
-  await page.goto("/");
+  await page.goto(BLANK);
   const got = await fetchFromPage(page, `${edition.name}/${edition.gguf}.gguf`, "bytes=0-3");
   expect(got.status).toBe(206);
   expect(got.headers).toMatchObject({ ...isolatedAndImmutable, "content-range": expect.stringMatching(/^bytes 0-3\/\d+$/) });
@@ -49,7 +53,7 @@ test("the GGUF answers a range request", async ({ page }) => {
 });
 
 test("the engine's .wasm and glue are served as such", async ({ page }) => {
-  await page.goto("/");
+  await page.goto(BLANK);
   const key = `${edition.name}/${edition.engine}`;
   const [wasm, glue] = await Promise.all([
     fetchFromPage(page, `${key}.wasm`, "bytes=0-3"),
