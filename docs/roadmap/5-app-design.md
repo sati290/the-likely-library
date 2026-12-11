@@ -10,11 +10,8 @@ the bare app's state machine, which stays as it is.
 ## Tasks
 
 - [ ] **Deploys from CI**, first, replacing the deploys by hand
-  ([app/README.md](../../app/README.md#deploying)): a version, the smoke test on its preview URL,
-  then the deploy ([0060](../decisions/0060-ci-deploys-version-then-promote.md)). Check first that
-  the version's preview URL serves as the live one does (preview URLs on, `_headers`, `/w/` through
-  the Worker); then the token and the `production` environment, set up by hand; then the workflow,
-  with architecture.md's hosting and app/README.md's deploying updated.
+  ([app/README.md](../../app/README.md#deploying)): from main when `app/` or `editions/` changes,
+  or by hand from the Actions tab, with the smoke test (`npm run e2e:deployed`) after each one.
 - [ ] Boot screen with the real download meter.
 - [ ] States `home`, `loading`, `retrieving`, `page`, `stopped`, `end`, `limit`, `find`, `help`,
   `selftest`, `error`, with surprisal shading from real per-token bits (tune the 14-bit ceiling
