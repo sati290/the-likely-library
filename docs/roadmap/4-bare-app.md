@@ -33,7 +33,7 @@ prove the engine, the worker, the hosting and the app logic together before any 
   end-of-text, and the token limit. The skeleton page is gone, its e2e moved onto the app.
 - [x] **Pages and URL:** back/forward, keyboard keys, cuts on characters. The URL is
   `#e=<edition>&a=<address>` ([0058](../decisions/0058-url-fragment-edition-address.md)): `e=dev`
-  locally, `e=v1-rcN` deployed; Phase 6 makes it `v1`. Prefetch waits for Phase 5.
+  locally, `e=v1-rcN` deployed; Phase 6 makes it `v1`. No prefetch ([0059](../decisions/0059-no-prefetch.md)).
 - [ ] Per-token bits available to the page (a plain number or `title` is enough here).
 - [x] **App logic separate from the DOM:** a state machine (states as in
   [ui/README.md](../ui/README.md)) plus a thin view. Phase 5 swaps the view; the logic, tested with
