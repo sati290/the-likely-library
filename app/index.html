@@ -30,6 +30,7 @@
     <output id="find-off"></output>
   </form>
   <p id="notice" role="status"></p>
+  <button id="selftest-run">Self-test</button>
   <section id="home" hidden>
     <p>The library is open. Its documents run to <output id="cap"></output> tokens.</p>
   </section>
@@ -46,7 +47,22 @@
     <p>Address <output id="found"></output></p>
     <button id="open-found">Open it</button>
     <button id="find-stop">Stop</button>
-    <button id="back">Back</button>
+    <button id="find-back">Back</button>
+  </section>
+  <section id="selftest" hidden>
+    <h2>Self-test</h2>
+    <p>Finds a sample sentence, decodes its address, and passes if the text and the shortest
+      address come back. Compare the fingerprint across browsers.</p>
+    <p id="selftest-status" role="status"></p>
+    <dl>
+      <dt>Edition</dt><dd id="selftest-edition"></dd>
+      <dt>Address</dt><dd id="selftest-address"></dd>
+      <dt>Tokens</dt><dd id="selftest-tokens"></dd>
+      <dt>Bits</dt><dd id="selftest-bits"></dd>
+      <dt>Fingerprint</dt><dd id="selftest-fingerprint"></dd>
+    </dl>
+    <button id="selftest-stop">Stop</button>
+    <button id="selftest-back">Back</button>
   </section>
 </section>
 <script type="module" src="/src/main.ts"></script>

@@ -1,6 +1,6 @@
 // The app's state machine (./app.ts) on fake clients: no worker, no engine, no DOM.
 import { describe, expect, it } from "vitest";
-import { App, PAGE, type Client, type Load, type State } from "./app";
+import { App, PAGE, SAMPLE, type Client, type Load, type State } from "./app";
 import { WorkerError, type Job, type Outcome } from "./engine/protocol";
 
 const LOAD: Load = { edition: "test", engine: "e".repeat(64), gguf: "g".repeat(64) };
@@ -96,7 +96,14 @@ async function reading(text = "x".repeat(PAGE), outcome: Outcome = { type: "paus
   return t;
 }
 
-const page = (n: number, pages: number, text: string, tokens: number) => ({ address: ADDRESS, page: n, pages, text, tokens });
+/** Page `n` of `pages`, its ASCII `text` sent a byte a token, at 1 bit each (`fake().tokens`). */
+const page = (n: number, pages: number, text: string, tokens: number) => {
+  const pieces = [...text].map((c) => ({ text: c, bits: 1 }));
+  return { address: ADDRESS, page: n, pages, pieces, tokens };
+};
+
+/** The text of the state's page. */
+const shown = (state: State) => ("page" in state ? state.page.pieces.map((p) => p.text).join("") : undefined);
 
 describe("App: the load", () => {
   it("loads with progress, then opens the library", async () => {
@@ -169,12 +176,19 @@ describe("App: reading", () => {
     t.last().tokens("hi", { type: "paused", tokens: 2 });
     await opening;
     const retrieving = t.states.filter((s) => s.name === "retrieving");
-    expect(retrieving.map((s) => s.name === "retrieving" && s.page.text)).toEqual(["", "h", "hi"]);
+    expect(retrieving.map((s) => s.name === "retrieving" && shown(s))).toEqual(["", "h", "hi"]);
   });
 
   it("decodes characters split across tokens", async () => {
     const t = await reading("é€", { type: "ended", end: "eot", tokens: 5, shortest: "ab", fingerprint: 1 });
-    expect(t.app.state).toMatchObject({ name: "end", page: { text: "é€" } });
+    expect(t.app.state).toMatchObject({ name: "end" });
+    expect(shown(t.app.state)).toBe("é€");
+  });
+
+  it("gives each token's text and bits: a split character the token that completes it", async () => {
+    const t = await reading("é!", { type: "ended", end: "eot", tokens: 3, shortest: "ab", fingerprint: 1 });
+    const pieces = [{ text: "", bits: 1 }, { text: "é", bits: 1 }, { text: "!", bits: 1 }];
+    expect(t.app.state).toMatchObject({ name: "end", page: { pieces } });
   });
 
   it("cuts pages on characters: one split by the page's last token starts the next page", async () => {
@@ -191,11 +205,13 @@ describe("App: reading", () => {
     await settle();
     send(0, PAGE, { type: "paused", tokens: PAGE });
     await opening;
-    expect(t.app.state).toMatchObject({ name: "page", page: { text: "x".repeat(PAGE - 1) } });
+    expect(t.app.state).toMatchObject({ name: "page" });
+    expect(shown(t.app.state)).toBe("x".repeat(PAGE - 1));
     const next = t.app.next();
     send(PAGE, bytes.length, { type: "ended", end: "eot", tokens: bytes.length, shortest: "ab", fingerprint: 0 });
     await next;
-    expect(t.app.state).toMatchObject({ name: "end", page: { page: 2, text: "é!" } });
+    expect(t.app.state).toMatchObject({ name: "end", page: { page: 2 } });
+    expect(shown(t.app.state)).toBe("é!");
   });
 
   it("goes to the end of the text, with the shortest address and the fingerprint", async () => {
@@ -228,7 +244,7 @@ describe("App: reading", () => {
     const opening = t.app.open(ADDRESS);
     t.last().end("open", { type: "opened", address: ADDRESS });
     await settle();
-    t.last().jobs[0].onProgress!(Uint8Array.of(0x61));
+    t.last().jobs[0].onProgress!(Uint8Array.of(0x61), 1);
     t.app.stop();
     await opening;
     expect(t.app.state).toMatchObject({ name: "stopped", page: page(1, 1, "a", 1) });
@@ -246,7 +262,8 @@ describe("App: reading", () => {
     await settle();
     t.last().tokens("z", { type: "paused", tokens: 1 });
     await opening;
-    expect(t.app.state).toMatchObject({ page: { address: "r4nd", text: "z" } });
+    expect(t.app.state).toMatchObject({ page: { address: "r4nd" } });
+    expect(shown(t.app.state)).toBe("z");
   });
 
   it("keeps the open document on a malformed address, and says why", async () => {
@@ -301,7 +318,8 @@ describe("App: reading", () => {
     await settle();
     t.last().tokens("o", { type: "paused", tokens: 1 });
     await second;
-    expect(t.app.state).toMatchObject({ name: "stopped", page: { address: "other", text: "o" } });
+    expect(t.app.state).toMatchObject({ name: "stopped", page: { address: "other" } });
+    expect(shown(t.app.state)).toBe("o");
   });
 });
 
@@ -480,5 +498,108 @@ describe("App: links", () => {
     t.last().end("load", { type: "loaded", sha256: LOAD.gguf, cap: CAP });
     await loading;
     expect(t.app.state).toEqual({ name: "home", cap: CAP, notice: "why" });
+  });
+});
+
+describe("App: the self-test", () => {
+  const FOUND = "s4mpl3";
+  /** Runs the self-test on `t` until it decodes: its find found `FOUND`, which opened. */
+  async function decoding(t: Awaited<ReturnType<typeof home>>) {
+    const running = t.app.selfTest();
+    expect(t.app.state).toMatchObject({ name: "selftest", running: true });
+    expect(t.last().jobs[0].job).toEqual({ type: "find", text: SAMPLE });
+    t.last().end("find", { type: "found", address: FOUND, tokens: 30, dropped: false });
+    await settle();
+    t.last().end("open", { type: "opened", address: FOUND });
+    await settle();
+    expect(t.last().jobs[0].job).toEqual({ type: "next", count: CAP });
+    // Wrapped: an async function's promise would wait for it.
+    return { running };
+  }
+  const ended = (shortest: string) => ({ type: "ended" as const, end: "eot" as const, tokens: 30, shortest, fingerprint: 0xb04b7094 });
+
+  it("finds the sample, decodes its address and passes if both come back", async () => {
+    const t = await home();
+    const { running } = await decoding(t);
+    t.last().tokens(SAMPLE, ended(FOUND));
+    await running;
+    expect(t.app.state).toMatchObject({
+      name: "selftest",
+      running: false,
+      result: { pass: true, address: FOUND, shortest: FOUND, text: SAMPLE, tokens: 30, bits: SAMPLE.length, fingerprint: 0xb04b7094 },
+    });
+  });
+
+  it("fails if the text or the address differ", async () => {
+    for (const [text, shortest] of [[SAMPLE + "!", FOUND], [SAMPLE, "other"]]) {
+      const t = await home();
+      const { running } = await decoding(t);
+      t.last().tokens(text, ended(shortest));
+      await running;
+      expect(t.app.state).toMatchObject({ name: "selftest", result: { pass: false } });
+    }
+  });
+
+  it("stops, and goes back to the document, which Next decodes again unshown", async () => {
+    const t = await reading();
+    const { running } = await decoding(t);
+    t.app.stop();
+    await running;
+    expect(t.app.state).toMatchObject({ name: "selftest", running: false, notice: "Stopped." });
+    expect(t.app.state).not.toHaveProperty("result");
+    t.app.back();
+    expect(t.app.state).toMatchObject({ name: "page", page: page(1, 1, "x".repeat(PAGE), PAGE) });
+    void t.app.next();
+    t.last().end("open", { type: "opened", address: ADDRESS });
+    await settle();
+    expect(t.last().jobs[0].job).toEqual({ type: "next", count: PAGE });
+  });
+
+  it("can't run with find off, and turns it off when find's slot is out of memory", async () => {
+    const t = await home();
+    const running = t.app.selfTest();
+    t.last().fail("find", "Memory");
+    await running;
+    expect(t.app.state).toMatchObject({ name: "selftest", running: false, findOff: "Memory failed" });
+    await t.app.selfTest();
+    expect(t.last().jobs).toEqual([]);
+    expect(t.app.state).toMatchObject({ name: "selftest", notice: "The self-test needs find, which is off." });
+  });
+
+  it("sends no more jobs once a later action replaces it", async () => {
+    const t = await reading();
+    const running = t.app.selfTest();
+    // Found before the stop reached the worker: the self-test goes on after random has started.
+    t.last().end("find", { type: "found", address: FOUND, tokens: 30, dropped: false });
+    const random = t.app.random();
+    await running;
+    expect(t.last().jobs.map((j) => j.job.type)).toEqual(["random"]);
+    t.app.stop();
+    await random;
+  });
+
+  it("gives the decoder's out of memory to the error screen, find left on", async () => {
+    const t = await home();
+    const running = t.app.selfTest();
+    t.last().end("find", { type: "found", address: FOUND, tokens: 30, dropped: false });
+    await settle();
+    t.last().fail("open", "Memory");
+    await running;
+    expect(t.app.state).toMatchObject({ name: "error", error: { name: "Memory" } });
+    expect(t.app.state).not.toHaveProperty("findOff");
+  });
+
+  it("retries in a new worker after a trap", async () => {
+    const t = await home();
+    const { running } = await decoding(t);
+    t.last().fail("next", "Trap");
+    await running;
+    expect(t.app.state).toMatchObject({ name: "error", error: { name: "Trap" } });
+    const retry = t.app.load();
+    t.last().end("load", { type: "loaded", sha256: LOAD.gguf, cap: CAP });
+    await settle();
+    expect(t.last().jobs[0].job).toEqual({ type: "find", text: SAMPLE });
+    t.app.stop();
+    await retry;
   });
 });

@@ -1,6 +1,6 @@
 // The bare app's view: plain elements, browser defaults, a section of index.html per state of
 // ./app.ts. Phase 5 replaces it with docs/ui/'s screens; the state machine stays.
-import type { App, Load, State } from "./app";
+import { isPanel, type App, type Load, type State } from "./app";
 import { hex8 } from "./engine/protocol";
 import { command } from "./keys";
 
@@ -24,6 +24,7 @@ export function view(doc: Document, load: Load): (state: State) => void {
   const enable = (id: string, on: boolean) => (byId<HTMLButtonElement>(id).disabled = !on);
 
   text("edition", load.edition);
+  text("selftest-edition", load.edition);
   text("gguf", load.gguf);
   text("engine", load.engine ? `${load.edition}/${load.engine}` : "not built: python tools/engine.py build");
 
@@ -35,7 +36,8 @@ export function view(doc: Document, load: Load): (state: State) => void {
     byId("library").hidden = !reading;
     byId("home").hidden = state.name !== "home";
     byId("find").hidden = state.name !== "find";
-    byId("document").hidden = !reading || state.name === "home" || state.name === "find";
+    byId("selftest").hidden = state.name !== "selftest";
+    byId("document").hidden = !reading || state.name === "home" || isPanel(state.name);
 
     switch (state.name) {
       case "loading": {
@@ -55,6 +57,7 @@ export function view(doc: Document, load: Load): (state: State) => void {
     text("notice", state.notice ?? "");
     text("find-off", state.findOff ? `Find is off: ${state.findOff}` : "");
     enable("find-submit", !state.findOff);
+    enable("selftest-run", !state.findOff && !(state.name === "selftest" && state.running));
     switch (state.name) {
       case "home":
         text("cap", state.cap.toLocaleString("en"));
@@ -77,9 +80,24 @@ export function view(doc: Document, load: Load): (state: State) => void {
         enable("find-stop", state.finding);
         break;
       }
+      case "selftest": {
+        const { result } = state;
+        const failed = result && `Fail: it came back as ${JSON.stringify(result.text)}, at ${result.shortest || "no address"}`;
+        text("selftest-status", state.running ? "Running" : result?.pass ? "Pass" : (failed ?? ""));
+        const fields = {
+          address: result?.address,
+          tokens: result && String(result.tokens),
+          bits: result?.bits.toFixed(1),
+          fingerprint: result?.fingerprint === undefined ? undefined : hex8(result.fingerprint),
+        };
+        for (const [field, value] of Object.entries(fields)) text(`selftest-${field}`, value ?? "");
+        enable("selftest-stop", state.running);
+        break;
+      }
       default: {
         const { page } = state;
-        const where = `Page ${page.page} of ${page.pages}, ${page.tokens} tokens, address ${page.address.length} characters`;
+        const bits = page.pieces.reduce((sum, p) => sum + p.bits, 0);
+        const where = `Page ${page.page} of ${page.pages}, ${page.tokens} tokens, ${bits.toFixed(1)} bits on this page, address ${page.address.length} characters`;
         text(
           "status",
           {
@@ -90,7 +108,15 @@ export function view(doc: Document, load: Load): (state: State) => void {
             limit: `${where}: token limit`,
           }[state.name],
         );
-        text("text", page.text);
+        // A span per token, its bits as its title (docs/ui/README.md#surprisal-shading).
+        byId("text").replaceChildren(
+          ...page.pieces.map(({ text, bits }) => {
+            const span = doc.createElement("span");
+            span.textContent = text;
+            span.title = `${bits.toFixed(2)} bits`;
+            return span;
+          }),
+        );
         text(
           "ending",
           state.name === "end"
@@ -126,14 +152,17 @@ export function controls(doc: Document, app: App): void {
   on("next", () => void app.next());
   on("stop", () => app.stop());
   on("find-stop", () => app.stop());
-  on("back", () => app.back());
+  on("find-back", () => app.back());
+  on("selftest-run", () => void app.selfTest());
+  on("selftest-stop", () => app.stop());
+  on("selftest-back", () => app.back());
   on("open-found", () => {
     const state = app.state;
     if (state.name === "find" && state.found) void app.open(state.found.address);
   });
 
   // A key presses its button, so it does nothing where the button is off.
-  const BUTTON = { random: "random", prev: "prev", next: "next", stop: "stop", back: "back" } as const;
+  const BUTTON = { random: "random", prev: "prev", next: "next", stop: "stop" } as const;
   doc.addEventListener("keydown", (event) => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const typing = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement;
@@ -143,6 +172,8 @@ export function controls(doc: Document, app: App): void {
     // Held, only the arrows repeat: a held F3 would open a document, and push a history entry, per repeat.
     if (event.repeat && action !== "prev" && action !== "next") return;
     if (action === "find") return byId<HTMLFormElement>("find-form").text.focus();
+    // Each panel has its own Back.
+    if (action === "back") return byId(`${app.state.name}-back`).click();
     if (action !== "open") return byId(BUTTON[action]).click();
     // In find, what it found; otherwise the address typed, or the field to type it in.
     if (app.state.name === "find") return byId("open-found").click();

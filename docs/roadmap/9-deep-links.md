@@ -2,7 +2,7 @@
 
 ## Why
 
-Rejected for `v1` ([4-bare-app.md](4-bare-app.md), pages and URL): a deep page means decoding every
+Rejected for `v1` ([0058](../decisions/0058-url-fragment-edition-address.md)): a deep page means decoding every
 page before it first. Possibly added after launch if that wait can be made bearable.
 
 ## Tasks

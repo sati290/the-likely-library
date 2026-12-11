@@ -113,6 +113,9 @@ under wasmtime, scalar and SIMD128, on a tiny test model and, in CI, the real on
 The tiny model's coder fingerprints (`engine/testdata/golden.json`) are also checked on the app's
 WASM build: in Node, through its wasm-bindgen API and the worker protocol, and in Chromium, Firefox
 and Playwright's WebKit through the Web Worker. Playwright's WebKit isn't Safari.
+On any browser, the app's self-test round-trips a sample sentence through find and open, and shows
+the coder fingerprint to compare across browsers by hand
+([0060](decisions/0060-self-test-in-the-open-documents-decoder.md)).
 Closeness to llama.cpp is checked locally
 ([research/engine-spike.md](research/engine-spike.md#criteria)). An intended change to the numerics
 updates the golden values in the same commit.

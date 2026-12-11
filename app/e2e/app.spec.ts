@@ -1,6 +1,6 @@
 // The bare app (index.html) on the dev edition: the boot screen, the load into a new worker, the
 // GGUF kept in the Cache API (src/engine/cache.ts), the error screen's retry, and reading: the
-// golden documents, a random one, find; the URL, back/forward and the keys.
+// golden documents, a random one, find, the self-test; the URL, back/forward and the keys.
 import { expect, test, type Page } from "@playwright/test";
 import { STORE } from "../src/engine/cache";
 import { golden, TEXT, tinySha256 } from "../src/engine/fixtures";
@@ -99,12 +99,27 @@ test.describe("on the dev engine", () => {
     await page.getByRole("button", { name: "Open it" }).click();
     await expect(page.locator("#ending")).toHaveText(/^End of text\. /);
     await expect(page.locator("#text")).toHaveText(TEXT);
+    // A span per token, its bits as its title.
+    await expect(page.locator("#text span").first()).toHaveAttribute("title", /^\d+\.\d\d bits$/);
+  });
+
+  test("passes the self-test, then goes back to the document", async ({ page }) => {
+    const [a] = golden.documents;
+    await page.goto(TINY);
+    await open(page, a.address);
+    await ended(page, a);
+    await page.getByRole("button", { name: "Self-test" }).click();
+    await expect(page.locator("#selftest-status")).toHaveText("Pass");
+    await expect(page.locator("#selftest-edition")).toHaveText("dev");
+    await expect(page.locator("#selftest-fingerprint")).toHaveText(/^[0-9a-f]{8}$/);
+    await page.keyboard.press("Escape");
+    await ended(page, a);
   });
 
   test("opens a random document, and says why a malformed address can't open", async ({ page }) => {
     await page.goto(TINY);
     await page.getByRole("button", { name: "Random" }).click();
-    await expect(page.locator("#status")).toHaveText(/^Page 1 of 1, \d+ tokens, address \d+ characters: /);
+    await expect(page.locator("#status")).toHaveText(/^Page 1 of 1, \d+ tokens, [\d.]+ bits on this page, address \d+ characters: /);
     const text = await page.locator("#text").textContent();
     await open(page, "abc!");
     await expect(page.locator("#notice")).toHaveText(/is not an address character/);
