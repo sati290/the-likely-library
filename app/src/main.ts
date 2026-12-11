@@ -1,7 +1,7 @@
 // The bare app (index.html): the state machine (./app.ts) on the engine's Web Worker, drawn by
 // ./view.ts. It loads the build's edition (virtual:edition, edition.ts) as soon as it opens.
 import edition from "virtual:edition";
-import { App, type Load } from "./app";
+import { App, type Load, type State } from "./app";
 import { EngineClient } from "./engine/client";
 import { controls, view } from "./view";
 
@@ -15,6 +15,16 @@ if (import.meta.env.MODE === "engine") {
   if (cap > 0) load.cap = cap;
 }
 
-const app = new App(load, EngineClient.spawn, view(document, load));
+const draw = view(document, load);
+/** The state to draw at the next frame: tokens come faster than frames. */
+let pending: State | undefined;
+const app = new App(load, EngineClient.spawn, (state) => {
+  if (!pending)
+    requestAnimationFrame(() => {
+      draw(pending!);
+      pending = undefined;
+    });
+  pending = state;
+});
 controls(document, app);
 void app.load();

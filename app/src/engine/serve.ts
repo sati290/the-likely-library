@@ -5,7 +5,7 @@
 // working; a trap anywhere else kills it (docs/decisions/0052-only-find-slot-fallible.md).
 import { ggufKey, r2Path, type Engine } from "./load";
 import type { Decoder, Encoder, Loader, Model } from "./likely_wasm";
-import { WorkerError, type Job, type Outcome, type Progress, type Reply, type Request } from "./protocol";
+import { errorOf, WorkerError, type Job, type Outcome, type Progress, type Reply, type Request } from "./protocol";
 
 /** Where the worker talks: its own global scope, or a MessagePort in tests. */
 export interface Port {
@@ -88,7 +88,7 @@ export function serve(port: Port, sources: Sources): void {
         if (trap) throw trap;
         outcome = await run(job, progress);
       } catch (thrown) {
-        let e = thrown instanceof Error ? thrown : new Error(String(thrown));
+        let e = errorOf(thrown);
         if (trapped(e)) e = trap = new WorkerError("Trap", `the engine trapped: ${e.name}: ${e.message}`);
         outcome = { type: "failed", name: e.name, message: e.message };
       }

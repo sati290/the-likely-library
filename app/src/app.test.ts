@@ -9,7 +9,8 @@ const ADDRESS = "abc";
 
 type Pending = {
   job: Job;
-  onProgress?: (a: never, b: never) => void;
+  /** A job's progress or tokens, as the test sends them. */
+  onProgress?: (...args: any[]) => void;
   resolve: (outcome: Outcome) => void;
   reject: (error: Error) => void;
 };
@@ -50,7 +51,7 @@ function fake() {
     /** Sends `text`'s bytes as tokens to the oldest job, a `next`, one byte each, then ends it. */
     tokens(text: string, outcome: Outcome) {
       const p = client.take("next");
-      for (const byte of new TextEncoder().encode(text)) (p.onProgress as (b: Uint8Array, bits: number) => void)(Uint8Array.of(byte), 1);
+      for (const byte of new TextEncoder().encode(text)) p.onProgress!(Uint8Array.of(byte), 1);
       p.resolve(outcome);
     },
   };
@@ -102,7 +103,7 @@ describe("App: the load", () => {
     const { app: a, clients, states } = app();
     const loading = a.load();
     expect(clients[0].jobs[0].job).toEqual({ type: "load", ...LOAD });
-    (clients[0].jobs[0].onProgress as (d: number, t: number) => void)(10, 100);
+    clients[0].jobs[0].onProgress!(10, 100);
     clients[0].end("load", { type: "loaded", sha256: LOAD.gguf, cap: 4096 });
     await loading;
     expect(states).toEqual([
@@ -206,7 +207,7 @@ describe("App: reading", () => {
     const opening = t.app.open(ADDRESS);
     t.last().end("open", { type: "opened", address: ADDRESS });
     await settle();
-    (t.last().jobs[0].onProgress as (b: Uint8Array) => void)(Uint8Array.of(0x61));
+    t.last().jobs[0].onProgress!(Uint8Array.of(0x61));
     t.app.stop();
     await opening;
     expect(t.app.state).toMatchObject({ name: "stopped", page: page(1, 1, "a", 1) });
@@ -256,7 +257,7 @@ describe("App: find", () => {
     const t = await reading();
     const finding = t.app.find("hello");
     const job = t.last().take("find");
-    (job.onProgress as (d: number, t: number) => void)(1, 2);
+    job.onProgress!(1, 2);
     expect(t.app.state).toMatchObject({ name: "find", text: "hello", finding: true, done: 1, total: 2 });
     job.resolve({ type: "found", address: "f0", tokens: 2, dropped: false });
     await finding;
@@ -323,8 +324,11 @@ describe("App: a failure while reading", () => {
     await settle();
     t.last().end("open", { type: "opened", address: ADDRESS });
     await settle();
-    expect(t.last().jobs[0].job).toEqual({ type: "next", count: 2 * PAGE });
-    t.last().tokens("x".repeat(PAGE + 1) + "c", { type: "paused", tokens: PAGE + 2 });
+    expect(t.last().jobs[0].job).toEqual({ type: "next", count: PAGE + 1 });
+    t.last().tokens("x".repeat(PAGE + 1), { type: "paused", tokens: PAGE + 1 });
+    await settle();
+    expect(t.last().jobs[0].job).toEqual({ type: "next", count: PAGE - 1 });
+    t.last().tokens("c", { type: "paused", tokens: PAGE + 2 });
     await retry;
     expect(t.app.state).toMatchObject({ name: "stopped", page: page(2, 2, "bc", PAGE + 2) });
   });

@@ -2,7 +2,7 @@
 // as in docs/ui/README.md#states, which a view (./view.ts) draws. Phase 5 swaps the view; this
 // stays (docs/decisions/0045-app-typescript-vite.md).
 import type { EngineClient } from "./engine/client";
-import type { Job } from "./engine/protocol";
+import { errorOf, type Job } from "./engine/protocol";
 
 /** What the app needs of the worker. */
 export type Client = Pick<EngineClient, "load" | "open" | "random" | "next" | "find" | "stop" | "terminate">;
@@ -58,9 +58,9 @@ type Doc = {
   /** The page shown, from 1. */
   page: number;
   tokens: number;
-  /** Tokens the current worker has decoded, `undefined` before the document is open in it: after
-   * a retry in a new worker, its tokens are decoded again, unshown, up to `tokens`. */
-  decoded?: number;
+  /** Whether the current worker has the document open at `tokens`: not after a retry in a new
+   * worker, which decodes them again, unshown, first (docs/decisions/0057-retry-does-again-what-failed.md). */
+  open: boolean;
   utf8: TextDecoder;
   ended?: { end: "eot" | "cap"; shortest: string; fingerprint: number };
 };
@@ -68,12 +68,8 @@ type Doc = {
 /** The state the app starts in, and each load starts from. */
 const LOADING: State = { name: "loading", done: 0, total: 0 };
 
-/** The engine's errors that leave the worker working: a malformed address, a text find can't
- * take, and find's slot out of memory (docs/decisions/0052-only-find-slot-fallible.md). Any other
- * failure goes to the error screen. */
-const SOFT = { open: ["Address"], find: ["Cap", "TooLong", "Memory"] };
-
-const errorOf = (error: unknown) => (error instanceof Error ? error : new Error(String(error)));
+/** Whether the document's last page retrieved is short of a whole page. */
+const partial = (doc: Doc) => doc.tokens < doc.pages.length * PAGE;
 
 export class App {
   #state = LOADING;
@@ -83,8 +79,8 @@ export class App {
   #cap = 0;
   #findOff: string | undefined;
   #doc: Doc | undefined;
-  /** The latest action: an older one's replies change nothing. */
-  #action = 0;
+  /** The latest load or action: an older one's replies change nothing. */
+  #generation = 0;
   /** What the error screen's retry does again once loaded: what failed, unless it was the load. */
   #redo: (() => Promise<void>) | undefined;
   readonly #load: Load;
@@ -108,12 +104,18 @@ export class App {
     this.#onChange(state);
   }
 
+  /** A new generation: `current` says whether a later load or action has replaced it. */
+  #next(): () => boolean {
+    const generation = ++this.#generation;
+    return () => generation === this.#generation;
+  }
+
   /** Loads the edition in a new worker, the last one terminated: at start, and the error screen's
    * retry, which then does again what failed. */
   async load(): Promise<void> {
     this.#client?.terminate();
-    this.#action++;
     this.#loaded = false;
+    const current = this.#next();
     let client: Client;
     try {
       client = this.#client = this.#spawn();
@@ -122,23 +124,21 @@ export class App {
       this.#client = undefined;
       return this.#fail(error, this.#redo);
     }
-    /** Whether a later load has replaced this one, whose replies are then dropped. */
-    const replaced = () => client !== this.#client;
     this.#set(LOADING);
     try {
       const loaded = await client.load(this.#load, (done, total) => {
-        if (!replaced()) this.#set({ name: "loading", done, total });
+        if (current()) this.#set({ name: "loading", done, total });
       });
-      if (replaced()) return;
-      // Nothing stops a load but a new one, which `replaced` has dropped.
+      if (!current()) return;
+      // Nothing stops a load but a new one, which `current` has dropped.
       if (loaded.type !== "loaded") throw new Error(`the load ended ${loaded.type}`);
       this.#cap = loaded.cap;
     } catch (error) {
-      if (!replaced()) this.#fail(error, this.#redo);
+      if (current()) this.#fail(error, this.#redo);
       return;
     }
     this.#loaded = true;
-    if (this.#doc) this.#doc.decoded = undefined;
+    if (this.#doc) this.#doc.open = false;
     const redo = this.#redo;
     this.#redo = undefined;
     if (redo) await redo();
@@ -156,55 +156,62 @@ export class App {
     return { cap: this.#cap, findOff: this.#findOff, ...(notice && { notice }) };
   }
 
-  /** A new action on the loaded worker, the running one stopped; undefined before a load. Its
-   * `current` says whether a later action, or a load, has replaced it. */
+  /** A new action on the loaded worker, the running one stopped; undefined before a load. */
   #start(): { client: Client; current: () => boolean } | undefined {
     const client = this.#client;
     if (!client || !this.#loaded) return;
     client.stop();
-    const action = ++this.#action;
-    return { client, current: () => action === this.#action && client === this.#client };
+    return { client, current: this.#next() };
   }
 
-  /** The open document's page `n`, or home: what the reader is on outside find. */
+  /** Whether a page is being retrieved or find is up: Prev and Next wait. */
+  get #busy(): boolean {
+    return this.#state.name === "retrieving" || this.#state.name === "find";
+  }
+
+  #page(doc: Doc): Page {
+    const n = doc.page;
+    return { address: doc.address, page: n, pages: doc.pages.length, text: doc.pages[n - 1], tokens: doc.tokens };
+  }
+
+  /** The open document's page shown, or home: what the reader is on outside find. */
   #reading(notice?: string): State {
     const doc = this.#doc;
-    if (!doc) return { name: "home", ...this.#shell(notice) };
-    const n = doc.page;
-    const page: Page = { address: doc.address, page: n, pages: doc.pages.length, text: doc.pages[n - 1], tokens: doc.tokens };
     const shell = this.#shell(notice);
-    if (n < doc.pages.length) return { name: "page", page, ...shell };
+    if (!doc) return { name: "home", ...shell };
+    const page = this.#page(doc);
+    if (doc.page < doc.pages.length) return { name: "page", page, ...shell };
     if (doc.ended?.end === "eot") return { name: "end", page, shortest: doc.ended.shortest, fingerprint: doc.ended.fingerprint, ...shell };
     if (doc.ended) return { name: "limit", page, fingerprint: doc.ended.fingerprint, ...shell };
-    return { name: doc.tokens < n * PAGE ? "stopped" : "page", page, ...shell };
+    return { name: partial(doc) ? "stopped" : "page", page, ...shell };
   }
 
   /** Opens the document at `address`, and retrieves its first page. A malformed address leaves the
    * reader where they were, told why. */
   open(address: string): Promise<void> {
-    return this.#open(address, (client) => client.open(address));
+    return this.#open((client) => client.open(address));
   }
 
   /** Opens a random document, and retrieves its first page. */
   random(): Promise<void> {
-    return this.#open(undefined, (client) => client.random());
+    return this.#open((client) => client.random());
   }
 
-  async #open(address: string | undefined, job: (client: Client) => ReturnType<Client["open"]>) {
+  async #open(job: (client: Client) => ReturnType<Client["open"]>): Promise<void> {
     const action = this.#start();
     if (!action) return;
-    const again = () => this.#open(address, job);
     let opened;
     try {
       opened = await job(action.client);
     } catch (error) {
       if (!action.current()) return;
       const e = errorOf(error);
-      if (SOFT.open.includes(e.name)) return this.#set(this.#reading(e.message));
-      return this.#fail(e, again);
+      // The worker goes on (docs/decisions/0052-only-find-slot-fallible.md).
+      if (e.name === "Address") return this.#set(this.#reading(e.message));
+      return this.#fail(e, () => this.#open(job));
     }
     if (!action.current() || opened.type !== "opened") return;
-    this.#doc = { address: opened.address, pages: [], page: 1, tokens: 0, decoded: 0, utf8: new TextDecoder() };
+    this.#doc = { address: opened.address, pages: [], page: 1, tokens: 0, open: true, utf8: new TextDecoder() };
     await this.#retrieve(1, action);
   }
 
@@ -212,20 +219,20 @@ export class App {
    * one. */
   async next(): Promise<void> {
     const doc = this.#doc;
-    if (!doc || this.#state.name === "retrieving" || this.#state.name === "find") return;
+    if (!doc || this.#busy) return;
     if (doc.page < doc.pages.length) {
       doc.page++;
       return this.#set(this.#reading());
     }
     if (doc.ended) return;
     const action = this.#start();
-    if (action) await this.#retrieve(doc.tokens < doc.page * PAGE ? doc.page : doc.page + 1, action);
+    if (action) await this.#retrieve(partial(doc) ? doc.page : doc.page + 1, action);
   }
 
   /** Shows the page before. */
   prev(): void {
     const doc = this.#doc;
-    if (!doc || doc.page === 1 || this.#state.name === "retrieving" || this.#state.name === "find") return;
+    if (!doc || doc.page === 1 || this.#busy) return;
     doc.page--;
     this.#set(this.#reading());
   }
@@ -241,26 +248,25 @@ export class App {
     const doc = this.#doc!;
     doc.page = n;
     if (doc.pages.length < n) doc.pages.push("");
-    const show = () => current() && this.#set({ ...(this.#reading() as Extract<State, { page: Page }>), name: "retrieving" });
+    const show = () => current() && this.#set({ name: "retrieving", page: this.#page(doc), ...this.#shell() });
     show();
-    const again = () => this.#retrieve(n, this.#start()!);
     let outcome;
     try {
-      if (doc.decoded === undefined) {
-        await client.open(doc.address);
-        doc.decoded = 0;
-      }
-      outcome = await client.next(n * PAGE - doc.decoded, (bytes) => {
-        // End-of-text has no bytes, and isn't counted.
-        if (!bytes.length) return;
-        // In a new worker, the tokens already shown are decoded again first.
-        if (doc.decoded!++ < doc.tokens) return;
-        doc.pages[n - 1] += doc.utf8.decode(bytes, { stream: true });
-        doc.tokens++;
-        show();
-      });
+      if (!doc.open && (await this.#resume(doc, client)).type === "stopped") outcome = { type: "stopped" as const };
+      else
+        outcome = await client.next(n * PAGE - doc.tokens, (bytes) => {
+          // End-of-text has no bytes, and isn't counted.
+          if (!bytes.length) return;
+          doc.pages[n - 1] += doc.utf8.decode(bytes, { stream: true });
+          doc.tokens++;
+          show();
+        });
     } catch (error) {
-      if (current()) this.#fail(error, again);
+      if (current())
+        this.#fail(error, async () => {
+          const action = this.#start();
+          if (action) await this.#retrieve(n, action);
+        });
       return;
     }
     if (outcome.type === "ended") {
@@ -270,9 +276,17 @@ export class App {
     if (current()) this.#set(this.#reading());
   }
 
+  /** Opens `doc` in a new worker, at the tokens already shown, decoding them again unshown. */
+  async #resume(doc: Doc, client: Client) {
+    await client.open(doc.address);
+    const outcome = await client.next(doc.tokens, () => {});
+    if (outcome.type !== "stopped") doc.open = true;
+    return outcome;
+  }
+
   /** Finds `text`'s address; the open document stays where it was, stopped if it was being
    * retrieved. A text find can't take stays in find, told why; find out of memory turns find off
-   * for the session and goes back to the document. */
+   * for the session and goes back to the document (docs/decisions/0052-only-find-slot-fallible.md). */
   async find(text: string): Promise<void> {
     if (this.#findOff) return;
     const action = this.#start();
@@ -280,9 +294,9 @@ export class App {
     const state = (s: { finding: boolean; done?: number; total?: number; found?: Found }, notice?: string) =>
       this.#set({ name: "find", text, done: 0, total: 0, ...s, ...this.#shell(notice) });
     state({ finding: true });
-    let found;
+    let outcome;
     try {
-      found = await action.client.find(text, (done, total) => action.current() && state({ finding: true, done, total }));
+      outcome = await action.client.find(text, (done, total) => action.current() && state({ finding: true, done, total }));
     } catch (error) {
       if (!action.current()) return;
       const e = errorOf(error);
@@ -290,12 +304,13 @@ export class App {
         this.#findOff = e.message;
         return this.#set(this.#reading(e.message));
       }
-      if (SOFT.find.includes(e.name)) return state({ finding: false }, e.message);
+      if (e.name === "Cap" || e.name === "TooLong") return state({ finding: false }, e.message);
       return this.#fail(e, () => this.find(text));
     }
     if (!action.current()) return;
-    if (found.type === "found") state({ finding: false, found: { address: found.address, tokens: found.tokens, dropped: found.dropped } });
-    else state({ finding: false }, "Stopped.");
+    if (outcome.type !== "found") return state({ finding: false }, "Stopped.");
+    const { type: _, ...found } = outcome;
+    state({ finding: false, found });
   }
 
   /** Leaves find, stopping it if it's running: back to the document, or home. */

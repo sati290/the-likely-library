@@ -1,6 +1,7 @@
 // The bare app's view: plain elements, browser defaults, a section of index.html per state of
 // ./app.ts. Phase 5 replaces it with docs/ui/'s screens; the state machine stays.
 import type { App, Load, State } from "./app";
+import { hex8 } from "./engine/protocol";
 
 /** What to do about a failure, by the worker protocol's error name. */
 const ADVICE: Record<string, string> = {
@@ -12,12 +13,12 @@ const RETRY = "The engine stopped. Retry starts it again.";
 
 const MB = 1_000_000;
 
-/** A coder fingerprint, as 8 hex digits. */
-export const hex8 = (fingerprint: number): string => fingerprint.toString(16).padStart(8, "0");
+/** The element `id` of `doc`. */
+const elementOf = (doc: Document) => <T extends HTMLElement>(id: string) => doc.getElementById(id) as T;
 
 /** Fills in what `load` loads and returns a function that draws a state. */
 export function view(doc: Document, load: Load): (state: State) => void {
-  const byId = <T extends HTMLElement>(id: string) => doc.getElementById(id) as T;
+  const byId = elementOf(doc);
   const text = (id: string, value: string) => (byId(id).textContent = value);
   const enable = (id: string, on: boolean) => (byId<HTMLButtonElement>(id).disabled = !on);
 
@@ -106,7 +107,7 @@ export function view(doc: Document, load: Load): (state: State) => void {
 
 /** Wires index.html's controls to `app`. */
 export function controls(doc: Document, app: App): void {
-  const byId = <T extends HTMLElement>(id: string) => doc.getElementById(id) as T;
+  const byId = elementOf(doc);
   const on = (id: string, f: () => void) => byId(id).addEventListener("click", f);
   const submit = (id: string, field: string, f: (value: string) => void) =>
     byId<HTMLFormElement>(id).addEventListener("submit", (event) => {

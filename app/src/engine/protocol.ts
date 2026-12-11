@@ -49,6 +49,12 @@ export type Outcome =
 
 export type Reply = (Progress | Outcome) & { id: number };
 
+/** `thrown` as an `Error`, for its name and message. */
+export const errorOf = (thrown: unknown): Error => (thrown instanceof Error ? thrown : new Error(String(thrown)));
+
+/** A coder fingerprint, as 8 hex digits, as golden.json writes it. */
+export const hex8 = (fingerprint: number): string => fingerprint.toString(16).padStart(8, "0");
+
 /** A failed job, named as `failed` says: thrown in the worker, rejected with in the app. */
 export class WorkerError extends Error {
   constructor(name: string, message: string) {
