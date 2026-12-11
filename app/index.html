@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <title>The Likely Library</title>
 <h1>The Likely Library</h1>
-<!-- The bare app: one section per state (src/app.ts), shown by src/view.ts; no CSS yet. -->
+<!-- The bare app: sections shown by state (src/app.ts), by src/view.ts; no CSS yet. -->
 <section id="boot">
   <p>Edition <output id="edition"></output></p>
   <p>Weights <output id="gguf"></output></p>
@@ -18,7 +18,35 @@
   <pre id="failure"></pre>
   <button id="retry">Retry</button>
 </section>
-<section id="home" hidden>
-  <p>The library is open. Its documents run to <output id="cap"></output> tokens.</p>
+<section id="library" hidden>
+  <form id="open">
+    <label>Address <input name="address" required autocomplete="off" spellcheck="false" size="60"></label>
+    <button>Open</button>
+    <button type="button" id="random">Random</button>
+  </form>
+  <form id="find-form">
+    <label>Text <input name="text" required autocomplete="off" size="60"></label>
+    <button id="find-submit">Find</button>
+    <output id="find-off"></output>
+  </form>
+  <p id="notice" role="status"></p>
+  <section id="home" hidden>
+    <p>The library is open. Its documents run to <output id="cap"></output> tokens.</p>
+  </section>
+  <section id="document" hidden>
+    <p id="status" role="status"></p>
+    <pre id="text"></pre>
+    <p id="ending"></p>
+    <button id="prev">Prev</button>
+    <button id="next">Next</button>
+    <button id="stop">Stop</button>
+  </section>
+  <section id="find" hidden>
+    <p id="find-status" role="status"></p>
+    <p>Address <output id="found"></output></p>
+    <button id="open-found">Open it</button>
+    <button id="find-stop">Stop</button>
+    <button id="back">Back</button>
+  </section>
 </section>
 <script type="module" src="/src/main.ts"></script>

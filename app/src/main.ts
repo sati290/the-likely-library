@@ -3,7 +3,7 @@
 import edition from "virtual:edition";
 import { App, type Load } from "./app";
 import { EngineClient } from "./engine/client";
-import { view } from "./view";
+import { controls, view } from "./view";
 
 const load: Load = { edition: edition.name, engine: edition.engine, gguf: edition.gguf };
 // Mode engine only, for e2e/: another GGUF of the edition (the tiny model) and its cap, from the
@@ -16,5 +16,5 @@ if (import.meta.env.MODE === "engine") {
 }
 
 const app = new App(load, EngineClient.spawn, view(document, load));
-document.getElementById("retry")!.addEventListener("click", () => void app.load());
+controls(document, app);
 void app.load();

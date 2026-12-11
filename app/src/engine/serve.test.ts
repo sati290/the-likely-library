@@ -113,6 +113,18 @@ describe.runIf(withEngine)("the worker protocol", () => {
     expect(outcome).toMatchObject({ type: "ended", end: "eot", tokens: found.tokens, shortest: found.address });
   });
 
+  it("opens a random document, at an address of 2,048 random bits", async () => {
+    const client = await loaded();
+    const opened = await client.random();
+    expect(opened).toMatchObject({ type: "opened", address: expect.stringMatching(/^[0-9a-v]{1,410}$/) });
+    if (opened.type !== "opened") throw new Error("not opened");
+    const { bytes } = await read(client, 20);
+    // The same document as opening its address.
+    expect(await client.open(opened.address)).toEqual(opened);
+    expect((await read(client, 20)).bytes).toEqual(bytes);
+    expect(await client.random()).not.toEqual(opened);
+  });
+
   it("stops the running job and the queued ones", async () => {
     const client = await loaded();
     const g = golden.documents[1];
@@ -137,6 +149,7 @@ describe.runIf(withEngine)("the worker protocol", () => {
   it("fails by name", async () => {
     const fresh = await worker();
     await expect(fresh.open("abc")).rejects.toThrow(named("State"));
+    await expect(fresh.random()).rejects.toThrow(named("State"));
     await expect(fresh.load({ ...LOAD, gguf: "0".repeat(64) })).rejects.toThrow(named("Download"));
     // A worker never loads twice (docs/decisions/0052-only-find-slot-fallible.md).
     await expect(fresh.load(LOAD)).rejects.toThrow(named("State"));

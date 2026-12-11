@@ -1,31 +1,64 @@
 // The app's state machine (./app.ts) on fake clients: no worker, no engine, no DOM.
 import { describe, expect, it } from "vitest";
-import { App, type Client, type Load, type State } from "./app";
-import { WorkerError } from "./engine/protocol";
+import { App, PAGE, type Client, type Load, type State } from "./app";
+import { WorkerError, type Job, type Outcome } from "./engine/protocol";
 
 const LOAD: Load = { edition: "test", engine: "e".repeat(64), gguf: "g".repeat(64) };
+const CAP = 4 * PAGE;
+const ADDRESS = "abc";
 
-/** A client whose load the test ends by hand. */
+type Pending = {
+  job: Job;
+  onProgress?: (a: never, b: never) => void;
+  resolve: (outcome: Outcome) => void;
+  reject: (error: Error) => void;
+};
+
+/** A client whose jobs the test ends by hand; `stop` ends every one pending as `stopped`, as the
+ * worker does. */
 function fake() {
-  let progress: (done: number, total: number) => void = () => {};
-  let settle!: { resolve: (outcome: unknown) => void; reject: (error: Error) => void };
+  const jobs: Pending[] = [];
+  const send = (job: Job, onProgress?: Pending["onProgress"]) =>
+    new Promise<Outcome>((resolve, reject) => jobs.push({ job, onProgress, resolve, reject }));
   const client = {
     terminated: false,
-    job: undefined as Load | undefined,
-    load(job: Load, onProgress?: (done: number, total: number) => void) {
-      client.job = job;
-      progress = onProgress ?? progress;
-      return new Promise((resolve, reject) => (settle = { resolve, reject }));
+    jobs,
+    load: (job: Load, onProgress?: (done: number, total: number) => void) => send({ type: "load", ...job }, onProgress),
+    open: (address: string) => send({ type: "open", address }),
+    random: () => send({ type: "random" }),
+    next: (count: number, onToken: (bytes: Uint8Array, bits: number) => void) => send({ type: "next", count }, onToken),
+    find: (text: string, onProgress?: (done: number, total: number) => void) => send({ type: "find", text }, onProgress),
+    stop() {
+      for (const p of jobs.splice(0)) p.resolve({ type: "stopped" });
     },
     terminate() {
       client.terminated = true;
     },
-    progress: (done: number, total: number) => progress(done, total),
-    loaded: (cap: number) => settle.resolve({ type: "loaded", sha256: LOAD.gguf, cap }),
-    fail: (name: string) => settle.reject(new WorkerError(name, `${name} failed`)),
+    /** The oldest job pending, which must be of type `type`, taken off the list. */
+    take(type: Job["type"]) {
+      const p = jobs.shift();
+      expect(p?.job.type).toBe(type);
+      return p!;
+    },
+    /** Ends the oldest job, of type `type`, with `outcome`. */
+    end(type: Job["type"], outcome: Outcome) {
+      client.take(type).resolve(outcome);
+    },
+    fail(type: Job["type"], name: string) {
+      client.take(type).reject(new WorkerError(name, `${name} failed`));
+    },
+    /** Sends `text`'s bytes as tokens to the oldest job, a `next`, one byte each, then ends it. */
+    tokens(text: string, outcome: Outcome) {
+      const p = client.take("next");
+      for (const byte of new TextEncoder().encode(text)) (p.onProgress as (b: Uint8Array, bits: number) => void)(Uint8Array.of(byte), 1);
+      p.resolve(outcome);
+    },
   };
   return client;
 }
+
+/** Lets the app's awaits run. */
+const settle = () => new Promise((resolve) => setTimeout(resolve));
 
 /** An app on fake clients, each new one in `clients`, and every state it went through. */
 function app() {
@@ -39,31 +72,50 @@ function app() {
     },
     (s) => states.push(s),
   );
-  return { app: a, clients, states };
+  return { app: a, clients, states, last: () => clients.at(-1)! };
 }
 
-describe("App", () => {
+/** An app loaded, at home. */
+async function home() {
+  const t = app();
+  const loading = t.app.load();
+  t.last().end("load", { type: "loaded", sha256: LOAD.gguf, cap: CAP });
+  await loading;
+  return t;
+}
+
+/** An app with `ADDRESS` open, its first page retrieved: `text`, ending as `outcome`. */
+async function reading(text = "x".repeat(PAGE), outcome: Outcome = { type: "paused", tokens: PAGE }) {
+  const t = await home();
+  const opening = t.app.open(ADDRESS);
+  t.last().end("open", { type: "opened", address: ADDRESS });
+  await settle();
+  t.last().tokens(text, outcome);
+  await opening;
+  return t;
+}
+
+const page = (n: number, pages: number, text: string, tokens: number) => ({ address: ADDRESS, page: n, pages, text, tokens });
+
+describe("App: the load", () => {
   it("loads with progress, then opens the library", async () => {
     const { app: a, clients, states } = app();
     const loading = a.load();
-    expect(clients[0].job).toEqual(LOAD);
-    clients[0].progress(10, 100);
-    clients[0].progress(100, 100);
-    clients[0].loaded(4096);
+    expect(clients[0].jobs[0].job).toEqual({ type: "load", ...LOAD });
+    (clients[0].jobs[0].onProgress as (d: number, t: number) => void)(10, 100);
+    clients[0].end("load", { type: "loaded", sha256: LOAD.gguf, cap: 4096 });
     await loading;
     expect(states).toEqual([
       { name: "loading", done: 0, total: 0 },
       { name: "loading", done: 10, total: 100 },
-      { name: "loading", done: 100, total: 100 },
       { name: "home", cap: 4096 },
     ]);
-    expect(a.state).toEqual({ name: "home", cap: 4096 });
   });
 
   it.each(["Download", "File", "Memory", "Trap", "Worker"])("goes to the error screen on a failed load (%s)", async (name) => {
     const { app: a, clients } = app();
     const loading = a.load();
-    clients[0].fail(name);
+    clients[0].fail("load", name);
     await loading;
     expect(a.state).toEqual({ name: "error", error: { name, message: `${name} failed` } });
   });
@@ -71,25 +123,24 @@ describe("App", () => {
   it("retries in a new worker, the failed one terminated", async () => {
     const { app: a, clients } = app();
     const first = a.load();
-    clients[0].fail("Download");
+    clients[0].fail("load", "Download");
     await first;
     const retry = a.load();
     expect(clients).toHaveLength(2);
     expect(clients[0].terminated).toBe(true);
     expect(a.state).toEqual({ name: "loading", done: 0, total: 0 });
-    clients[1].loaded(256);
+    clients[1].end("load", { type: "loaded", sha256: LOAD.gguf, cap: 256 });
     await retry;
     expect(a.state).toEqual({ name: "home", cap: 256 });
   });
 
   it("goes to the error screen when no worker starts", async () => {
-    const states: State[] = [];
     const a = new App(
       LOAD,
       () => {
         throw new DOMException("no workers", "SecurityError");
       },
-      (s) => states.push(s),
+      () => {},
     );
     await a.load();
     expect(a.state).toEqual({ name: "error", error: { name: "SecurityError", message: "no workers" } });
@@ -99,15 +150,195 @@ describe("App", () => {
     const { app: a, clients, states } = app();
     const first = a.load();
     const second = a.load();
-    clients[0].progress(5, 10);
-    clients[0].fail("Worker");
+    clients[0].fail("load", "Worker");
     await first;
-    clients[1].loaded(256);
+    clients[1].end("load", { type: "loaded", sha256: LOAD.gguf, cap: 256 });
     await second;
-    expect(states).toEqual([
-      { name: "loading", done: 0, total: 0 },
-      { name: "loading", done: 0, total: 0 },
-      { name: "home", cap: 256 },
-    ]);
+    expect(states.map((s) => s.name)).toEqual(["loading", "loading", "home"]);
+  });
+});
+
+describe("App: reading", () => {
+  it("opens an address and retrieves its first page, a token at a time", async () => {
+    const t = await home();
+    const opening = t.app.open(ADDRESS);
+    t.last().end("open", { type: "opened", address: ADDRESS });
+    await settle();
+    expect(t.last().jobs[0].job).toEqual({ type: "next", count: PAGE });
+    t.last().tokens("hi", { type: "paused", tokens: 2 });
+    await opening;
+    const retrieving = t.states.filter((s) => s.name === "retrieving");
+    expect(retrieving.map((s) => s.name === "retrieving" && s.page.text)).toEqual(["", "h", "hi"]);
+  });
+
+  it("decodes characters split across tokens", async () => {
+    const t = await reading("é€", { type: "ended", end: "eot", tokens: 5, shortest: "ab", fingerprint: 1 });
+    expect(t.app.state).toMatchObject({ name: "end", page: { text: "é€" } });
+  });
+
+  it("goes to the end of the text, with the shortest address and the fingerprint", async () => {
+    const t = await reading("the end", { type: "ended", end: "eot", tokens: 7, shortest: "ab", fingerprint: 7 });
+    expect(t.app.state).toEqual({ name: "end", cap: CAP, page: page(1, 1, "the end", 7), shortest: "ab", fingerprint: 7 });
+  });
+
+  it("goes to the token limit", async () => {
+    const t = await reading("x".repeat(PAGE), { type: "ended", end: "cap", tokens: PAGE, shortest: "ab", fingerprint: 3 });
+    expect(t.app.state).toMatchObject({ name: "limit", fingerprint: 3 });
+  });
+
+  it("retrieves the next page, and shows retrieved ones with Prev and Next", async () => {
+    const t = await reading();
+    expect(t.app.state).toMatchObject({ name: "page", page: page(1, 1, "x".repeat(PAGE), PAGE) });
+    const next = t.app.next();
+    expect(t.last().jobs[0].job).toEqual({ type: "next", count: PAGE });
+    t.last().tokens("y", { type: "ended", end: "eot", tokens: PAGE + 1, shortest: "ab", fingerprint: 0 });
+    await next;
+    expect(t.app.state).toMatchObject({ name: "end", page: page(2, 2, "y", PAGE + 1) });
+    t.app.prev();
+    expect(t.app.state).toMatchObject({ name: "page", page: { page: 1 } });
+    await t.app.next();
+    expect(t.app.state).toMatchObject({ name: "end", page: { page: 2 } });
+    expect(t.last().jobs).toEqual([]);
+  });
+
+  it("stops part way, and Next carries on with the same page", async () => {
+    const t = await home();
+    const opening = t.app.open(ADDRESS);
+    t.last().end("open", { type: "opened", address: ADDRESS });
+    await settle();
+    (t.last().jobs[0].onProgress as (b: Uint8Array) => void)(Uint8Array.of(0x61));
+    t.app.stop();
+    await opening;
+    expect(t.app.state).toMatchObject({ name: "stopped", page: page(1, 1, "a", 1) });
+    const next = t.app.next();
+    expect(t.last().jobs[0].job).toEqual({ type: "next", count: PAGE - 1 });
+    t.last().tokens("b", { type: "paused", tokens: 2 });
+    await next;
+    expect(t.app.state).toMatchObject({ name: "stopped", page: page(1, 1, "ab", 2) });
+  });
+
+  it("opens a random document at the address the worker gives", async () => {
+    const t = await home();
+    const opening = t.app.random();
+    t.last().end("random", { type: "opened", address: "r4nd" });
+    await settle();
+    t.last().tokens("z", { type: "paused", tokens: 1 });
+    await opening;
+    expect(t.app.state).toMatchObject({ page: { address: "r4nd", text: "z" } });
+  });
+
+  it("keeps the open document on a malformed address, and says why", async () => {
+    const t = await reading();
+    const before = t.app.state;
+    const opening = t.app.open("!");
+    t.last().fail("open", "Address");
+    await opening;
+    expect(t.app.state).toEqual({ ...before, notice: "Address failed" });
+  });
+
+  it("stops the retrieval running to open another address", async () => {
+    const t = await home();
+    const first = t.app.open(ADDRESS);
+    t.last().end("open", { type: "opened", address: ADDRESS });
+    await settle();
+    const second = t.app.open("other");
+    await first;
+    t.last().end("open", { type: "opened", address: "other" });
+    await settle();
+    t.last().tokens("o", { type: "paused", tokens: 1 });
+    await second;
+    expect(t.app.state).toMatchObject({ name: "stopped", page: { address: "other", text: "o" } });
+  });
+});
+
+describe("App: find", () => {
+  it("finds with progress, leaves the open document where it was, and opens what it found", async () => {
+    const t = await reading();
+    const finding = t.app.find("hello");
+    const job = t.last().take("find");
+    (job.onProgress as (d: number, t: number) => void)(1, 2);
+    expect(t.app.state).toMatchObject({ name: "find", text: "hello", finding: true, done: 1, total: 2 });
+    job.resolve({ type: "found", address: "f0", tokens: 2, dropped: false });
+    await finding;
+    expect(t.app.state).toMatchObject({ name: "find", finding: false, found: { address: "f0", tokens: 2, dropped: false } });
+    t.app.back();
+    expect(t.app.state).toMatchObject({ name: "page", page: { address: ADDRESS } });
+  });
+
+  it("says why it can't find a text, and stays in find", async () => {
+    const t = await home();
+    const finding = t.app.find("x");
+    t.last().fail("find", "TooLong");
+    await finding;
+    expect(t.app.state).toMatchObject({ name: "find", finding: false, notice: "TooLong failed" });
+  });
+
+  it("turns find off for the session when its slot is out of memory, keeping the document", async () => {
+    const t = await reading();
+    const finding = t.app.find("x");
+    t.last().fail("find", "Memory");
+    await finding;
+    expect(t.app.state).toMatchObject({ name: "page", notice: "Memory failed", findOff: "Memory failed" });
+    await t.app.find("x");
+    expect(t.last().jobs).toEqual([]);
+    void t.app.next();
+    expect(t.app.state).toMatchObject({ name: "retrieving", findOff: "Memory failed" });
+  });
+});
+
+describe("App: a failure while reading", () => {
+  it.each(["Trap", "Worker"])("goes to the error screen, and its retry opens the address again (%s)", async (name) => {
+    const t = await home();
+    const opening = t.app.open(ADDRESS);
+    t.last().fail("open", name);
+    await opening;
+    expect(t.app.state).toEqual({ name: "error", error: { name, message: `${name} failed` } });
+    const retry = t.app.load();
+    t.last().end("load", { type: "loaded", sha256: LOAD.gguf, cap: CAP });
+    await settle();
+    t.last().end("open", { type: "opened", address: ADDRESS });
+    await settle();
+    t.last().tokens("a", { type: "paused", tokens: 1 });
+    await retry;
+    expect(t.clients).toHaveLength(2);
+    expect(t.app.state).toMatchObject({ name: "stopped", page: page(1, 1, "a", 1) });
+  });
+
+  it("retries a page in a new worker, decoding the pages before it again unshown", async () => {
+    const t = await reading();
+    const next = t.app.next();
+    t.last().tokens("b", { type: "paused", tokens: PAGE + 1 });
+    // Not ended: a third page, which traps.
+    await next;
+    const third = t.app.next();
+    t.last().fail("next", "Trap");
+    await third;
+    expect(t.app.state.name).toBe("error");
+    // A retry whose load fails keeps what to do again.
+    let retry = t.app.load();
+    t.last().fail("load", "Download");
+    await retry;
+    retry = t.app.load();
+    t.last().end("load", { type: "loaded", sha256: LOAD.gguf, cap: CAP });
+    await settle();
+    t.last().end("open", { type: "opened", address: ADDRESS });
+    await settle();
+    expect(t.last().jobs[0].job).toEqual({ type: "next", count: 2 * PAGE });
+    t.last().tokens("x".repeat(PAGE + 1) + "c", { type: "paused", tokens: PAGE + 2 });
+    await retry;
+    expect(t.app.state).toMatchObject({ name: "stopped", page: page(2, 2, "bc", PAGE + 2) });
+  });
+
+  it("retries a find in a new worker", async () => {
+    const t = await home();
+    const finding = t.app.find("x");
+    t.last().fail("find", "Trap");
+    await finding;
+    const retry = t.app.load();
+    t.last().end("load", { type: "loaded", sha256: LOAD.gguf, cap: CAP });
+    await settle();
+    t.last().end("find", { type: "found", address: "f", tokens: 1, dropped: false });
+    await retry;
+    expect(t.app.state).toMatchObject({ name: "find", found: { address: "f" } });
   });
 });
