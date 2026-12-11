@@ -6,8 +6,8 @@ Status: accepted (2026-12-11) · Topic: library · Supersedes: — · Superseded
 (`app/src/url.ts`). It names no page: a link, a reload or back/forward opens page 1, pages being
 presentation only (256 tokens, changing no address). Opening a document pushes a history entry;
 turning pages and find don't. A link for another edition than the site serves, or naming none,
-goes home with a notice and opens nothing; a malformed address goes home with the engine's message,
-the URL left as it is.
+goes home with a notice and opens nothing; a malformed address leaves the reader where they were
+(home, if nothing is open) with the engine's message, the URL left as it is.
 
 **Why:**
 - In the fragment, an address never reaches the server or its logs: find runs on the device, and

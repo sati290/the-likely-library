@@ -429,6 +429,27 @@ describe("App: links", () => {
     await settle();
     t.last().tokens("a", { type: "paused", tokens: 1 });
     await retry;
+    expect(t.app.state).toMatchObject({ name: "stopped", page: { address: ADDRESS } });
+  });
+
+  it("on the error screen, keeps it: a link or a close waits for the retry's load", async () => {
+    const t = await reading();
+    const next = t.app.next();
+    t.last().fail("next", "Trap");
+    await next;
+    t.app.close();
+    void t.app.open("other");
+    expect(t.app.state.name).toBe("error");
+    expect(t.last().jobs).toEqual([]);
+    const retry = t.app.load();
+    t.last().end("load", { type: "loaded", sha256: LOAD.gguf, cap: CAP });
+    await settle();
+    expect(t.last().jobs[0].job).toEqual({ type: "open", address: "other" });
+    t.last().end("open", { type: "opened", address: "other" });
+    await settle();
+    t.last().tokens("a", { type: "paused", tokens: 1 });
+    await retry;
+    expect(t.app.state).toMatchObject({ name: "stopped", page: { address: "other" } });
   });
 
   it("closes the document, stopping its retrieval, and goes home told why", async () => {

@@ -157,10 +157,11 @@ export class App {
     return { cap: this.#cap, findOff: this.#findOff, ...(notice && { notice }) };
   }
 
-  /** A new action on the loaded worker, the running one stopped; undefined before a load. */
+  /** A new action on the loaded worker, the running one stopped; undefined before a load, and on
+   * the error screen, whose worker may be dead: a link followed there waits for the retry's load. */
   #start(): { client: Client; current: () => boolean } | undefined {
     const client = this.#client;
-    if (!client || !this.#loaded) return;
+    if (!client || !this.#loaded || this.#state.name === "error") return;
     client.stop();
     return { client, current: this.#next() };
   }

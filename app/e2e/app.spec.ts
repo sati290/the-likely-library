@@ -25,9 +25,11 @@ const open = async (page: Page, address: string) => {
   await page.getByRole("button", { name: "Open", exact: true }).click();
 };
 
-/** Expects the golden document `g` shown to its end. */
-const ended = (page: Page, g: (typeof golden.documents)[number]) =>
-  expect(page.locator("#ending")).toHaveText(new RegExp(`fingerprint ${g.fingerprint}$`, "i"));
+/** Expects the golden document `g` shown to its end: shown, as a hidden document keeps its text. */
+const ended = async (page: Page, g: (typeof golden.documents)[number]) => {
+  await expect(page.locator("#document")).toBeVisible();
+  await expect(page.locator("#ending")).toHaveText(new RegExp(`fingerprint ${g.fingerprint}$`, "i"));
+};
 
 test("the page is cross-origin isolated and shows the edition it loads", async ({ page }) => {
   await page.goto("/");

@@ -58,6 +58,8 @@ export function view(doc: Document, load: Load): (state: State) => void {
     switch (state.name) {
       case "home":
         text("cap", state.cap.toLocaleString("en"));
+        // Hidden, but the keys press them.
+        for (const id of ["prev", "next", "stop"]) enable(id, false);
         break;
       case "find": {
         const { found } = state;
@@ -138,6 +140,8 @@ export function controls(doc: Document, app: App): void {
     const action = command(event.key, app.state.name, typing);
     if (!action) return;
     event.preventDefault();
+    // Held, only the arrows repeat: a held F3 would open a document, and push a history entry, per repeat.
+    if (event.repeat && action !== "prev" && action !== "next") return;
     if (action === "find") return byId<HTMLFormElement>("find-form").text.focus();
     if (action !== "open") return byId(BUTTON[action]).click();
     // In find, what it found; otherwise the address typed, or the field to type it in.

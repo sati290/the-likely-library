@@ -27,7 +27,8 @@ const app = new App(load, EngineClient.spawn, (state) => {
   if (state.name === "home") shown = undefined;
   else if ("page" in state && state.page.address !== shown) {
     shown = state.page.address;
-    if (parse(location.hash).address !== shown) history.pushState(null, "", format(load.edition, shown));
+    const link = parse(location.hash);
+    if (link.address !== shown || link.edition !== load.edition) history.pushState(null, "", format(load.edition, shown));
   }
   if (!pending)
     requestAnimationFrame(() => {
