@@ -3,16 +3,19 @@
 // asks for. Only a few bytes of each file: loading the model is checked by hand.
 import { expect, test, type Page } from "@playwright/test";
 import { deployEnv, editionName, loadEdition } from "../../edition";
-import { r2Path } from "../../src/engine/load";
+import { ggufKey, r2Path } from "../../src/engine/load";
 
 // As the deploy's build reads it: the default mode, the environment winning over .env.deploy.
 const edition = loadEdition(editionName("production", deployEnv()));
 
 /** A page of the site's origin that loads nothing: the Worker's 404 under /w/. The app's page
- * starts the model's 145 MB download as it opens, cut off when its test ends. */
+ * starts the model's 145 MB download as it opens. */
 const BLANK = "/w/";
 
 test("the page is cross-origin isolated and serves the deployed edition", async ({ page }) => {
+  // The app's download, stopped where the browser lets a route see the worker's requests, and
+  // otherwise cut off when the test ends: the page fails its load, showing the same edition.
+  await page.route("**/*.gguf", (route) => route.abort());
   await page.goto("/");
   expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
   await expect(page.locator("#engine")).toHaveText(`${edition.name}/${edition.engine}`);
@@ -38,7 +41,7 @@ const isolatedAndImmutable = {
 
 test("the GGUF answers a range request", async ({ page }) => {
   await page.goto(BLANK);
-  const got = await fetchFromPage(page, `${edition.name}/${edition.gguf}.gguf`, "bytes=0-3");
+  const got = await fetchFromPage(page, ggufKey(edition.name, edition.gguf), "bytes=0-3");
   expect(got.status).toBe(206);
   expect(got.headers).toMatchObject({ ...isolatedAndImmutable, "content-range": expect.stringMatching(/^bytes 0-3\/\d+$/) });
   expect(String.fromCharCode(...got.head)).toBe("GGUF");
@@ -48,7 +51,7 @@ test("the GGUF answers a range request", async ({ page }) => {
     const response = await fetch(path);
     await response.body?.cancel();
     return { status: response.status, length: response.headers.get("content-length") };
-  }, r2Path(`${edition.name}/${edition.gguf}.gguf`));
+  }, r2Path(ggufKey(edition.name, edition.gguf)));
   expect(full).toEqual({ status: 200, length: got.headers["content-range"].split("/")[1] });
 });
 

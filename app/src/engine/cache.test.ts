@@ -1,6 +1,7 @@
 // ./cache.ts in Node, on an in-memory Cache: Node has no Cache API.
 import { describe, expect, it } from "vitest";
 import { cached } from "./cache";
+import { chunked } from "./fixtures";
 
 const PATH = "/w/test/abc.gguf";
 const FILE = new Uint8Array(25_000).map((_, i) => i % 251);
@@ -21,20 +22,12 @@ class MemoryCache {
   }
 }
 
-/** A fetch of FILE in chunks of 10,000 bytes, counting its calls and its cancels. */
+/** A fetch of FILE, counting its calls and its cancels. */
 function network(status = 200) {
   const calls = { fetched: 0, cancelled: 0 };
   const fetch = async () => {
     calls.fetched++;
-    let at = 0;
-    const body = new ReadableStream<Uint8Array>({
-      pull(c) {
-        if (at < FILE.length) c.enqueue(FILE.slice(at, (at += 10_000)));
-        else c.close();
-      },
-      cancel: () => void calls.cancelled++,
-    });
-    return new Response(body, { status, headers: { "Content-Length": String(FILE.length) } });
+    return chunked(FILE, { status, onCancel: () => void calls.cancelled++ });
   };
   return { fetch, calls };
 }
@@ -78,6 +71,20 @@ describe("cached", () => {
     const forgot = sources.forget(PATH);
     await read;
     await forgot;
+    expect(cache.entries.size).toBe(0);
+  });
+
+  it("loads on when the store stops writing halfway", async () => {
+    const cache = new MemoryCache();
+    // Out of room after a chunk: the store cancels what it was reading.
+    cache.put = async (_, response) => {
+      const reader = response.body!.getReader();
+      await reader.read();
+      await reader.cancel();
+      throw new DOMException("full", "QuotaExceededError");
+    };
+    const sources = cached(network().fetch, async () => cache as unknown as Cache);
+    expect(await bytes(await sources.fetch(PATH))).toEqual(FILE);
     expect(cache.entries.size).toBe(0);
   });
 

@@ -20,32 +20,31 @@ export type State =
    * (`Download`, `File`, `Memory`, `Trap`, `Worker`, …). Retry loads in a new worker. */
   | { name: "error"; error: { name: string; message: string } };
 
+/** The state the app starts in, and each load starts from. */
+const LOADING: State = { name: "loading", done: 0, total: 0 };
+
 export class App {
-  #state: State = { name: "loading", done: 0, total: 0 };
-  #listeners = new Set<(state: State) => void>();
+  #state = LOADING;
   #client: Client | undefined;
   readonly #load: Load;
   readonly #spawn: () => Client;
+  readonly #onChange: (state: State) => void;
 
-  /** `spawn` gives a client on a new worker: one per load (docs/decisions/0052-only-find-slot-fallible.md). */
-  constructor(load: Load, spawn: () => Client) {
+  /** `spawn` gives a client on a new worker: one per load (docs/decisions/0052-only-find-slot-fallible.md).
+   * `onChange` sees every change of state: the view. */
+  constructor(load: Load, spawn: () => Client, onChange: (state: State) => void) {
     this.#load = load;
     this.#spawn = spawn;
+    this.#onChange = onChange;
   }
 
   get state(): State {
     return this.#state;
   }
 
-  /** Calls `listener` on every change of state; returns its unsubscribe. */
-  subscribe(listener: (state: State) => void): () => void {
-    this.#listeners.add(listener);
-    return () => this.#listeners.delete(listener);
-  }
-
   #set(state: State) {
     this.#state = state;
-    for (const listener of this.#listeners) listener(state);
+    this.#onChange(state);
   }
 
   /** Loads the edition in a new worker, the last one terminated: at start, and the error screen's
@@ -55,7 +54,7 @@ export class App {
     const client = (this.#client = this.#spawn());
     /** Whether a later load has replaced this one, whose replies are then dropped. */
     const replaced = () => client !== this.#client;
-    this.#set({ name: "loading", done: 0, total: 0 });
+    this.#set(LOADING);
     try {
       const loaded = await client.load(this.#load, (done, total) => {
         if (!replaced()) this.#set({ name: "loading", done, total });

@@ -3,12 +3,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import { STORE } from "../src/engine/cache";
 import { golden, tinySha256 } from "../src/engine/fixtures";
-import { r2Path } from "../src/engine/load";
+import { ggufKey, r2Path } from "../src/engine/load";
 import { withEngine } from "./engine";
 
 /** The app on the tiny model, from the local R2 (./setup.ts), at the golden cap. */
 const TINY = `/?gguf=${tinySha256}&cap=${golden.cap}`;
-const TINY_PATH = r2Path(`dev/${tinySha256}.gguf`);
+const TINY_PATH = r2Path(ggufKey("dev", tinySha256));
 
 /** The size of the page's kept copy of `path`, or null. */
 const kept = (page: Page, path: string) =>

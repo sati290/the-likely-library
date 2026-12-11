@@ -14,7 +14,6 @@ if (import.meta.env.MODE === "engine") {
   if (query.has("cap")) load.cap = Number(query.get("cap"));
 }
 
-const app = new App(load, EngineClient.spawn);
-app.subscribe(view(document, load));
+const app = new App(load, EngineClient.spawn, view(document, load));
 document.getElementById("retry")!.addEventListener("click", () => void app.load());
 void app.load();

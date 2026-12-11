@@ -30,12 +30,15 @@ function fake() {
 /** An app on fake clients, each new one in `clients`, and every state it went through. */
 function app() {
   const clients: ReturnType<typeof fake>[] = [];
-  const a = new App(LOAD, () => {
-    clients.push(fake());
-    return clients.at(-1)! as unknown as Client;
-  });
   const states: State[] = [];
-  a.subscribe((s) => states.push(s));
+  const a = new App(
+    LOAD,
+    () => {
+      clients.push(fake());
+      return clients.at(-1)! as unknown as Client;
+    },
+    (s) => states.push(s),
+  );
   return { app: a, clients, states };
 }
 

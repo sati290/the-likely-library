@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { EngineClient, type WorkerPort } from "./client";
 import { WorkerError, type Outcome } from "./protocol";
 import { serve, type Port } from "./serve";
-import { golden, hex8, TEXT, tiny, tinySha256 as sha256 } from "./fixtures";
+import { chunked, golden, hex8, TEXT, tiny, tinySha256 as sha256 } from "./fixtures";
 import type { Engine } from "./load";
 import { instance, withEngine } from "./testing";
 const LOAD = { edition: "test", engine: "dev", gguf: sha256, cap: golden.cap };
@@ -33,14 +33,7 @@ async function worker(
     fetch: async (path) => {
       const file = files[path];
       if (!file) return new Response(null, { status: 404, statusText: "Not Found" });
-      let at = 0;
-      const body = new ReadableStream<Uint8Array>({
-        pull(c) {
-          if (at < file.length) c.enqueue(file.slice(at, (at += 10_000)));
-          else c.close();
-        },
-      });
-      return new Response(body, { headers: { "Content-Length": String(file.length) } });
+      return chunked(file);
     },
     forget: async (path) => void forgotten.push(path),
   });

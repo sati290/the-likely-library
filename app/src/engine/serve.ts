@@ -3,7 +3,7 @@
 // (docs/decisions/0049-find-slot-on-demand.md): the decoder made at load, find's encoder made on
 // the first find and kept. Only find's slot may fail for want of memory and leave the worker
 // working; a trap anywhere else kills it (docs/decisions/0052-only-find-slot-fallible.md).
-import { r2Path, type Engine } from "./load";
+import { ggufKey, r2Path, type Engine } from "./load";
 import type { Decoder, Encoder, Model } from "./likely_wasm";
 import { WorkerError, type Job, type Outcome, type Progress, type Reply, type Request } from "./protocol";
 
@@ -31,9 +31,6 @@ const FIND_STEP = 16;
 function trapped(e: Error): boolean {
   return e instanceof WebAssembly.RuntimeError || e instanceof RangeError || e.name === "InternalError";
 }
-
-/** The R2 key of a load's GGUF. */
-const ggufKey = ({ edition, gguf }: { edition: string; gguf: string }) => `${edition}/${gguf}.gguf`;
 
 /** Lets messages in, so a `stop` is seen between tokens: a task of its own, which a MessageChannel
  * gives without setTimeout's clamp. */
@@ -112,18 +109,21 @@ export function serve(port: Port, sources: Sources): void {
     // An instance never loads twice (docs/decisions/0052-only-find-slot-fallible.md).
     if (loading) throw new WorkerError("State", "this worker has tried a load already");
     loading = true;
+    const key = ggufKey(job.edition, job.gguf);
     try {
-      return await loadFile(job, progress);
+      return await loadFile(job, key, progress);
     } catch (error) {
       // A kept copy would fail the same way again: the retry downloads it afresh.
-      if (error instanceof Error && error.name === "File") await sources.forget(r2Path(ggufKey(job)));
+      if (error instanceof Error && error.name === "File") await sources.forget(r2Path(key));
       throw error;
     }
   }
 
-  async function loadFile(job: Extract<Job, { type: "load" }>, progress: (reply: Progress) => void): Promise<Outcome> {
-    const { edition, engine: hash, gguf, cap } = job;
-    const key = ggufKey(job);
+  async function loadFile(
+    { edition, engine: hash, gguf, cap }: Extract<Job, { type: "load" }>,
+    key: string,
+    progress: (reply: Progress) => void,
+  ): Promise<Outcome> {
     const download = sources.fetch(r2Path(key)).catch((error: unknown) => {
       throw new WorkerError("Download", `${key}: ${String(error)}`);
     });

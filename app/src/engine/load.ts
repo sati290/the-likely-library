@@ -5,6 +5,9 @@
 /** The glue's module, typed by the `.d.ts` wasm-bindgen wrote with it (tools/engine.py). */
 export type Engine = typeof import("./likely_wasm");
 
+/** The R2 key of an edition's GGUF, by its SHA-256. */
+export const ggufKey = (edition: string, gguf: string): string => `${edition}/${gguf}.gguf`;
+
 /** The `/w/` path of an R2 key. */
 export const r2Path = (key: string): string => `/w/${key.split("/").map(encodeURIComponent).join("/")}`;
 

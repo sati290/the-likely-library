@@ -3,7 +3,7 @@
 // app (main.ts) opens and finds; and a probe of R2 under /w/.
 import edition from "virtual:edition";
 import { EngineClient } from "./engine/client";
-import { r2Path } from "./engine/load";
+import { ggufKey, r2Path } from "./engine/load";
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 /** A submitted form's field. */
@@ -16,7 +16,7 @@ byId<HTMLOutputElement>("engine").value = edition.engine
   : "not built: python tools/engine.py build";
 // The edition's GGUF, unless the tests load another (the tiny model, as a dev GGUF).
 byId<HTMLFormElement>("load").querySelector("input")!.value = edition.gguf;
-byId<HTMLFormElement>("probe").querySelector("input")!.value = `${edition.name}/${edition.gguf}.gguf`;
+byId<HTMLFormElement>("probe").querySelector("input")!.value = ggufKey(edition.name, edition.gguf);
 
 const status = byId<HTMLOutputElement>("status");
 const text = byId("text");

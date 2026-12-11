@@ -3,16 +3,20 @@
 // in `vite dev` on a cut edition, /w/ comes from the deployed site instead (site-proxy.ts).
 import { cloudflare } from "@cloudflare/vite-plugin";
 import { defineConfig } from "vite";
-import { edition } from "./edition.ts";
+import { edition, ENGINE_MODE } from "./edition.ts";
 import { siteProxy } from "./site-proxy.ts";
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [siteProxy(), cloudflare(), edition()],
   // The engine's Web Worker as a module, as in dev: it imports the engine's glue at runtime.
   worker: { format: "es" },
-  // The app, and the skeleton page that e2e/skeleton.spec.ts drives until the app opens and finds.
-  // The client's only: the Worker's build has its own input.
-  environments: { client: { build: { rolldownOptions: { input: ["index.html", "skeleton.html"] } } } },
+  // The app, and in mode engine the skeleton page that e2e/skeleton.spec.ts drives until the app
+  // opens and finds. The client's only: the Worker's build has its own input.
+  environments: {
+    client: {
+      build: { rolldownOptions: { input: mode === ENGINE_MODE ? ["index.html", "skeleton.html"] : ["index.html"] } },
+    },
+  },
   server: {
     // The dev server's own modules don't get public/_headers (`vite preview` and production do),
     // so the same cross-origin isolation here.
@@ -21,4 +25,4 @@ export default defineConfig({
       "Cross-Origin-Embedder-Policy": "require-corp",
     },
   },
-});
+}));

@@ -2,8 +2,8 @@
 
 The site: the Worker (`worker/`), and the app (`index.html`, `src/`): a state machine
 (`src/app.ts`) over the engine's Web Worker (`src/engine/worker.ts`), drawn by a thin view
-(`src/view.ts`), unstyled for now. The skeleton page (`skeleton.html`, at `/skeleton`) drives the
-worker by hand for the Playwright tests, until the app opens and finds. The worker
+(`src/view.ts`), unstyled for now. The skeleton page (`skeleton.html`, at `/skeleton`, built in mode
+`engine` only) drives the worker by hand for the Playwright tests, until the app opens and finds. The worker
 protocol: [docs/architecture.md#contracts](../docs/architecture.md#contracts). What it serves and why:
 [docs/architecture.md#hosting](../docs/architecture.md#hosting). The Worker's config is
 `cloudflare.config.ts`. The buckets are set up by `tools/cloudflare.py`

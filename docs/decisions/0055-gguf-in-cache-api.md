@@ -7,7 +7,7 @@ Status: accepted (2026-12-11) · Topic: hosting · Supersedes: —
 store keeps it only once it has ended. A load reads a kept copy instead of the network. A copy that
 fails the load as `File` is deleted, so the retry downloads it again. Nothing is evicted by the app:
 every edition's GGUF stays until the browser clears it. If the Cache API is refused or fails to
-write, the load goes on without it.
+write (out of room, say), the load goes on without it.
 
 **Why:**
 - The GGUF is 145 MB: downloading it on every visit, reload and retry is the app's main cost to
@@ -19,8 +19,8 @@ write, the load goes on without it.
 - Written while it loads: one read of the network, no wait for the copy before the load starts.
   The download is split by hand, not with `tee`, so a stopped load cancels it rather than
   finishing it for the store.
-- Kept in the worker, behind the worker protocol's `Sources`: the protocol and its tests don't
-  change.
+- Kept in the worker, behind the worker protocol's `Sources` (`fetch`, and `forget` for a file
+  that failed as `File`): the protocol's messages don't change.
 - Nothing evicted: editions change rarely, so old copies are few, and the browser already clears
   an origin's storage under pressure. Evicting would need the app to decide which GGUFs are still
   wanted, which a later site serving more than one edition would have to undo.

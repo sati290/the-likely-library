@@ -38,33 +38,48 @@ export function cached(
   };
 }
 
-/** Two streams of `body`'s chunks: the first is read, the second follows it. Unlike `tee`, the
- * first's cancel cancels the download and errors the second, so a stopped load leaves no entry
- * (`put` stores a body only once it has ended). */
+/** Two streams of `body`'s chunks: the first is read, the second follows it, at most a few chunks
+ * behind. Unlike `tee`, the first's cancel cancels the download and errors the second, so a stopped
+ * load leaves no entry (`put` stores a body only once it has ended); and the second's cancel (a
+ * store that failed to write) leaves the first going on alone. */
 function split(body: ReadableStream<Uint8Array>): [ReadableStream<Uint8Array>, ReadableStream<Uint8Array>] {
   const reader = body.getReader();
   let copy!: ReadableStreamDefaultController<Uint8Array>;
-  const second = new ReadableStream<Uint8Array>({ start: (c) => void (copy = c) });
+  let dropped = false;
+  /** Wakes a read of the first waiting for the second to catch up. */
+  let wake = () => {};
+  const second = new ReadableStream<Uint8Array>(
+    {
+      start: (c) => void (copy = c),
+      pull: () => wake(),
+      cancel: () => {
+        dropped = true;
+        wake();
+      },
+    },
+    { highWaterMark: 4 },
+  );
   const first = new ReadableStream<Uint8Array>({
     async pull(c) {
+      while (!dropped && (copy.desiredSize ?? 1) <= 0) await new Promise<void>((resolve) => (wake = resolve));
       let chunk: ReadableStreamReadResult<Uint8Array>;
       try {
         chunk = await reader.read();
       } catch (error) {
-        copy.error(error);
+        if (!dropped) copy.error(error);
         throw error;
       }
       if (chunk.done) {
-        copy.close();
+        if (!dropped) copy.close();
         c.close();
       } else {
         // The same bytes to both: the loader copies a chunk in, and nothing transfers it.
-        copy.enqueue(chunk.value);
+        if (!dropped) copy.enqueue(chunk.value);
         c.enqueue(chunk.value);
       }
     },
     cancel(reason) {
-      copy.error(reason);
+      if (!dropped) copy.error(reason);
       return reader.cancel(reason);
     },
   });
