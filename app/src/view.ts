@@ -1,36 +1,29 @@
-// The bare app's view: plain elements, browser defaults, a section of index.html per state of
-// ./app.ts. Phase 5 replaces it with docs/ui/'s screens; the state machine stays.
+// The app's view: index.html's elements per state of ./app.ts. The boot screen (`loading`,
+// `error`) is docs/ui/'s; the reading states are still the bare app's plain sections, until Phase 5
+// gives them docs/ui/'s screens. The state machine stays.
 import { isPanel, type App, type Load, type State } from "./app";
+import { failure, megabytes, meter } from "./boot";
 import { hex8 } from "./engine/protocol";
 import { command } from "./keys";
-
-/** What to do about a failure, by the worker protocol's error name. */
-const ADVICE: Record<string, string> = {
-  Download: "A file didn't download. Check the connection, then retry.",
-  File: "The weights weren't the file they should be; any copy kept was dropped. Retry downloads them again.",
-  Memory: "The browser couldn't give the engine enough memory. Close other tabs, then retry.",
-};
-const RETRY = "The engine stopped. Retry starts it again.";
-
-const MB = 1_000_000;
 
 /** The element `id` of `doc`. */
 const elementOf = (doc: Document) => <T extends HTMLElement>(id: string) => doc.getElementById(id) as T;
 
-/** Fills in what `load` loads and returns a function that draws a state. */
-export function view(doc: Document, load: Load): (state: State) => void {
+/** Fills in what `load` loads, `model` the GGUF's name, and returns a function that draws a state. */
+export function view(doc: Document, load: Load, model: string): (state: State) => void {
   const byId = elementOf(doc);
   const text = (id: string, value: string) => (byId(id).textContent = value);
   const enable = (id: string, on: boolean) => (byId<HTMLButtonElement>(id).disabled = !on);
 
   text("edition", load.edition);
   text("selftest-edition", load.edition);
-  text("gguf", load.gguf);
-  text("engine", load.engine ? `${load.edition}/${load.engine}` : "not built: python tools/engine.py build");
+  text("model", model.toUpperCase());
+  text("gguf", load.gguf.slice(0, 8));
+  text("engine", load.engine ? `WASM, 1 THREAD, ${load.engine.slice(0, 8)}` : "NOT BUILT: python tools/engine.py build");
 
   return (state) => {
     const reading = state.name !== "loading" && state.name !== "error";
-    byId("boot").hidden = reading;
+    doc.body.classList.toggle("crt-boot", !reading);
     byId("loading").hidden = state.name !== "loading";
     byId("error").hidden = state.name !== "error";
     byId("library").hidden = !reading;
@@ -40,18 +33,22 @@ export function view(doc: Document, load: Load): (state: State) => void {
     byId("document").hidden = !reading || state.name === "home" || isPanel(state.name);
 
     switch (state.name) {
-      case "loading": {
-        const progress = byId<HTMLProgressElement>("progress");
-        // Indeterminate until the download's length is known.
-        if (state.total) [progress.max, progress.value] = [state.total, state.done];
-        else progress.removeAttribute("value");
-        text("bytes", state.total ? `${(state.done / MB).toFixed(1)} of ${(state.total / MB).toFixed(1)} MB` : "");
+      case "loading":
+        // The meters' widths: docs/ui/reference.html's, desktop and mobile.
+        text("meter", meter(state.done, state.total, 40));
+        text("meter-m", meter(state.done, state.total, 16));
+        text("bytes", megabytes(state.done, state.total));
+        return;
+      case "error": {
+        const { step, headline, advice } = failure(state.error.name);
+        text("step", step);
+        text("headline", headline);
+        text("advice", advice);
+        text("failure", `${state.error.name}: ${state.error.message}`);
+        // Enter retries.
+        byId("retry").focus();
         return;
       }
-      case "error":
-        text("advice", ADVICE[state.error.name] ?? RETRY);
-        text("failure", `${state.error.name}: ${state.error.message}`);
-        return;
     }
 
     text("notice", state.notice ?? "");

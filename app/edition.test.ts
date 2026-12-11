@@ -30,13 +30,13 @@ describe("editionName", () => {
 
 describe("readEdition", () => {
   it("takes dev's engine from the current build", () => {
-    expect(readEdition("dev", record("dev"), HASH)).toEqual({ name: "dev", engine: HASH, gguf: Q8_0 });
+    expect(readEdition("dev", record("dev"), HASH)).toEqual({ name: "dev", model: "SmolLM2-135M-Q8_0", engine: HASH, gguf: Q8_0 });
     expect(readEdition("dev", record("dev")).engine).toBe("");
   });
 
   it("takes any other edition's engine from its record", () => {
     const cut = `${UNCUT}\n[engine]\nsha256 = "${HASH}"\ncommit = "c"\n`;
-    expect(readEdition("x", cut, "ignored")).toEqual({ name: "x", engine: HASH, gguf: Q8_0 });
+    expect(readEdition("x", cut, "ignored")).toEqual({ name: "x", model: "a", engine: HASH, gguf: Q8_0 });
     expect(readEdition("v1-rc1", record("v1-rc1")).engine).toMatch(/^[0-9a-f]{64}$/);
   });
 

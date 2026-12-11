@@ -1,23 +1,37 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>The Likely Library</title>
-<h1>The Likely Library</h1>
-<!-- The bare app: sections shown by state (src/app.ts), by src/view.ts; no CSS yet. -->
-<section id="boot">
-  <p>Edition <output id="edition"></output></p>
-  <p>Weights <output id="gguf"></output></p>
-  <p>Engine <output id="engine"></output></p>
-</section>
-<section id="loading" hidden>
-  <p>Loading <progress id="progress"></progress> <output id="bytes"></output></p>
-</section>
-<section id="error" hidden>
-  <h2>The library couldn't start</h2>
-  <p id="advice"></p>
-  <pre id="failure"></pre>
-  <button id="retry">Retry</button>
-</section>
+<!-- Until the reading states get docs/ui/'s screens (Phase 5), the bare sections scroll in the screen. -->
+<style>#library { flex: 1; min-height: 0; overflow: auto; } #library pre { font: inherit; white-space: pre-wrap; }</style>
+<!-- docs/ui/README.md: the settings on the root, the screen's parts by state (src/app.ts), drawn by
+     src/view.ts. -->
+<body class="crt crt-boot" data-phos="amber" data-font="vt" data-fx="glow scan curve surprisal">
+<div class="crt-page">
+<aside class="crt-band crt-band-left"></aside>
+<div class="crt-monitor"><div class="crt-screen"><div class="crt-tty">
+<!-- The boot screen: whitespace is the layout. -->
+<div class="crt-boot-screen" id="boot"><span class="inv">THE LIKELY LIBRARY</span>  <span class="dim">EDITION</span> <span id="edition"></span>
+
+<span class="dim">MODEL     </span><span id="model"></span>
+<span class="dim">WEIGHTS   </span><span id="gguf"></span>
+<span class="dim">ENGINE    </span><span id="engine"></span>
+
+<span id="loading"><span class="dim">FETCHING WEIGHTS</span>
+<span class="crt-meter only-d" id="meter"></span><span class="crt-meter only-m" id="meter-m"></span>  <span id="bytes"></span>
+
+<span class="dim">Downloaded once, then kept by the browser.</span>
+</span><span id="error" hidden><span class="dim" id="step"></span>  <span class="inv">FAILED</span>
+
+<span id="headline"></span>
+
+<span class="dim" id="failure"></span>
+
+<span id="advice"></span>
+
+<button class="crt-key" id="retry"><span class="inv">ENTER</span> RETRY</button>
+</span><span class="crt-cur"></span></div>
 <section id="library" hidden>
   <form id="open">
     <label>Address <input name="address" required autocomplete="off" spellcheck="false" size="60"></label>
@@ -65,4 +79,7 @@
     <button id="selftest-back">Back</button>
   </section>
 </section>
+</div></div></div>
+<aside class="crt-band crt-band-right"></aside>
+</div>
 <script type="module" src="/src/main.ts"></script>

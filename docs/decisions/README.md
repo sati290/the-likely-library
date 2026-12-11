@@ -73,3 +73,4 @@ the topic you're changing; architecture.md and the code link the ones that shape
 | [0058](0058-url-fragment-edition-address.md) | The URL is `#e=<edition>&a=<address>`, in the fragment, with no page | library | accepted |
 | [0059](0059-no-prefetch.md) | No prefetch: a page is retrieved when asked, shown as it arrives | hosting | accepted |
 | [0060](0060-self-test-in-the-open-documents-decoder.md) | The self-test decodes in the open document's decoder | hosting | accepted |
+| [0061](0061-fonts-bundled-from-fontsource.md) | Fonts bundled from Fontsource, served with the app | hosting | accepted |

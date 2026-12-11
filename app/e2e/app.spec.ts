@@ -1,4 +1,4 @@
-// The bare app (index.html) on the dev edition: the boot screen, the load into a new worker, the
+// The app (index.html) on the dev edition: the boot screen, the load into a new worker, the
 // GGUF kept in the Cache API (src/engine/cache.ts), the error screen's retry, and reading: the
 // golden documents, a random one, find, the self-test; the URL, back/forward and the keys.
 import { expect, test, type Page } from "@playwright/test";
@@ -35,7 +35,7 @@ test("the page is cross-origin isolated and shows the edition it loads", async (
   await page.goto("/");
   expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
   await expect(page.locator("#edition")).toHaveText("dev");
-  await expect(page.locator("#engine")).toHaveText(withEngine ? /^dev\/[0-9a-f]{64}$/ : /^not built/);
+  await expect(page.locator("#engine")).toHaveText(withEngine ? /^WASM, 1 THREAD, [0-9a-f]{8}$/ : /^NOT BUILT/);
 });
 
 test("a failed load goes to the error screen, and retries", async ({ page }) => {

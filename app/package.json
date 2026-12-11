@@ -15,6 +15,7 @@
   "devDependencies": {
     "@cloudflare/vite-plugin": "2.0.1",
     "@cloudflare/vitest-plugin": "1.11.1",
+    "@fontsource/vt323": "5.3.1",
     "@playwright/test": "1.65.2",
     "@types/node": "24.19.4",
     "cf": "1.0.0",

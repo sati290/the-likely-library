@@ -1,9 +1,12 @@
-// The bare app (index.html): the state machine (./app.ts) on the engine's Web Worker, drawn by
+// The app (index.html): the state machine (./app.ts) on the engine's Web Worker, drawn by
 // ./view.ts. It loads the build's edition (virtual:edition, edition.ts) as soon as it opens, and
 // opens the address in the URL (./url.ts), which follows the document open.
+import "@fontsource/vt323";
 import edition from "virtual:edition";
 import { App, type Load, type State } from "./app";
+import "./crt.css";
 import { EngineClient } from "./engine/client";
+import { watchLayout } from "./layout";
 import { format, parse, route } from "./url";
 import { controls, view } from "./view";
 
@@ -17,7 +20,8 @@ if (import.meta.env.MODE === "engine") {
   if (cap > 0) load.cap = cap;
 }
 
-const draw = view(document, load);
+watchLayout(document.body);
+const draw = view(document, load, edition.model);
 /** The state to draw at the next frame: tokens come faster than frames. */
 let pending: State | undefined;
 /** The address of the document last shown, to tell a newly opened one. */

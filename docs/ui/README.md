@@ -42,7 +42,8 @@ changes them (a settings screen, F-key) is not designed yet.
 - Each font sets `--font-scale` (font size ÷ row height). The values are tuned so all three fonts fit
   about the same number of columns.
 - `flicker` and the cursor blink stop under `prefers-reduced-motion`.
-- The fonts come from Google Fonts in the mock. The app should bundle them.
+- The fonts come from Google Fonts in the mock. The app bundles them
+  ([0061](../decisions/0061-fonts-bundled-from-fontsource.md)).
 
 ## Page layout
 
