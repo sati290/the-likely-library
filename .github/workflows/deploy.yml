@@ -26,6 +26,9 @@ defaults:
 
 jobs:
   deploy:
+    # Main only, also when run by hand from another branch: the production environment's branch
+    # rule says the same, but that lives outside the repo.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment:
       name: production

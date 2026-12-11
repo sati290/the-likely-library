@@ -6,6 +6,8 @@ import { siteUrl } from "./site";
 
 export default defineConfig({
   testDir: "e2e/deployed",
+  // A test.only left in would quietly skip the rest of the smoke test after a deploy.
+  forbidOnly: !!process.env.CI,
   reporter: "list",
   use: { baseURL: siteUrl() },
   // The tests share nothing, and each waits on the network.
