@@ -43,7 +43,10 @@ test.describe("on the dev engine", () => {
     await expect.poll(() => kept(page, TINY_PATH)).toBeGreaterThan(0);
   });
 
-  test("a kept copy that fails its hash is dropped, and the retry downloads it", async ({ page }) => {
+  test("a kept copy that fails its hash is dropped, and the retry downloads it", async ({ page, browserName }) => {
+    // Playwright's WebKit loses the store across a reload (CI found it empty after one, with no
+    // load having failed), so the kept copy never reaches the worker. Safari is checked by hand.
+    test.skip(browserName === "webkit", "Playwright's WebKit doesn't keep the Cache API across a reload");
     await page.goto(TINY);
     await expect(page.locator("#cap")).toBeVisible();
     await expect.poll(() => kept(page, TINY_PATH)).toBeGreaterThan(0);
