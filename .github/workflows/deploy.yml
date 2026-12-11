@@ -8,6 +8,7 @@ on:
     branches: [main]
     paths:
       - "app/**"
+      - "!app/**/*.md"
       - "editions/**"
       - ".github/workflows/deploy.yml"
   workflow_dispatch:
@@ -18,7 +19,6 @@ permissions:
 # One deploy at a time, and none cancelled halfway: a later one waits.
 concurrency:
   group: ${{ github.workflow }}
-  cancel-in-progress: false
 
 defaults:
   run:
@@ -27,7 +27,6 @@ defaults:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    # Holds the Cloudflare token and the site's URL; deploys from main only.
     environment:
       name: production
       url: ${{ vars.LIKELY_SITE_URL }}

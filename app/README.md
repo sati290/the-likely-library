@@ -39,13 +39,12 @@ engine built ([below](#the-engine)); the rest run. CI always builds it, and ther
 
 ### Deploying
 
-From CI (`.github/workflows/deploy.yml`), to the Worker's `workers.dev` URL until the site has its
-domain: on a push to main that changes `app/` or `editions/`, or by hand from the Actions tab
-(*deploy*, *Run workflow*). It runs `npm run deploy`, then the smoke test, `npm run e2e:deployed`.
+From CI (`.github/workflows/deploy.yml`) on pushes to main, or by hand from the Actions tab
+(*deploy*, *Run workflow*), to the Worker's `workers.dev` URL until the site has its domain.
 Its settings are in the repository's `production` environment, which deploys main only: the
 secrets `CLOUDFLARE_API_TOKEN` (an account token with Workers Scripts: Edit and Workers R2
 Storage: Read) and `CLOUDFLARE_ACCOUNT_ID`, and the variable `LIKELY_SITE_URL`. The same two
-commands work locally, from a clean main, after `npx cf auth login`.
+commands work locally, from a clean main.
 
 The URL stays out of the repo, as R2's does
 ([0029](../docs/decisions/0029-r2-url-out-of-repo.md)). The smoke test reads the site's URL from `LIKELY_SITE_URL`, in the
