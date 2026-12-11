@@ -1,8 +1,9 @@
-// The bare app's view: plain elements, browser defaults, one section of index.html per state of
+// The bare app's view: plain elements, browser defaults, a section of index.html per state of
 // ./app.ts. Phase 5 replaces it with docs/ui/'s screens; the state machine stays.
-import type { Load, State } from "./app";
+import type { App, Load, State } from "./app";
+import { hex8 } from "./engine/protocol";
 
-/** What to do about a failed load, by the worker protocol's error name. */
+/** What to do about a failure, by the worker protocol's error name. */
 const ADVICE: Record<string, string> = {
   Download: "A file didn't download. Check the connection, then retry.",
   File: "The weights weren't the file they should be; any copy kept was dropped. Retry downloads them again.",
@@ -12,20 +13,29 @@ const RETRY = "The engine stopped. Retry starts it again.";
 
 const MB = 1_000_000;
 
+/** The element `id` of `doc`. */
+const elementOf = (doc: Document) => <T extends HTMLElement>(id: string) => doc.getElementById(id) as T;
+
 /** Fills in what `load` loads and returns a function that draws a state. */
 export function view(doc: Document, load: Load): (state: State) => void {
-  const byId = <T extends HTMLElement>(id: string) => doc.getElementById(id) as T;
+  const byId = elementOf(doc);
   const text = (id: string, value: string) => (byId(id).textContent = value);
+  const enable = (id: string, on: boolean) => (byId<HTMLButtonElement>(id).disabled = !on);
 
   text("edition", load.edition);
   text("gguf", load.gguf);
   text("engine", load.engine ? `${load.edition}/${load.engine}` : "not built: python tools/engine.py build");
 
-  const sections = ["loading", "error", "home"] as const;
   return (state) => {
-    for (const name of sections) byId(name).hidden = name !== state.name;
-    // The boot screen: the edition's parts, while it loads or if it failed to.
-    byId("boot").hidden = state.name === "home";
+    const reading = state.name !== "loading" && state.name !== "error";
+    byId("boot").hidden = reading;
+    byId("loading").hidden = state.name !== "loading";
+    byId("error").hidden = state.name !== "error";
+    byId("library").hidden = !reading;
+    byId("home").hidden = state.name !== "home";
+    byId("find").hidden = state.name !== "find";
+    byId("document").hidden = !reading || state.name === "home" || state.name === "find";
+
     switch (state.name) {
       case "loading": {
         const progress = byId<HTMLProgressElement>("progress");
@@ -33,15 +43,89 @@ export function view(doc: Document, load: Load): (state: State) => void {
         if (state.total) [progress.max, progress.value] = [state.total, state.done];
         else progress.removeAttribute("value");
         text("bytes", state.total ? `${(state.done / MB).toFixed(1)} of ${(state.total / MB).toFixed(1)} MB` : "");
-        break;
+        return;
       }
       case "error":
         text("advice", ADVICE[state.error.name] ?? RETRY);
         text("failure", `${state.error.name}: ${state.error.message}`);
-        break;
+        return;
+    }
+
+    text("notice", state.notice ?? "");
+    text("find-off", state.findOff ? `Find is off: ${state.findOff}` : "");
+    enable("find-submit", !state.findOff);
+    switch (state.name) {
       case "home":
         text("cap", state.cap.toLocaleString("en"));
         break;
+      case "find": {
+        const { found } = state;
+        const steps = state.total ? `, step ${state.done} of ${state.total}` : "";
+        text(
+          "find-status",
+          state.finding
+            ? `Finding${steps}`
+            : found
+              ? `Found: ${found.tokens} tokens${found.dropped ? ", some bytes dropped" : ""}`
+              : "",
+        );
+        text("found", found?.address ?? "");
+        enable("open-found", Boolean(found));
+        enable("find-stop", state.finding);
+        break;
+      }
+      default: {
+        const { page } = state;
+        const where = `Page ${page.page} of ${page.pages}, ${page.tokens} tokens, address ${page.address.length} characters`;
+        text(
+          "status",
+          {
+            retrieving: `Retrieving page ${page.page}, ${page.tokens} tokens`,
+            page: where,
+            stopped: `${where}: stopped, Next carries on`,
+            end: `${where}: end of text`,
+            limit: `${where}: token limit`,
+          }[state.name],
+        );
+        text("text", page.text);
+        text(
+          "ending",
+          state.name === "end"
+            ? `End of text. Shortest address ${state.shortest}, fingerprint ${hex8(state.fingerprint)}`
+            : state.name === "limit"
+              ? `Token limit: documents stop at ${state.cap.toLocaleString("en")} tokens. Fingerprint ${hex8(state.fingerprint)}`
+              : "",
+        );
+        enable("prev", state.name !== "retrieving" && page.page > 1);
+        // End and limit are only ever the last page.
+        enable("next", state.name === "page" || state.name === "stopped");
+        enable("stop", state.name === "retrieving");
+      }
     }
   };
+}
+
+/** Wires index.html's controls to `app`. */
+export function controls(doc: Document, app: App): void {
+  const byId = elementOf(doc);
+  const on = (id: string, f: () => void) => byId(id).addEventListener("click", f);
+  const submit = (id: string, field: string, f: (value: string) => void) =>
+    byId<HTMLFormElement>(id).addEventListener("submit", (event) => {
+      event.preventDefault();
+      f(String(new FormData(event.target as HTMLFormElement).get(field)));
+    });
+
+  on("retry", () => void app.load());
+  submit("open", "address", (address) => void app.open(address.trim()));
+  on("random", () => void app.random());
+  submit("find-form", "text", (text) => void app.find(text));
+  on("prev", () => app.prev());
+  on("next", () => void app.next());
+  on("stop", () => app.stop());
+  on("find-stop", () => app.stop());
+  on("back", () => app.back());
+  on("open-found", () => {
+    const state = app.state;
+    if (state.name === "find" && state.found) void app.open(state.found.address);
+  });
 }

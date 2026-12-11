@@ -12,6 +12,9 @@ export type Job =
   | { type: "load"; edition: string; engine: string; gguf: string; cap?: number }
   /** Starts the document at `address`, dropping the open one. */
   | { type: "open"; address: string }
+  /** Starts a random document, dropping the open one: the address of 2,048 random bits
+   * (docs/decisions/0056-random-job.md). */
+  | { type: "random" }
   /** Decodes up to `count` more tokens of the open document, one `token` reply each. */
   | { type: "next"; count: number }
   /** Finds `text`'s address, in find's own slot: the open document stays as it is. Progress in
@@ -30,7 +33,8 @@ export type Progress =
 /** How a job ended. */
 export type Outcome =
   | { type: "loaded"; sha256: string; cap: number }
-  | { type: "opened" }
+  /** The document at `address` is open: the job's, or the random one's. */
+  | { type: "opened"; address: string }
   /** `count` tokens decoded, and the document goes on. */
   | { type: "paused"; tokens: number }
   /** The document has ended (its last token was the job's last `token`). */
@@ -44,6 +48,12 @@ export type Outcome =
   | { type: "failed"; name: string; message: string };
 
 export type Reply = (Progress | Outcome) & { id: number };
+
+/** `thrown` as an `Error`, for its name and message. */
+export const errorOf = (thrown: unknown): Error => (thrown instanceof Error ? thrown : new Error(String(thrown)));
+
+/** A coder fingerprint, as 8 hex digits, as golden.json writes it. */
+export const hex8 = (fingerprint: number): string => fingerprint.toString(16).padStart(8, "0");
 
 /** A failed job, named as `failed` says: thrown in the worker, rejected with in the app. */
 export class WorkerError extends Error {

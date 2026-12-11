@@ -5,7 +5,7 @@
 // working; a trap anywhere else kills it (docs/decisions/0052-only-find-slot-fallible.md).
 import { ggufKey, r2Path, type Engine } from "./load";
 import type { Decoder, Encoder, Loader, Model } from "./likely_wasm";
-import { WorkerError, type Job, type Outcome, type Progress, type Reply, type Request } from "./protocol";
+import { errorOf, WorkerError, type Job, type Outcome, type Progress, type Reply, type Request } from "./protocol";
 
 /** Where the worker talks: its own global scope, or a MessagePort in tests. */
 export interface Port {
@@ -23,6 +23,10 @@ export interface Sources {
 
 /** Tokens coded per find step: the encoder's batch (docs/research/batched-prefill.md). */
 const FIND_STEP = 16;
+
+/** Random bytes in a random document's address: 2,048 bits, 410 base32 characters
+ * (docs/decisions/0056-random-job.md). */
+const RANDOM_BYTES = 256;
 
 /** Whether `e` leaves the engine's instance unusable: a trap (`WebAssembly.RuntimeError`: an abort,
  * say a failed allocation outside find's slot), or a stack overflow, which leaves the instance's
@@ -47,6 +51,7 @@ function yieldTask(): Promise<void> {
 
 /** Serves the worker protocol on `port`. */
 export function serve(port: Port, sources: Sources): void {
+  let engine: Engine | undefined;
   let model: Model | undefined;
   let decoder: Decoder | undefined;
   let encoder: Encoder | undefined;
@@ -83,7 +88,7 @@ export function serve(port: Port, sources: Sources): void {
         if (trap) throw trap;
         outcome = await run(job, progress);
       } catch (thrown) {
-        let e = thrown instanceof Error ? thrown : new Error(String(thrown));
+        let e = errorOf(thrown);
         if (trapped(e)) e = trap = new WorkerError("Trap", `the engine trapped: ${e.name}: ${e.message}`);
         outcome = { type: "failed", name: e.name, message: e.message };
       }
@@ -98,6 +103,8 @@ export function serve(port: Port, sources: Sources): void {
         return load(job, progress);
       case "open":
         return open(job.address);
+      case "random":
+        return open(loaded().engine.addressFromBytes(crypto.getRandomValues(new Uint8Array(RANDOM_BYTES))));
       case "next":
         return next(job.count, progress);
       case "find":
@@ -181,7 +188,7 @@ export function serve(port: Port, sources: Sources): void {
         freeAfter(m);
         throw error;
       }
-      [model, decoder] = [m, d];
+      [engine, model, decoder] = [e, m, d];
       return { type: "loaded", sha256: gguf, cap: d.cap() };
     } finally {
       if (!finishing) {
@@ -201,15 +208,15 @@ export function serve(port: Port, sources: Sources): void {
     }
   }
 
-  function loaded(): { model: Model; decoder: Decoder } {
-    if (!model || !decoder) throw new WorkerError("State", "no model loaded");
-    return { model, decoder };
+  function loaded(): { engine: Engine; model: Model; decoder: Decoder } {
+    if (!engine || !model || !decoder) throw new WorkerError("State", "no model loaded");
+    return { engine, model, decoder };
   }
 
   async function open(address: string): Promise<Outcome> {
     loaded().decoder.start(address);
     opened = true;
-    return { type: "opened" };
+    return { type: "opened", address };
   }
 
   async function next(count: number, progress: (reply: Progress, transfer: Transferable[]) => void): Promise<Outcome> {

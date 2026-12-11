@@ -21,8 +21,7 @@ export const golden = JSON.parse(
 };
 export const TEXT = "The library holds every text there is, and each one has an address of its own.";
 
-/** A coder fingerprint as golden.json writes it. */
-export const hex8 = (fingerprint: number) => fingerprint.toString(16).padStart(8, "0");
+export { hex8 } from "./protocol";
 
 /** A download of `file` in chunks of 10,000 bytes, with its Content-Length; `onCancel` sees it
  * cancelled. */

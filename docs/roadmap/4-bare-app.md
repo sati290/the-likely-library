@@ -24,20 +24,20 @@ prove the engine, the worker, the hosting and the app logic together before any 
   (`Download`, `File`, `Memory`, `Trap`), goes to an error screen whose retry spawns a new worker
   ([0052](../decisions/0052-only-find-slot-fallible.md)); shown as text. The GGUF is kept in the
   Cache API ([0055](../decisions/0055-gguf-in-cache-api.md)).
-- [ ] **A trap while reading** (`Trap` from open, next or find) goes to the same error screen. A
-  find failed as `Memory` turns find off for the session with a message; the open document goes
-  on.
-- [ ] Open an address, a random document (2,048 random bits from `crypto.getRandomValues`, a
-  410-character address), find a text and open its address; Prev / Next / Stop; end-of-text, and
-  the token limit. Then the skeleton page (`skeleton.html`) goes, its e2e moved onto the app. A token can hold part of a UTF-8 character, so the
-  byte stream goes through a streaming `TextDecoder`.
+- [x] **A trap while reading** (`Trap` from open, random, next or find) goes to the same error
+  screen, whose retry does again what failed
+  ([0057](../decisions/0057-retry-does-again-what-failed.md)). A find failed as `Memory` turns find
+  off for the session with a message; the open document goes on.
+- [x] Open an address, a random document (the worker's `random` job,
+  [0056](../decisions/0056-random-job.md)), find a text and open its address; Prev / Next / Stop;
+  end-of-text, and the token limit. The skeleton page is gone, its e2e moved onto the app.
 - [ ] **Pages and URL:** back/forward, keyboard keys, cuts on characters. Prefetch waits for
   Phase 5. The URL carries the edition: `e=dev` locally, `e=v1-rcN` deployed; Phase 6 makes it
   `v1`.
 - [ ] Per-token bits available to the page (a plain number or `title` is enough here).
 - [x] **App logic separate from the DOM:** a state machine (states as in
   [ui/README.md](../ui/README.md)) plus a thin view. Phase 5 swaps the view; the logic, tested with
-  Vitest, stays. So far `loading`, `error` and `home`; the next tasks add theirs.
+  Vitest, stays. All but `help` and `selftest` so far.
 - [ ] **Self-test**, last: the PoC's, at first. It encodes a fixed sample sentence, decodes its
   address, passes if the text and the shortest address come back, and shows the coder fingerprint
   to compare across browsers ([research/poc.md](../research/poc.md)). See To decide.

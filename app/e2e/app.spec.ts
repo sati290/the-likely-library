@@ -1,8 +1,9 @@
 // The bare app (index.html) on the dev edition: the boot screen, the load into a new worker, the
-// GGUF kept in the Cache API (src/engine/cache.ts), and the error screen's retry.
+// GGUF kept in the Cache API (src/engine/cache.ts), the error screen's retry, and reading: the
+// golden documents, a random one, find.
 import { expect, test, type Page } from "@playwright/test";
 import { STORE } from "../src/engine/cache";
-import { golden, tinySha256 } from "../src/engine/fixtures";
+import { golden, TEXT, tinySha256 } from "../src/engine/fixtures";
 import { ggufKey, r2Path } from "../src/engine/load";
 import { withEngine } from "./engine";
 
@@ -66,5 +67,36 @@ test.describe("on the dev engine", () => {
     await page.getByRole("button", { name: "Retry" }).click();
     await expect(page.locator("#cap")).toBeVisible();
     await expect.poll(() => kept(page, TINY_PATH)).toBe(size);
+  });
+
+  test("decodes the golden documents", async ({ page }) => {
+    await page.goto(TINY);
+    for (const g of golden.documents) {
+      await page.getByLabel("Address").fill(g.address);
+      await page.getByRole("button", { name: "Open", exact: true }).click();
+      await expect(page.locator("#ending")).toHaveText(new RegExp(`fingerprint ${g.fingerprint}$`, "i"));
+      await expect(page.locator("#status")).toHaveText(new RegExp(`, ${g.tokens} tokens, .*: ${g.end === "eot" ? "end of text" : "token limit"}$`));
+    }
+  });
+
+  test("finds a text, and opens what it found", async ({ page }) => {
+    await page.goto(TINY);
+    await page.getByLabel("Text").fill(TEXT);
+    await page.getByRole("button", { name: "Find" }).click();
+    await expect(page.locator("#find-status")).toHaveText(/^Found: /);
+    await page.getByRole("button", { name: "Open it" }).click();
+    await expect(page.locator("#ending")).toHaveText(/^End of text\. /);
+    await expect(page.locator("#text")).toHaveText(TEXT);
+  });
+
+  test("opens a random document, and says why a malformed address can't open", async ({ page }) => {
+    await page.goto(TINY);
+    await page.getByRole("button", { name: "Random" }).click();
+    await expect(page.locator("#status")).toHaveText(/^Page 1 of 1, \d+ tokens, address \d+ characters: /);
+    const text = await page.locator("#text").textContent();
+    await page.getByLabel("Address").fill("abc!");
+    await page.getByRole("button", { name: "Open", exact: true }).click();
+    await expect(page.locator("#notice")).toHaveText(/is not an address character/);
+    await expect(page.locator("#text")).toHaveText(text!);
   });
 });

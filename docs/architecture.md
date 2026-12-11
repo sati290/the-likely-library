@@ -52,11 +52,13 @@ flowchart LR
   (`likely-wasm`) is the same API one to one, its errors thrown as JS `Error`s named by kind; the
   app is typed by the `.d.ts` generated from it.
 - **Worker protocol** between the app and the Web Worker (`app/src/engine/protocol.ts`): jobs
-  `load`, `open`, `next(count)` and `find`, run one at a time in the order sent, each answered by
-  its progress or tokens and then one outcome; `stop` cancels the running job and the queue
-  ([0051](decisions/0051-worker-protocol.md)). The worker downloads the GGUF itself, keeps it in the
+  `load`, `open`, `random`, `next(count)` and `find`, run one at a time in the order sent, each
+  answered by its progress or tokens and then one outcome; `stop` cancels the running job and the
+  queue ([0051](decisions/0051-worker-protocol.md)). `random` opens the address of 2,048 random
+  bits, drawn in the worker ([0056](decisions/0056-random-job.md)). The worker downloads the GGUF itself, keeps it in the
   Cache API ([0055](decisions/0055-gguf-in-cache-api.md)), and checks its hash. A worker loads once; only a find short of memory leaves it working after a failure, and
-  otherwise the app shows an error and retries in a new one ([0052](decisions/0052-only-find-slot-fallible.md)).
+  otherwise the app shows an error and retries in a new one ([0052](decisions/0052-only-find-slot-fallible.md)),
+  then does again what failed ([0057](decisions/0057-retry-does-again-what-failed.md)).
 - **URL:** carries the edition and the address (Status: planned, [Phase 4](roadmap/4-bare-app.md)).
 - **Edition record** (`editions/<edition>.toml`): what an edition's weights are built from, and
   their hashes; for any edition but `dev`, also `[engine]`, its golden build's hash and commit,

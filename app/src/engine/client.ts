@@ -84,6 +84,11 @@ export class EngineClient {
     return this.#send<"opened">({ type: "open", address });
   }
 
+  /** Opens a random document, dropping the one open; `opened` gives its address. */
+  random() {
+    return this.#send<"opened">({ type: "random" });
+  }
+
   /** Up to `count` more tokens of the open document, each to `onToken`. */
   next(count: number, onToken: (bytes: Uint8Array, bits: number) => void) {
     return this.#send<"paused" | "ended">({ type: "next", count }, (r) => r.type === "token" && onToken(r.bytes, r.bits));
