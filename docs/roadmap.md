@@ -21,18 +21,13 @@ hosting, end to end, before the CRT look is touched.
 | 2 | [Engine core](architecture.md#components) | Native CLI that decodes and encodes, test vectors | Tests green natively | ✅ |
 | 2.5 | [Cloudflare skeleton](architecture.md#hosting) | Worker + R2 serving the 145 MB GGUF with the right headers | — | ✅ |
 | 3 | [WASM and worker](architecture.md#validation) | Engine in a Web Worker, bit-identical to native | **Cross-browser identical** | ✅ |
-| 4 | Bare app | Full loop in an unstyled page, deployed to Cloudflare | **Full loop works** | |
+| 4 | [Bare app](../app/README.md) | Full loop in an unstyled page, deployed to Cloudflare | **Full loop works** | ✅ |
 | 5 | App: design | The [ui/](ui/README.md) states on top of the bare app | — | |
 | 6 | Edition freeze | `v1` constants fixed, weights and engine in R2, vectors published | **Freeze** | |
 | 7 | App: the rest | Bands, settings, self-test entry, a11y, swipe | — | |
 | 8 | Launch | Public site | — | |
 | 9 | Deep links (maybe) | `&p=` links with a loading bar; very low priority | — | |
 | 10 | Rolling context | Documents past 4,096 tokens, every `v1` address unchanged | — | |
-
-## 4. Bare app (no CSS)
-
-The whole loop, unstyled and deployed: load, open, random, find, pages and URL, self-test, over a
-state machine Phase 5 keeps. Brief: [4-bare-app.md](roadmap/4-bare-app.md).
 
 ## 5. App: design
 

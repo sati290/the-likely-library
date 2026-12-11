@@ -1,6 +1,6 @@
 // The app's state machine (./app.ts) on fake clients: no worker, no engine, no DOM.
 import { describe, expect, it } from "vitest";
-import { App, PAGE, type Client, type Load, type State } from "./app";
+import { App, PAGE, SAMPLE, type Client, type Load, type State } from "./app";
 import { WorkerError, type Job, type Outcome } from "./engine/protocol";
 
 const LOAD: Load = { edition: "test", engine: "e".repeat(64), gguf: "g".repeat(64) };
@@ -96,7 +96,11 @@ async function reading(text = "x".repeat(PAGE), outcome: Outcome = { type: "paus
   return t;
 }
 
-const page = (n: number, pages: number, text: string, tokens: number) => ({ address: ADDRESS, page: n, pages, text, tokens });
+/** Page `n` of `pages`, its ASCII `text` sent a byte a token, at 1 bit each (`fake().tokens`). */
+const page = (n: number, pages: number, text: string, tokens: number) => {
+  const pieces = [...text].map((c) => ({ text: c, bits: 1 }));
+  return { address: ADDRESS, page: n, pages, text, pieces, bits: pieces.length, tokens };
+};
 
 describe("App: the load", () => {
   it("loads with progress, then opens the library", async () => {
@@ -177,6 +181,12 @@ describe("App: reading", () => {
     expect(t.app.state).toMatchObject({ name: "end", page: { text: "é€" } });
   });
 
+  it("gives each token's text and bits: a split character the token that completes it", async () => {
+    const t = await reading("é!", { type: "ended", end: "eot", tokens: 3, shortest: "ab", fingerprint: 1 });
+    const pieces = [{ text: "", bits: 1 }, { text: "é", bits: 1 }, { text: "!", bits: 1 }];
+    expect(t.app.state).toMatchObject({ name: "end", page: { pieces, bits: 3 } });
+  });
+
   it("cuts pages on characters: one split by the page's last token starts the next page", async () => {
     const bytes = new TextEncoder().encode("x".repeat(PAGE - 1) + "é!");
     // The 256th token is the first byte of "é".
@@ -228,7 +238,7 @@ describe("App: reading", () => {
     const opening = t.app.open(ADDRESS);
     t.last().end("open", { type: "opened", address: ADDRESS });
     await settle();
-    t.last().jobs[0].onProgress!(Uint8Array.of(0x61));
+    t.last().jobs[0].onProgress!(Uint8Array.of(0x61), 1);
     t.app.stop();
     await opening;
     expect(t.app.state).toMatchObject({ name: "stopped", page: page(1, 1, "a", 1) });
@@ -480,5 +490,85 @@ describe("App: links", () => {
     t.last().end("load", { type: "loaded", sha256: LOAD.gguf, cap: CAP });
     await loading;
     expect(t.app.state).toEqual({ name: "home", cap: CAP, notice: "why" });
+  });
+});
+
+describe("App: the self-test", () => {
+  const FOUND = "s4mpl3";
+  /** Runs the self-test on `t` until it decodes: its find found `FOUND`, which opened. */
+  async function decoding(t: Awaited<ReturnType<typeof home>>) {
+    const running = t.app.selfTest();
+    expect(t.app.state).toMatchObject({ name: "selftest", running: true });
+    expect(t.last().jobs[0].job).toEqual({ type: "find", text: SAMPLE });
+    t.last().end("find", { type: "found", address: FOUND, tokens: 30, dropped: false });
+    await settle();
+    t.last().end("open", { type: "opened", address: FOUND });
+    await settle();
+    expect(t.last().jobs[0].job).toEqual({ type: "next", count: CAP });
+    // Wrapped: an async function's promise would wait for it.
+    return { running };
+  }
+  const ended = (shortest: string) => ({ type: "ended" as const, end: "eot" as const, tokens: 30, shortest, fingerprint: 0xb04b7094 });
+
+  it("finds the sample, decodes its address and passes if both come back", async () => {
+    const t = await home();
+    const { running } = await decoding(t);
+    t.last().tokens(SAMPLE, ended(FOUND));
+    await running;
+    expect(t.app.state).toMatchObject({
+      name: "selftest",
+      running: false,
+      result: { pass: true, address: FOUND, shortest: FOUND, text: SAMPLE, tokens: 30, bits: SAMPLE.length, fingerprint: 0xb04b7094 },
+    });
+  });
+
+  it("fails if the text or the address differ", async () => {
+    for (const [text, shortest] of [[SAMPLE + "!", FOUND], [SAMPLE, "other"]]) {
+      const t = await home();
+      const { running } = await decoding(t);
+      t.last().tokens(text, ended(shortest));
+      await running;
+      expect(t.app.state).toMatchObject({ name: "selftest", result: { pass: false } });
+    }
+  });
+
+  it("stops, and goes back to the document, which Next decodes again unshown", async () => {
+    const t = await reading();
+    const { running } = await decoding(t);
+    t.app.stop();
+    await running;
+    expect(t.app.state).toMatchObject({ name: "selftest", running: false, notice: "Stopped." });
+    expect(t.app.state).not.toHaveProperty("result");
+    t.app.back();
+    expect(t.app.state).toMatchObject({ name: "page", page: page(1, 1, "x".repeat(PAGE), PAGE) });
+    void t.app.next();
+    t.last().end("open", { type: "opened", address: ADDRESS });
+    await settle();
+    expect(t.last().jobs[0].job).toEqual({ type: "next", count: PAGE });
+  });
+
+  it("can't run with find off, and turns it off when find's slot is out of memory", async () => {
+    const t = await home();
+    const running = t.app.selfTest();
+    t.last().fail("find", "Memory");
+    await running;
+    expect(t.app.state).toMatchObject({ name: "selftest", running: false, findOff: "Memory failed" });
+    await t.app.selfTest();
+    expect(t.last().jobs).toEqual([]);
+    expect(t.app.state).toMatchObject({ name: "selftest", notice: "The self-test needs find, which is off." });
+  });
+
+  it("retries in a new worker after a trap", async () => {
+    const t = await home();
+    const { running } = await decoding(t);
+    t.last().fail("next", "Trap");
+    await running;
+    expect(t.app.state).toMatchObject({ name: "error", error: { name: "Trap" } });
+    const retry = t.app.load();
+    t.last().end("load", { type: "loaded", sha256: LOAD.gguf, cap: CAP });
+    await settle();
+    expect(t.last().jobs[0].job).toEqual({ type: "find", text: SAMPLE });
+    t.app.stop();
+    await retry;
   });
 });

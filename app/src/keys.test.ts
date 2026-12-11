@@ -27,4 +27,10 @@ describe("command", () => {
     expect(command("Escape", "find", true)).toBe("back");
     expect(command("ArrowRight", "find", false)).toBeUndefined();
   });
+
+  it("leaves the self-test with Esc, which turns no pages", () => {
+    expect(command("Escape", "selftest", false)).toBe("back");
+    expect(command("ArrowLeft", "selftest", false)).toBeUndefined();
+    expect(command("F4", "selftest", false)).toBe("find");
+  });
 });
