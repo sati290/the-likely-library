@@ -237,6 +237,38 @@ describe("App: reading", () => {
     expect(t.app.state).toEqual({ ...before, notice: "Address failed" });
   });
 
+  it("goes back to the document when an open is stopped before it ran, which Next carries on", async () => {
+    const t = await home();
+    const first = t.app.open(ADDRESS);
+    t.last().end("open", { type: "opened", address: ADDRESS });
+    await settle();
+    const second = t.app.open("other");
+    t.app.stop();
+    await first;
+    await second;
+    expect(t.app.state).toMatchObject({ name: "stopped", page: page(1, 1, "", 0) });
+    const next = t.app.next();
+    expect(t.last().jobs[0].job).toEqual({ type: "next", count: PAGE });
+    t.last().tokens("a", { type: "paused", tokens: 1 });
+    await next;
+  });
+
+  it("resumes the document on Next when an open it interrupted had run", async () => {
+    const t = await reading();
+    const opening = t.app.open("other");
+    t.last().end("open", { type: "opened", address: "other" });
+    const next = t.app.next();
+    await opening;
+    t.last().end("open", { type: "opened", address: ADDRESS });
+    await settle();
+    expect(t.last().jobs[0].job).toEqual({ type: "next", count: PAGE });
+    t.last().end("next", { type: "paused", tokens: PAGE });
+    await settle();
+    t.last().tokens("y", { type: "paused", tokens: PAGE + 1 });
+    await next;
+    expect(t.app.state).toMatchObject({ name: "stopped", page: page(2, 2, "y", PAGE + 1) });
+  });
+
   it("stops the retrieval running to open another address", async () => {
     const t = await home();
     const first = t.app.open(ADDRESS);

@@ -122,8 +122,10 @@ How self-test is reached isn't designed yet (a key in help, or a link in the edi
 header, address, status line and keys are gone, and the bands are hidden (they keep their space, so
 nothing jumps when the UI appears). Set `.crt-boot` on the root; the boot screen is the
 `.crt-boot-screen` element at the top of `.crt-tty`. It reads like a terminal starting up: the
-title, the edition's parts, a meter, a blinking cursor. Errors here are load errors; errors after
-loading (a failed decode) would show in the normal UI, which isn't designed yet.
+title, the edition's parts, a meter, a blinking cursor. Errors here are load errors, and failures
+that stop the engine while reading, whose retry does again what failed
+([0057](../decisions/0057-retry-does-again-what-failed.md)); errors the engine survives (a malformed
+address, a text find can't take) would show in the normal UI, which isn't designed yet.
 
 ## Not designed yet
 

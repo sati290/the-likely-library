@@ -21,8 +21,10 @@ let pending: State | undefined;
 const app = new App(load, EngineClient.spawn, (state) => {
   if (!pending)
     requestAnimationFrame(() => {
-      draw(pending!);
+      // Cleared first: a draw that throws mustn't stop every frame after it.
+      const state = pending!;
       pending = undefined;
+      draw(state);
     });
   pending = state;
 });

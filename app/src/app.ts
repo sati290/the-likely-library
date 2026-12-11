@@ -200,17 +200,30 @@ export class App {
   async #open(job: (client: Client) => ReturnType<Client["open"]>): Promise<void> {
     const action = this.#start();
     if (!action) return;
+    // Once the job runs, the worker has dropped the open document: until it's known not to have,
+    // Next resumes it.
+    const doc = this.#doc;
+    const wasOpen = doc?.open ?? false;
+    if (doc) doc.open = false;
     let opened;
     try {
       opened = await job(action.client);
     } catch (error) {
       if (!action.current()) return;
       const e = errorOf(error);
-      // The worker goes on (docs/decisions/0052-only-find-slot-fallible.md).
-      if (e.name === "Address") return this.#set(this.#reading(e.message));
+      // The worker goes on, the open document as it was (docs/decisions/0052-only-find-slot-fallible.md).
+      if (e.name === "Address") {
+        if (doc) doc.open = wasOpen;
+        return this.#set(this.#reading(e.message));
+      }
       return this.#fail(e, () => this.#open(job));
     }
-    if (!action.current() || opened.type !== "opened") return;
+    if (!action.current()) return;
+    if (opened.type !== "opened") {
+      // Stopped before it ran: the open document as it was.
+      if (doc) doc.open = wasOpen;
+      return this.#set(this.#reading());
+    }
     this.#doc = { address: opened.address, pages: [], page: 1, tokens: 0, open: true, utf8: new TextDecoder() };
     await this.#retrieve(1, action);
   }
@@ -252,7 +265,7 @@ export class App {
     show();
     let outcome;
     try {
-      if (!doc.open && (await this.#resume(doc, client)).type === "stopped") outcome = { type: "stopped" as const };
+      if (!doc.open && (await this.#resume(doc, client, current)).type === "stopped") outcome = { type: "stopped" as const };
       else
         outcome = await client.next(n * PAGE - doc.tokens, (bytes) => {
           // End-of-text has no bytes, and isn't counted.
@@ -277,10 +290,13 @@ export class App {
   }
 
   /** Opens `doc` in a new worker, at the tokens already shown, decoding them again unshown. */
-  async #resume(doc: Doc, client: Client) {
-    await client.open(doc.address);
+  async #resume(doc: Doc, client: Client, current: () => boolean) {
+    const opened = await client.open(doc.address);
+    // Stopped before it ran: nothing open to go on from.
+    if (opened.type !== "opened") return opened;
     const outcome = await client.next(doc.tokens, () => {});
-    if (outcome.type !== "stopped") doc.open = true;
+    // Not once a later action has started: it may have opened another document.
+    if (outcome.type !== "stopped" && current()) doc.open = true;
     return outcome;
   }
 
