@@ -1,6 +1,6 @@
 // The bare app's view: plain elements, browser defaults, a section of index.html per state of
 // ./app.ts. Phase 5 replaces it with docs/ui/'s screens; the state machine stays.
-import type { App, Load, State } from "./app";
+import { isPanel, type App, type Load, type State } from "./app";
 import { hex8 } from "./engine/protocol";
 import { command } from "./keys";
 
@@ -37,7 +37,7 @@ export function view(doc: Document, load: Load): (state: State) => void {
     byId("home").hidden = state.name !== "home";
     byId("find").hidden = state.name !== "find";
     byId("selftest").hidden = state.name !== "selftest";
-    byId("document").hidden = !reading || ["home", "find", "selftest"].includes(state.name);
+    byId("document").hidden = !reading || state.name === "home" || isPanel(state.name);
 
     switch (state.name) {
       case "loading": {
@@ -82,20 +82,22 @@ export function view(doc: Document, load: Load): (state: State) => void {
       }
       case "selftest": {
         const { result } = state;
-        text(
-          "selftest-status",
-          state.running ? "Running" : result ? (result.pass ? "Pass" : `Fail: it came back as ${JSON.stringify(result.text)}, at ${result.shortest || "no address"}`) : "",
-        );
-        text("selftest-address", result?.address ?? "");
-        text("selftest-tokens", result ? String(result.tokens) : "");
-        text("selftest-bits", result ? result.bits.toFixed(1) : "");
-        text("selftest-fingerprint", result ? hex8(result.fingerprint) : "");
+        const failed = result && `Fail: it came back as ${JSON.stringify(result.text)}, at ${result.shortest || "no address"}`;
+        text("selftest-status", state.running ? "Running" : result?.pass ? "Pass" : (failed ?? ""));
+        const fields = {
+          address: result?.address,
+          tokens: result && String(result.tokens),
+          bits: result?.bits.toFixed(1),
+          fingerprint: result && hex8(result.fingerprint),
+        };
+        for (const [field, value] of Object.entries(fields)) text(`selftest-${field}`, value ?? "");
         enable("selftest-stop", state.running);
         break;
       }
       default: {
         const { page } = state;
-        const where = `Page ${page.page} of ${page.pages}, ${page.tokens} tokens, ${page.bits.toFixed(1)} bits, address ${page.address.length} characters`;
+        const bits = page.pieces.reduce((sum, p) => sum + p.bits, 0);
+        const where = `Page ${page.page} of ${page.pages}, ${page.tokens} tokens, ${bits.toFixed(1)} bits, address ${page.address.length} characters`;
         text(
           "status",
           {
@@ -150,7 +152,7 @@ export function controls(doc: Document, app: App): void {
   on("next", () => void app.next());
   on("stop", () => app.stop());
   on("find-stop", () => app.stop());
-  on("back", () => app.back());
+  on("find-back", () => app.back());
   on("selftest-run", () => void app.selfTest());
   on("selftest-stop", () => app.stop());
   on("selftest-back", () => app.back());
@@ -170,7 +172,8 @@ export function controls(doc: Document, app: App): void {
     // Held, only the arrows repeat: a held F3 would open a document, and push a history entry, per repeat.
     if (event.repeat && action !== "prev" && action !== "next") return;
     if (action === "find") return byId<HTMLFormElement>("find-form").text.focus();
-    if (action === "back") return app.back();
+    // Each panel has its own Back.
+    if (action === "back") return byId(`${app.state.name}-back`).click();
     if (action !== "open") return byId(BUTTON[action]).click();
     // In find, what it found; otherwise the address typed, or the field to type it in.
     if (app.state.name === "find") return byId("open-found").click();

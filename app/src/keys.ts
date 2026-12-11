@@ -1,6 +1,6 @@
 // The keys of docs/ui/README.md#the-screen, apart from the DOM: what each does in each state. The
 // view listens for them; Phase 5's view keeps this.
-import type { State } from "./app";
+import { isPanel, type State } from "./app";
 
 export type Command = "open" | "random" | "find" | "prev" | "next" | "stop" | "back";
 
@@ -10,8 +10,7 @@ export type Command = "open" | "random" | "find" | "prev" | "next" | "stop" | "b
 export function command(key: string, state: State["name"], typing: boolean): Command | undefined {
   if (state === "loading" || state === "error") return;
   const finding = state === "find";
-  // The self-test's panel, like find, leaves with Esc and has no pages to turn.
-  const panel = finding || state === "selftest";
+  const panel = isPanel(state);
   switch (key) {
     case "F2":
       return "open";

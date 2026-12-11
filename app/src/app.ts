@@ -25,9 +25,9 @@ export type Shell = { cap: number; notice?: string; findOff?: string };
  * tokens is the text of the token that completes it. */
 export type Piece = { text: string; bits: number };
 
-/** A page of the open document: page `page` of the `pages` retrieved so far (from 1), its text,
- * its tokens as `pieces` and their `bits` in all, and the document's `tokens` so far. */
-export type Page = { address: string; page: number; pages: number; text: string; pieces: Piece[]; bits: number; tokens: number };
+/** A page of the open document: page `page` of the `pages` retrieved so far (from 1), its tokens as
+ * `pieces`, and the document's `tokens` so far. */
+export type Page = { address: string; page: number; pages: number; pieces: Piece[]; tokens: number };
 
 /** What the self-test found: whether `text` and `shortest` came back as `SAMPLE` and `address`,
  * and the decode's tokens, bits (end-of-text's included) and coder fingerprint. */
@@ -63,6 +63,9 @@ export type State =
       ));
 
 export type Found = { address: string; tokens: number; dropped: boolean };
+
+/** The panels over the reader: what they're over waits, and Esc leaves them. */
+export const isPanel = (name: State["name"]): name is "find" | "selftest" => name === "find" || name === "selftest";
 
 /** The open document as far as it's retrieved. */
 type Doc = {
@@ -180,17 +183,15 @@ export class App {
     return { client, current: this.#next() };
   }
 
-  /** Whether a page is being retrieved, or find or the self-test is up: Prev and Next wait. */
+  /** Whether a page is being retrieved or a panel is up: Prev and Next wait. */
   get #busy(): boolean {
-    return ["retrieving", "find", "selftest"].includes(this.#state.name);
+    return this.#state.name === "retrieving" || isPanel(this.#state.name);
   }
 
   #page(doc: Doc): Page {
     const n = doc.page;
-    const pieces = doc.pages[n - 1];
-    const text = pieces.map((p) => p.text).join("");
-    const bits = pieces.reduce((sum, p) => sum + p.bits, 0);
-    return { address: doc.address, page: n, pages: doc.pages.length, text, pieces, bits, tokens: doc.tokens };
+    // A copy: a state is a snapshot, and the page grows.
+    return { address: doc.address, page: n, pages: doc.pages.length, pieces: doc.pages[n - 1].slice(), tokens: doc.tokens };
   }
 
   /** The open document's page shown, or home: what the reader is on outside find. */
@@ -309,8 +310,9 @@ export class App {
     if (outcome.type === "ended") {
       // Bytes of a character never completed: shown with the last token.
       const rest = doc.utf8.decode();
-      const last = doc.pages[n - 1].at(-1);
-      if (rest && last) last.text += rest;
+      const pieces = doc.pages[n - 1];
+      const last = pieces.at(-1);
+      if (rest && last) pieces[pieces.length - 1] = { ...last, text: last.text + rest };
       doc.ended = { end: outcome.end, shortest: outcome.shortest, fingerprint: outcome.fingerprint };
     }
     if (current()) this.#set(this.#reading());
@@ -341,14 +343,11 @@ export class App {
     try {
       outcome = await action.client.find(text, (done, total) => action.current() && state({ finding: true, done, total }));
     } catch (error) {
-      if (!action.current()) return;
-      const e = errorOf(error);
-      if (e.name === "Memory") {
-        this.#findOff = e.message;
-        return this.#set(this.#reading(e.message));
-      }
-      if (e.name === "Cap" || e.name === "TooLong") return state({ finding: false }, e.message);
-      return this.#fail(e, () => this.find(text));
+      if (action.current())
+        this.#findFailed(error, () => this.find(text), (notice, off) =>
+          off ? this.#set(this.#reading(notice)) : state({ finding: false }, notice),
+        );
+      return;
     }
     if (!action.current()) return;
     if (outcome.type !== "found") return state({ finding: false }, "Stopped.");
@@ -366,6 +365,16 @@ export class App {
     else this.#redo = notice ? home : undefined;
   }
 
+  /** A failure in a job that used find's slot: out of memory, find is off for the session; a text
+   * the slot can't take is said; either is `told` (`off` for the first). Anything else is the error
+   * screen's, whose retry runs `redo` (docs/decisions/0052-only-find-slot-fallible.md). */
+  #findFailed(error: unknown, redo: () => Promise<void>, told: (notice: string, off: boolean) => void) {
+    const e = errorOf(error);
+    if (e.name === "Memory") this.#findOff = e.message;
+    if (e.name === "Memory" || e.name === "Cap" || e.name === "TooLong") return told(e.message, e.name === "Memory");
+    this.#fail(e, redo);
+  }
+
   /** Runs the self-test: finds `SAMPLE`, opens the address found and decodes it to its end, in
    * the open document's decoder, which then decodes that document again, unshown, on Next
    * (docs/decisions/0059-self-test-in-the-open-documents-decoder.md). With find off, it can't run. */
@@ -378,45 +387,44 @@ export class App {
     }
     const action = this.#start();
     if (!action) return;
-    const { client, current } = action;
     state(true);
-    let result: SelfTest | undefined;
+    let result;
     try {
-      const found = await client.find(SAMPLE);
-      if (found.type === "found") {
-        // From here the decoder is the self-test's.
-        if (this.#doc) this.#doc.open = false;
-        const opened = await client.open(found.address);
-        if (opened.type === "opened") {
-          const utf8 = new TextDecoder();
-          let [text, bits] = ["", 0];
-          const outcome = await client.next(this.#cap, (bytes, b) => {
-            text += utf8.decode(bytes, { stream: true });
-            bits += b;
-          });
-          text += utf8.decode();
-          if (outcome.type !== "stopped") {
-            // Not ended within the cap, it has no shortest address: a failure.
-            const { shortest = "", fingerprint = 0 } = outcome.type === "ended" ? outcome : {};
-            const { address } = found;
-            const pass = text === SAMPLE && shortest === address && !found.dropped;
-            result = { pass, address, text, shortest, tokens: outcome.tokens, bits, fingerprint };
-          }
-        }
-      }
+      result = await this.#selfTest(action.client);
     } catch (error) {
-      if (!current()) return;
-      const e = errorOf(error);
-      if (e.name === "Memory") this.#findOff = e.message;
-      if (e.name === "Memory" || e.name === "Cap" || e.name === "TooLong") return state(false, undefined, e.message);
-      return this.#fail(e, () => this.selfTest());
+      if (action.current()) this.#findFailed(error, () => this.selfTest(), (notice) => state(false, undefined, notice));
+      return;
     }
-    if (current()) state(false, result, result ? undefined : "Stopped.");
+    if (action.current()) state(false, result, result ? undefined : "Stopped.");
+  }
+
+  /** The self-test's jobs: what it found, or undefined if stopped. */
+  async #selfTest(client: Client): Promise<SelfTest | undefined> {
+    const found = await client.find(SAMPLE);
+    if (found.type !== "found") return;
+    // From here the decoder is the self-test's.
+    if (this.#doc) this.#doc.open = false;
+    const opened = await client.open(found.address);
+    if (opened.type !== "opened") return;
+    const utf8 = new TextDecoder();
+    let [text, bits] = ["", 0];
+    const outcome = await client.next(this.#cap, (bytes, b) => {
+      text += utf8.decode(bytes, { stream: true });
+      bits += b;
+    });
+    if (outcome.type === "stopped") return;
+    text += utf8.decode();
+    // Not ended within the cap, it has no shortest address: a failure.
+    const ended = outcome.type === "ended" ? outcome : undefined;
+    const shortest = ended?.shortest ?? "";
+    const { address } = found;
+    const pass = text === SAMPLE && shortest === address && !found.dropped;
+    return { pass, address, text, shortest, tokens: outcome.tokens, bits, fingerprint: ended?.fingerprint ?? 0 };
   }
 
   /** Leaves find or the self-test, stopping it if it's running: back to the document, or home. */
   back(): void {
-    if ((this.#state.name !== "find" && this.#state.name !== "selftest") || !this.#start()) return;
+    if (!isPanel(this.#state.name) || !this.#start()) return;
     this.#set(this.#reading());
   }
 }

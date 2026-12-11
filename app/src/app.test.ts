@@ -99,8 +99,11 @@ async function reading(text = "x".repeat(PAGE), outcome: Outcome = { type: "paus
 /** Page `n` of `pages`, its ASCII `text` sent a byte a token, at 1 bit each (`fake().tokens`). */
 const page = (n: number, pages: number, text: string, tokens: number) => {
   const pieces = [...text].map((c) => ({ text: c, bits: 1 }));
-  return { address: ADDRESS, page: n, pages, text, pieces, bits: pieces.length, tokens };
+  return { address: ADDRESS, page: n, pages, pieces, tokens };
 };
+
+/** The text of the state's page. */
+const shown = (state: State) => ("page" in state ? state.page.pieces.map((p) => p.text).join("") : undefined);
 
 describe("App: the load", () => {
   it("loads with progress, then opens the library", async () => {
@@ -173,18 +176,19 @@ describe("App: reading", () => {
     t.last().tokens("hi", { type: "paused", tokens: 2 });
     await opening;
     const retrieving = t.states.filter((s) => s.name === "retrieving");
-    expect(retrieving.map((s) => s.name === "retrieving" && s.page.text)).toEqual(["", "h", "hi"]);
+    expect(retrieving.map((s) => s.name === "retrieving" && shown(s))).toEqual(["", "h", "hi"]);
   });
 
   it("decodes characters split across tokens", async () => {
     const t = await reading("é€", { type: "ended", end: "eot", tokens: 5, shortest: "ab", fingerprint: 1 });
-    expect(t.app.state).toMatchObject({ name: "end", page: { text: "é€" } });
+    expect(t.app.state).toMatchObject({ name: "end" });
+    expect(shown(t.app.state)).toBe("é€");
   });
 
   it("gives each token's text and bits: a split character the token that completes it", async () => {
     const t = await reading("é!", { type: "ended", end: "eot", tokens: 3, shortest: "ab", fingerprint: 1 });
     const pieces = [{ text: "", bits: 1 }, { text: "é", bits: 1 }, { text: "!", bits: 1 }];
-    expect(t.app.state).toMatchObject({ name: "end", page: { pieces, bits: 3 } });
+    expect(t.app.state).toMatchObject({ name: "end", page: { pieces } });
   });
 
   it("cuts pages on characters: one split by the page's last token starts the next page", async () => {
@@ -201,11 +205,13 @@ describe("App: reading", () => {
     await settle();
     send(0, PAGE, { type: "paused", tokens: PAGE });
     await opening;
-    expect(t.app.state).toMatchObject({ name: "page", page: { text: "x".repeat(PAGE - 1) } });
+    expect(t.app.state).toMatchObject({ name: "page" });
+    expect(shown(t.app.state)).toBe("x".repeat(PAGE - 1));
     const next = t.app.next();
     send(PAGE, bytes.length, { type: "ended", end: "eot", tokens: bytes.length, shortest: "ab", fingerprint: 0 });
     await next;
-    expect(t.app.state).toMatchObject({ name: "end", page: { page: 2, text: "é!" } });
+    expect(t.app.state).toMatchObject({ name: "end", page: { page: 2 } });
+    expect(shown(t.app.state)).toBe("é!");
   });
 
   it("goes to the end of the text, with the shortest address and the fingerprint", async () => {
@@ -256,7 +262,8 @@ describe("App: reading", () => {
     await settle();
     t.last().tokens("z", { type: "paused", tokens: 1 });
     await opening;
-    expect(t.app.state).toMatchObject({ page: { address: "r4nd", text: "z" } });
+    expect(t.app.state).toMatchObject({ page: { address: "r4nd" } });
+    expect(shown(t.app.state)).toBe("z");
   });
 
   it("keeps the open document on a malformed address, and says why", async () => {
@@ -311,7 +318,8 @@ describe("App: reading", () => {
     await settle();
     t.last().tokens("o", { type: "paused", tokens: 1 });
     await second;
-    expect(t.app.state).toMatchObject({ name: "stopped", page: { address: "other", text: "o" } });
+    expect(t.app.state).toMatchObject({ name: "stopped", page: { address: "other" } });
+    expect(shown(t.app.state)).toBe("o");
   });
 });
 
