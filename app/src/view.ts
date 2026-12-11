@@ -88,7 +88,7 @@ export function view(doc: Document, load: Load): (state: State) => void {
           address: result?.address,
           tokens: result && String(result.tokens),
           bits: result?.bits.toFixed(1),
-          fingerprint: result && hex8(result.fingerprint),
+          fingerprint: result?.fingerprint === undefined ? undefined : hex8(result.fingerprint),
         };
         for (const [field, value] of Object.entries(fields)) text(`selftest-${field}`, value ?? "");
         enable("selftest-stop", state.running);
@@ -97,7 +97,7 @@ export function view(doc: Document, load: Load): (state: State) => void {
       default: {
         const { page } = state;
         const bits = page.pieces.reduce((sum, p) => sum + p.bits, 0);
-        const where = `Page ${page.page} of ${page.pages}, ${page.tokens} tokens, ${bits.toFixed(1)} bits, address ${page.address.length} characters`;
+        const where = `Page ${page.page} of ${page.pages}, ${page.tokens} tokens, ${bits.toFixed(1)} bits on this page, address ${page.address.length} characters`;
         text(
           "status",
           {

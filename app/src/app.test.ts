@@ -566,6 +566,29 @@ describe("App: the self-test", () => {
     expect(t.app.state).toMatchObject({ name: "selftest", notice: "The self-test needs find, which is off." });
   });
 
+  it("sends no more jobs once a later action replaces it", async () => {
+    const t = await reading();
+    const running = t.app.selfTest();
+    // Found before the stop reached the worker: the self-test goes on after random has started.
+    t.last().end("find", { type: "found", address: FOUND, tokens: 30, dropped: false });
+    const random = t.app.random();
+    await running;
+    expect(t.last().jobs.map((j) => j.job.type)).toEqual(["random"]);
+    t.app.stop();
+    await random;
+  });
+
+  it("gives the decoder's out of memory to the error screen, find left on", async () => {
+    const t = await home();
+    const running = t.app.selfTest();
+    t.last().end("find", { type: "found", address: FOUND, tokens: 30, dropped: false });
+    await settle();
+    t.last().fail("open", "Memory");
+    await running;
+    expect(t.app.state).toMatchObject({ name: "error", error: { name: "Memory" } });
+    expect(t.app.state).not.toHaveProperty("findOff");
+  });
+
   it("retries in a new worker after a trap", async () => {
     const t = await home();
     const { running } = await decoding(t);

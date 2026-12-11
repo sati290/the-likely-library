@@ -30,8 +30,8 @@ export type Piece = { text: string; bits: number };
 export type Page = { address: string; page: number; pages: number; pieces: Piece[]; tokens: number };
 
 /** What the self-test found: whether `text` and `shortest` came back as `SAMPLE` and `address`,
- * and the decode's tokens, bits (end-of-text's included) and coder fingerprint. */
-export type SelfTest = { pass: boolean; address: string; text: string; shortest: string; tokens: number; bits: number; fingerprint: number };
+ * and the decode's tokens, bits (end-of-text's included) and coder fingerprint, if it ended. */
+export type SelfTest = { pass: boolean; address: string; text: string; shortest: string; tokens: number; bits: number; fingerprint?: number };
 
 export type State =
   /** The boot screen: the engine and the GGUF loading, `done` of `total` bytes (0 before the
@@ -313,6 +313,8 @@ export class App {
       const pieces = doc.pages[n - 1];
       const last = pieces.at(-1);
       if (rest && last) pieces[pieces.length - 1] = { ...last, text: last.text + rest };
+      // A page of end-of-text alone: the bytes are the previous page's last token's, shown here.
+      else if (rest) pieces.push({ text: rest, bits: 0 });
       doc.ended = { end: outcome.end, shortest: outcome.shortest, fingerprint: outcome.fingerprint };
     }
     if (current()) this.#set(this.#reading());
@@ -388,24 +390,31 @@ export class App {
     const action = this.#start();
     if (!action) return;
     state(true);
+    const phase = { finding: true };
     let result;
     try {
-      result = await this.#selfTest(action.client);
+      result = await this.#selfTest(action, phase);
     } catch (error) {
-      if (action.current()) this.#findFailed(error, () => this.selfTest(), (notice) => state(false, undefined, notice));
+      if (!action.current()) return;
+      const redo = () => this.selfTest();
+      // Only find's job uses find's slot: the decoder's failures are the error screen's.
+      if (phase.finding) this.#findFailed(error, redo, (notice) => state(false, undefined, notice));
+      else this.#fail(error, redo);
       return;
     }
     if (action.current()) state(false, result, result ? undefined : "Stopped.");
   }
 
-  /** The self-test's jobs: what it found, or undefined if stopped. */
-  async #selfTest(client: Client): Promise<SelfTest | undefined> {
+  /** The self-test's jobs: what it found, or undefined if stopped or replaced by a later action,
+   * whose jobs may already be queued after it. `phase.finding` is false once find has ended. */
+  async #selfTest({ client, current }: { client: Client; current: () => boolean }, phase: { finding: boolean }): Promise<SelfTest | undefined> {
     const found = await client.find(SAMPLE);
-    if (found.type !== "found") return;
+    phase.finding = false;
+    if (found.type !== "found" || !current()) return;
     // From here the decoder is the self-test's.
     if (this.#doc) this.#doc.open = false;
     const opened = await client.open(found.address);
-    if (opened.type !== "opened") return;
+    if (opened.type !== "opened" || !current()) return;
     const utf8 = new TextDecoder();
     let [text, bits] = ["", 0];
     const outcome = await client.next(this.#cap, (bytes, b) => {
@@ -419,7 +428,7 @@ export class App {
     const shortest = ended?.shortest ?? "";
     const { address } = found;
     const pass = text === SAMPLE && shortest === address && !found.dropped;
-    return { pass, address, text, shortest, tokens: outcome.tokens, bits, fingerprint: ended?.fingerprint ?? 0 };
+    return { pass, address, text, shortest, tokens: outcome.tokens, bits, ...(ended && { fingerprint: ended.fingerprint }) };
   }
 
   /** Leaves find or the self-test, stopping it if it's running: back to the document, or home. */

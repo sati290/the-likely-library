@@ -119,7 +119,7 @@ test.describe("on the dev engine", () => {
   test("opens a random document, and says why a malformed address can't open", async ({ page }) => {
     await page.goto(TINY);
     await page.getByRole("button", { name: "Random" }).click();
-    await expect(page.locator("#status")).toHaveText(/^Page 1 of 1, \d+ tokens, [\d.]+ bits, address \d+ characters: /);
+    await expect(page.locator("#status")).toHaveText(/^Page 1 of 1, \d+ tokens, [\d.]+ bits on this page, address \d+ characters: /);
     const text = await page.locator("#text").textContent();
     await open(page, "abc!");
     await expect(page.locator("#notice")).toHaveText(/is not an address character/);
