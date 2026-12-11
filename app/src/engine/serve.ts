@@ -3,8 +3,8 @@
 // (docs/decisions/0049-find-slot-on-demand.md): the decoder made at load, find's encoder made on
 // the first find and kept. Only find's slot may fail for want of memory and leave the worker
 // working; a trap anywhere else kills it (docs/decisions/0052-only-find-slot-fallible.md).
-import { r2Path, type Engine } from "./load";
-import type { Decoder, Encoder, Model } from "./likely_wasm";
+import { ggufKey, r2Path, type Engine } from "./load";
+import type { Decoder, Encoder, Loader, Model } from "./likely_wasm";
 import { WorkerError, type Job, type Outcome, type Progress, type Reply, type Request } from "./protocol";
 
 /** Where the worker talks: its own global scope, or a MessagePort in tests. */
@@ -17,6 +17,8 @@ export interface Port {
 export interface Sources {
   engine(edition: string, hash: string): Promise<Engine>;
   fetch(path: string): Promise<Response>;
+  /** Drops any copy of `path` kept for later fetches: the file failed to load as `File`. */
+  forget(path: string): Promise<void>;
 }
 
 /** Tokens coded per find step: the encoder's batch (docs/research/batched-prefill.md). */
@@ -103,14 +105,25 @@ export function serve(port: Port, sources: Sources): void {
     }
   }
 
-  async function load(
-    { edition, engine: hash, gguf, cap }: Extract<Job, { type: "load" }>,
-    progress: (reply: Progress) => void,
-  ): Promise<Outcome> {
+  async function load(job: Extract<Job, { type: "load" }>, progress: (reply: Progress) => void): Promise<Outcome> {
     // An instance never loads twice (docs/decisions/0052-only-find-slot-fallible.md).
     if (loading) throw new WorkerError("State", "this worker has tried a load already");
     loading = true;
-    const key = `${edition}/${gguf}.gguf`;
+    const key = ggufKey(job.edition, job.gguf);
+    try {
+      return await loadFile(job, key, progress);
+    } catch (error) {
+      // A kept copy would fail the same way again: the retry downloads it afresh.
+      if (error instanceof Error && error.name === "File") await sources.forget(r2Path(key));
+      throw error;
+    }
+  }
+
+  async function loadFile(
+    { edition, engine: hash, gguf, cap }: Extract<Job, { type: "load" }>,
+    key: string,
+    progress: (reply: Progress) => void,
+  ): Promise<Outcome> {
     const download = sources.fetch(r2Path(key)).catch((error: unknown) => {
       throw new WorkerError("Download", `${key}: ${String(error)}`);
     });
@@ -127,8 +140,17 @@ export function serve(port: Port, sources: Sources): void {
       void response.body?.cancel();
       throw new WorkerError("Download", `${key}: ${response.status} ${response.statusText}`);
     }
-    const loader = new e.Loader(total);
     const reader = response.body.getReader();
+    /** Stops the download on a failure: left unread, a download kept in the Cache API (./cache.ts)
+     * never ends, nor does `forget`'s wait for it. */
+    const abandon = () => void reader.cancel().catch(() => {});
+    let loader: Loader;
+    try {
+      loader = new e.Loader(total);
+    } catch (error) {
+      abandon();
+      throw error;
+    }
     // `finish` consumes the loader, after which `free` throws.
     let finishing = false;
     try {
@@ -162,7 +184,10 @@ export function serve(port: Port, sources: Sources): void {
       [model, decoder] = [m, d];
       return { type: "loaded", sha256: gguf, cap: d.cap() };
     } finally {
-      if (!finishing) freeAfter(loader);
+      if (!finishing) {
+        freeAfter(loader);
+        abandon();
+      }
     }
   }
 

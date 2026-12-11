@@ -1,7 +1,9 @@
 # App
 
-The site: the Worker (`worker/`), and the app (`index.html`, `src/`), for now a skeleton page
-(`src/main.ts`) that drives the engine's Web Worker (`src/engine/worker.ts`) by hand. The worker
+The site: the Worker (`worker/`), and the app (`index.html`, `src/`): a state machine
+(`src/app.ts`) over the engine's Web Worker (`src/engine/worker.ts`), drawn by a thin view
+(`src/view.ts`), unstyled for now. The skeleton page (`skeleton.html`, at `/skeleton`, built in mode
+`engine` only) drives the worker by hand for the Playwright tests, until the app opens and finds. The worker
 protocol: [docs/architecture.md#contracts](../docs/architecture.md#contracts). What it serves and why:
 [docs/architecture.md#hosting](../docs/architecture.md#hosting). The Worker's config is
 `cloudflare.config.ts`. The buckets are set up by `tools/cloudflare.py`
@@ -67,6 +69,6 @@ there. Commit the `src/engine/likely_wasm.d.ts` it writes.
 
 `npm run dev:engine`, `npm run preview` and the Playwright tests share one local R2, kept in
 `.cloudflare/state/`. It starts empty apart from what `engine.py` puts there, and the tiny test
-model, which the Playwright tests put there as a dev GGUF (`e2e/setup.ts`; load it on the skeleton
-page with a cap of 256). To serve the real GGUF, `python ../tools/edition.py local dev` downloads it
-and puts it there ([tools/README.md](../tools/README.md#editionpy-cutting-an-edition)).
+model, which the Playwright tests put there as a dev GGUF (`e2e/setup.ts`). Open the app on it at
+`/?gguf=<its sha256>&cap=256`, which only mode `engine` reads, or load it on the skeleton page. To
+serve the real GGUF, `python ../tools/edition.py local dev` downloads it and puts it there ([tools/README.md](../tools/README.md#editionpy-cutting-an-edition)).
