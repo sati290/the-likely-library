@@ -4,7 +4,7 @@
 // the first find and kept. Only find's slot may fail for want of memory and leave the worker
 // working; a trap anywhere else kills it (docs/decisions/0052-only-find-slot-fallible.md).
 import { ggufKey, r2Path, type Engine } from "./load";
-import type { Decoder, Encoder, Model } from "./likely_wasm";
+import type { Decoder, Encoder, Loader, Model } from "./likely_wasm";
 import { WorkerError, type Job, type Outcome, type Progress, type Reply, type Request } from "./protocol";
 
 /** Where the worker talks: its own global scope, or a MessagePort in tests. */
@@ -140,8 +140,17 @@ export function serve(port: Port, sources: Sources): void {
       void response.body?.cancel();
       throw new WorkerError("Download", `${key}: ${response.status} ${response.statusText}`);
     }
-    const loader = new e.Loader(total);
     const reader = response.body.getReader();
+    /** Stops the download on a failure: left unread, a download kept in the Cache API (./cache.ts)
+     * never ends, nor does `forget`'s wait for it. */
+    const abandon = () => void reader.cancel().catch(() => {});
+    let loader: Loader;
+    try {
+      loader = new e.Loader(total);
+    } catch (error) {
+      abandon();
+      throw error;
+    }
     // `finish` consumes the loader, after which `free` throws.
     let finishing = false;
     try {
@@ -175,7 +184,10 @@ export function serve(port: Port, sources: Sources): void {
       [model, decoder] = [m, d];
       return { type: "loaded", sha256: gguf, cap: d.cap() };
     } finally {
-      if (!finishing) freeAfter(loader);
+      if (!finishing) {
+        freeAfter(loader);
+        abandon();
+      }
     }
   }
 

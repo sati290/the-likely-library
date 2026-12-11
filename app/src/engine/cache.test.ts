@@ -88,12 +88,31 @@ describe("cached", () => {
     expect(cache.entries.size).toBe(0);
   });
 
+  it("loads on when the store refuses a write without reading it", async () => {
+    const cache = new MemoryCache();
+    cache.put = async () => {
+      throw new DOMException("refused", "InvalidStateError");
+    };
+    const sources = cached(network().fetch, async () => cache as unknown as Cache);
+    expect(await bytes(await sources.fetch(PATH))).toEqual(FILE);
+    await sources.forget(PATH);
+  });
+
   it("keeps only a full response", async () => {
     const cache = new MemoryCache();
     const sources = cached(network(206).fetch, async () => cache as unknown as Cache);
     await bytes(await sources.fetch(PATH));
     await settled();
     expect(cache.entries.size).toBe(0);
+  });
+
+  it("fetches when opening the store throws", async () => {
+    const { fetch, calls } = network();
+    const sources = cached(fetch, () => {
+      throw new ReferenceError("caches is not defined");
+    });
+    expect(await bytes(await sources.fetch(PATH))).toEqual(FILE);
+    expect(calls.fetched).toBe(1);
   });
 
   it("fetches without a store", async () => {

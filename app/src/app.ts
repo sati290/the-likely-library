@@ -51,7 +51,14 @@ export class App {
    * retry. */
   async load(): Promise<void> {
     this.#client?.terminate();
-    const client = (this.#client = this.#spawn());
+    let client: Client;
+    try {
+      client = this.#client = this.#spawn();
+    } catch (error) {
+      // No worker to load in (the browser refused one): the error screen, whose retry tries again.
+      this.#client = undefined;
+      return this.#fail(error);
+    }
     /** Whether a later load has replaced this one, whose replies are then dropped. */
     const replaced = () => client !== this.#client;
     this.#set(LOADING);
@@ -64,9 +71,12 @@ export class App {
       if (loaded.type !== "loaded") throw new Error(`the load ended ${loaded.type}`);
       this.#set({ name: "home", cap: loaded.cap });
     } catch (error) {
-      if (replaced()) return;
-      const e = error instanceof Error ? error : new Error(String(error));
-      this.#set({ name: "error", error: { name: e.name, message: e.message } });
+      if (!replaced()) this.#fail(error);
     }
+  }
+
+  #fail(error: unknown) {
+    const e = error instanceof Error ? error : new Error(String(error));
+    this.#set({ name: "error", error: { name: e.name, message: e.message } });
   }
 }

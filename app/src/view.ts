@@ -5,7 +5,7 @@ import type { Load, State } from "./app";
 /** What to do about a failed load, by the worker protocol's error name. */
 const ADVICE: Record<string, string> = {
   Download: "A file didn't download. Check the connection, then retry.",
-  File: "The weights didn't match their hash, so the copy kept was dropped. Retry downloads them again.",
+  File: "The weights weren't the file they should be; any copy kept was dropped. Retry downloads them again.",
   Memory: "The browser couldn't give the engine enough memory. Close other tabs, then retry.",
 };
 const RETRY = "The engine stopped. Retry starts it again.";

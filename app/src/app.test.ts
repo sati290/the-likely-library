@@ -82,6 +82,19 @@ describe("App", () => {
     expect(a.state).toEqual({ name: "home", cap: 256 });
   });
 
+  it("goes to the error screen when no worker starts", async () => {
+    const states: State[] = [];
+    const a = new App(
+      LOAD,
+      () => {
+        throw new DOMException("no workers", "SecurityError");
+      },
+      (s) => states.push(s),
+    );
+    await a.load();
+    expect(a.state).toEqual({ name: "error", error: { name: "SecurityError", message: "no workers" } });
+  });
+
   it("drops what a replaced load says", async () => {
     const { app: a, clients, states } = app();
     const first = a.load();

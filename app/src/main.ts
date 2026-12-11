@@ -11,7 +11,8 @@ const load: Load = { edition: edition.name, engine: edition.engine, gguf: editio
 if (import.meta.env.MODE === "engine") {
   const query = new URLSearchParams(location.search);
   load.gguf = query.get("gguf") ?? load.gguf;
-  if (query.has("cap")) load.cap = Number(query.get("cap"));
+  const cap = Number(query.get("cap"));
+  if (cap > 0) load.cap = cap;
 }
 
 const app = new App(load, EngineClient.spawn, view(document, load));

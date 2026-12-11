@@ -14,7 +14,8 @@ export function cached(
   open: () => Promise<Cache> = () => caches.open(STORE),
 ): Pick<Sources, "fetch" | "forget"> {
   let store: Promise<Cache | undefined> | undefined;
-  const cache = () => (store ??= open().catch(() => undefined));
+  // `then`, so a missing `caches` (not a secure context) is a refusal too, not a throw.
+  const cache = () => (store ??= Promise.resolve().then(open).catch(() => undefined));
   /** Writes under way: `forget` waits for one, so it can't land after the delete. */
   const writes = new Map<string, Promise<unknown>>();
 
@@ -25,8 +26,9 @@ export function cached(
       if (hit) return hit;
       const response = await fetch(path);
       if (!c || response.status !== 200 || !response.body) return response;
-      const [mine, theirs] = split(response.body);
-      const write = c.put(path, new Response(theirs, response)).catch(() => {});
+      const [mine, theirs, drop] = split(response.body);
+      // A `put` that fails without reading to the end, or cancelling, must not hold the load back.
+      const write = c.put(path, new Response(theirs, response)).catch(drop);
       writes.set(path, write);
       void write.then(() => writes.get(path) === write && writes.delete(path));
       return new Response(mine, response);
@@ -40,22 +42,26 @@ export function cached(
 
 /** Two streams of `body`'s chunks: the first is read, the second follows it, at most a few chunks
  * behind. Unlike `tee`, the first's cancel cancels the download and errors the second, so a stopped
- * load leaves no entry (`put` stores a body only once it has ended); and the second's cancel (a
- * store that failed to write) leaves the first going on alone. */
-function split(body: ReadableStream<Uint8Array>): [ReadableStream<Uint8Array>, ReadableStream<Uint8Array>] {
+ * load leaves no entry (`put` stores a body only once it has ended); and the second's cancel, or
+ * the third value's call (a store that failed to write), leaves the first going on alone. */
+function split(
+  body: ReadableStream<Uint8Array>,
+): [ReadableStream<Uint8Array>, ReadableStream<Uint8Array>, () => void] {
   const reader = body.getReader();
   let copy!: ReadableStreamDefaultController<Uint8Array>;
   let dropped = false;
   /** Wakes a read of the first waiting for the second to catch up. */
   let wake = () => {};
+  /** The second no longer followed: the first goes on alone. */
+  const drop = () => {
+    dropped = true;
+    wake();
+  };
   const second = new ReadableStream<Uint8Array>(
     {
       start: (c) => void (copy = c),
       pull: () => wake(),
-      cancel: () => {
-        dropped = true;
-        wake();
-      },
+      cancel: drop,
     },
     { highWaterMark: 4 },
   );
@@ -83,5 +89,5 @@ function split(body: ReadableStream<Uint8Array>): [ReadableStream<Uint8Array>, R
       return reader.cancel(reason);
     },
   });
-  return [first, second];
+  return [first, second, drop];
 }
