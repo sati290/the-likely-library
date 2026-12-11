@@ -58,6 +58,23 @@ test.describe("on the dev engine", () => {
     }, [STORE, TINY_PATH] as const);
 
     await page.reload();
+    // DIAGNOSTIC (temporary): what WebKit shows after the reload, and what the store holds.
+    await page.waitForFunction(() => document.querySelector("#failure")?.textContent || !document.querySelector<HTMLElement>("#home")!.hidden, null, { timeout: 15_000 }).catch(() => {});
+    console.log("DIAG", test.info().project.name, JSON.stringify(await page.evaluate(async ([store, path]) => {
+      const cache = await caches.open(store);
+      const keys = (await cache.keys()).map((r) => r.url);
+      const hit = await cache.match(path);
+      const bytes = hit && new Uint8Array(await hit.arrayBuffer());
+      return {
+        failure: document.querySelector("#failure")!.textContent,
+        home: !document.querySelector<HTMLElement>("#home")!.hidden,
+        loading: !document.querySelector<HTMLElement>("#loading")!.hidden,
+        bytes: document.querySelector("#bytes")!.textContent,
+        keys,
+        last: bytes && bytes[bytes.length - 1],
+        vary: hit?.headers.get("vary"),
+      };
+    }, [STORE, TINY_PATH] as const)));
     await expect(page.locator("#failure")).toHaveText(/^File: /);
     expect(await kept(page, TINY_PATH)).toBeNull();
     await page.getByRole("button", { name: "Retry" }).click();
