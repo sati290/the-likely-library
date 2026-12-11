@@ -71,3 +71,5 @@ the topic you're changing; architecture.md and the code link the ones that shape
 | [0056](0056-random-job.md) | A random document is a job of its own, drawn in the worker | engine | accepted |
 | [0057](0057-retry-does-again-what-failed.md) | The error screen's retry does again what failed | hosting | accepted |
 | [0058](0058-url-fragment-edition-address.md) | The URL is `#e=<edition>&a=<address>`, in the fragment, with no page | library | accepted |
+| [0059](0059-prefetch-one-page-ahead.md) | Prefetch one page ahead, while the reader reads | hosting | accepted |
+| [0060](0060-ci-deploys-version-then-promote.md) | CI deploys from main: a version, the smoke test on its preview URL, then the deploy | hosting | accepted |
