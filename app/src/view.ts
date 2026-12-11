@@ -2,6 +2,7 @@
 // ./app.ts. Phase 5 replaces it with docs/ui/'s screens; the state machine stays.
 import type { App, Load, State } from "./app";
 import { hex8 } from "./engine/protocol";
+import { command } from "./keys";
 
 /** What to do about a failure, by the worker protocol's error name. */
 const ADVICE: Record<string, string> = {
@@ -57,6 +58,8 @@ export function view(doc: Document, load: Load): (state: State) => void {
     switch (state.name) {
       case "home":
         text("cap", state.cap.toLocaleString("en"));
+        // Hidden, but the keys press them.
+        for (const id of ["prev", "next", "stop"]) enable(id, false);
         break;
       case "find": {
         const { found } = state;
@@ -127,5 +130,24 @@ export function controls(doc: Document, app: App): void {
   on("open-found", () => {
     const state = app.state;
     if (state.name === "find" && state.found) void app.open(state.found.address);
+  });
+
+  // A key presses its button, so it does nothing where the button is off.
+  const BUTTON = { random: "random", prev: "prev", next: "next", stop: "stop", back: "back" } as const;
+  doc.addEventListener("keydown", (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const typing = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement;
+    const action = command(event.key, app.state.name, typing);
+    if (!action) return;
+    event.preventDefault();
+    // Held, only the arrows repeat: a held F3 would open a document, and push a history entry, per repeat.
+    if (event.repeat && action !== "prev" && action !== "next") return;
+    if (action === "find") return byId<HTMLFormElement>("find-form").text.focus();
+    if (action !== "open") return byId(BUTTON[action]).click();
+    // In find, what it found; otherwise the address typed, or the field to type it in.
+    if (app.state.name === "find") return byId("open-found").click();
+    const form = byId<HTMLFormElement>("open");
+    if (form.address.value.trim()) form.requestSubmit();
+    else form.address.focus();
   });
 }

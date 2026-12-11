@@ -1,8 +1,10 @@
 // The bare app (index.html): the state machine (./app.ts) on the engine's Web Worker, drawn by
-// ./view.ts. It loads the build's edition (virtual:edition, edition.ts) as soon as it opens.
+// ./view.ts. It loads the build's edition (virtual:edition, edition.ts) as soon as it opens, and
+// opens the address in the URL (./url.ts), which follows the document open.
 import edition from "virtual:edition";
 import { App, type Load, type State } from "./app";
 import { EngineClient } from "./engine/client";
+import { format, parse, route } from "./url";
 import { controls, view } from "./view";
 
 const load: Load = { edition: edition.name, engine: edition.engine, gguf: edition.gguf };
@@ -18,7 +20,16 @@ if (import.meta.env.MODE === "engine") {
 const draw = view(document, load);
 /** The state to draw at the next frame: tokens come faster than frames. */
 let pending: State | undefined;
+/** The address of the document last shown, to tell a newly opened one. */
+let shown: string | undefined;
 const app = new App(load, EngineClient.spawn, (state) => {
+  // A document opened by the reader gets a history entry; one opened from the URL is in it already.
+  if (state.name === "home") shown = undefined;
+  else if ("page" in state && state.page.address !== shown) {
+    shown = state.page.address;
+    const link = parse(location.hash);
+    if (link.address !== shown || link.edition !== load.edition) history.pushState(null, "", format(load.edition, shown));
+  }
   if (!pending)
     requestAnimationFrame(() => {
       // Cleared first: a draw that throws mustn't stop every frame after it.
@@ -29,4 +40,13 @@ const app = new App(load, EngineClient.spawn, (state) => {
   pending = state;
 });
 controls(document, app);
+/** Opens the URL's address, or goes home: at start, after a link is pasted, and on back/forward. */
+const follow = () => {
+  const to = route(parse(location.hash), load.edition);
+  if ("open" in to) void app.open(to.open);
+  else app.close(to.notice);
+};
+addEventListener("hashchange", follow);
 void app.load();
+// Waits for the load.
+follow();

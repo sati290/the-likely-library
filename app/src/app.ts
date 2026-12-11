@@ -81,7 +81,8 @@ export class App {
   #doc: Doc | undefined;
   /** The latest load or action: an older one's replies change nothing. */
   #generation = 0;
-  /** What the error screen's retry does again once loaded: what failed, unless it was the load. */
+  /** What runs once loaded, the latest asked for: the error screen's retry of what failed (unless
+   * it was the load), or a link followed before the load ended. */
   #redo: (() => Promise<void>) | undefined;
   readonly #load: Load;
   readonly #spawn: () => Client;
@@ -156,10 +157,11 @@ export class App {
     return { cap: this.#cap, findOff: this.#findOff, ...(notice && { notice }) };
   }
 
-  /** A new action on the loaded worker, the running one stopped; undefined before a load. */
+  /** A new action on the loaded worker, the running one stopped; undefined before a load, and on
+   * the error screen, whose worker may be dead: a link followed there waits for the retry's load. */
   #start(): { client: Client; current: () => boolean } | undefined {
     const client = this.#client;
-    if (!client || !this.#loaded) return;
+    if (!client || !this.#loaded || this.#state.name === "error") return;
     client.stop();
     return { client, current: this.#next() };
   }
@@ -197,9 +199,14 @@ export class App {
     return this.#open((client) => client.random());
   }
 
+  /** Opens the document `job` opens. Asked before the load ends (a link, at start), it waits for
+   * the load, replacing what was waiting. */
   async #open(job: (client: Client) => ReturnType<Client["open"]>): Promise<void> {
     const action = this.#start();
-    if (!action) return;
+    if (!action) {
+      this.#redo = () => this.#open(job);
+      return;
+    }
     // Once the job runs, the worker has dropped the open document: until it's known not to have,
     // Next resumes it.
     const doc = this.#doc;
@@ -327,6 +334,16 @@ export class App {
     if (outcome.type !== "found") return state({ finding: false }, "Stopped.");
     const { type: _, ...found } = outcome;
     state({ finding: false, found });
+  }
+
+  /** Closes the open document, stopping what's running, and goes home, told `notice` if given: a
+   * link with no address, or one this edition can't open. Before the load ends, that's what it
+   * does once loaded, instead of what was waiting. */
+  close(notice?: string): void {
+    this.#doc = undefined;
+    const home = async () => this.#set(this.#reading(notice));
+    if (this.#start()) void home();
+    else this.#redo = notice ? home : undefined;
   }
 
   /** Leaves find, stopping it if it's running: back to the document, or home. */
