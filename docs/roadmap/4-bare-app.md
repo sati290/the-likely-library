@@ -31,9 +31,9 @@ prove the engine, the worker, the hosting and the app logic together before any 
 - [x] Open an address, a random document (the worker's `random` job,
   [0056](../decisions/0056-random-job.md)), find a text and open its address; Prev / Next / Stop;
   end-of-text, and the token limit. The skeleton page is gone, its e2e moved onto the app.
-- [ ] **Pages and URL:** back/forward, keyboard keys, cuts on characters. Prefetch waits for
-  Phase 5. The URL carries the edition: `e=dev` locally, `e=v1-rcN` deployed; Phase 6 makes it
-  `v1`.
+- [x] **Pages and URL:** back/forward, keyboard keys, cuts on characters. The URL is
+  `#e=<edition>&a=<address>` ([0058](../decisions/0058-url-fragment-edition-address.md)): `e=dev`
+  locally, `e=v1-rcN` deployed; Phase 6 makes it `v1`. Prefetch waits for Phase 5.
 - [ ] Per-token bits available to the page (a plain number or `title` is enough here).
 - [x] **App logic separate from the DOM:** a state machine (states as in
   [ui/README.md](../ui/README.md)) plus a thin view. Phase 5 swaps the view; the logic, tested with
@@ -47,12 +47,6 @@ document with the same self-test fingerprint, and find → open round-trips.
 
 ## To decide
 
-- **Pages and URL** (the plan so far): pages of 256 tokens, presentation only, so page size changes
-  no address; the URL is `#e=<edition>&a=<address>` with no page, so shared links and reloads open
-  page 1.
-  - Rejected for `v1`: deep links (`&p=<page>`). A page deep in a document can only be shown by
-    decoding every page before it: page 8 (about 2,000 tokens) would spin the CPU for most of a
-    minute. Maybe later ([9-deep-links.md](9-deep-links.md)).
 - **Self-test:** where its decode runs. Open and find have separate slots
   ([0049](../decisions/0049-find-slot-on-demand.md)): the open document's decoder (the document is
   then decoded again from its start), find's slot turned into a decoder and back (an engine API

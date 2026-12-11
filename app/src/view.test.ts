@@ -1,0 +1,30 @@
+// The keys (./view.ts's `command`), apart from the DOM.
+import { describe, expect, it } from "vitest";
+import { command } from "./view";
+
+describe("command", () => {
+  it("does nothing on the boot screen", () => {
+    for (const key of ["F2", "F3", "F4", "Escape", "ArrowRight"]) {
+      expect(command(key, "loading", false)).toBeUndefined();
+      expect(command(key, "error", false)).toBeUndefined();
+    }
+  });
+
+  it("maps the function keys, F4 toggling find", () => {
+    expect(command("F2", "page", true)).toBe("open");
+    expect(command("F3", "home", true)).toBe("random");
+    expect(command("F4", "page", false)).toBe("find");
+    expect(command("F4", "find", true)).toBe("back");
+    expect(command("F1", "page", false)).toBeUndefined();
+  });
+
+  it("leaves arrows and Esc to a text field, but Esc leaves find", () => {
+    expect(command("ArrowLeft", "page", false)).toBe("prev");
+    expect(command("ArrowRight", "page", false)).toBe("next");
+    expect(command("ArrowRight", "page", true)).toBeUndefined();
+    expect(command("Escape", "retrieving", false)).toBe("stop");
+    expect(command("Escape", "retrieving", true)).toBeUndefined();
+    expect(command("Escape", "find", true)).toBe("back");
+    expect(command("ArrowRight", "find", false)).toBeUndefined();
+  });
+});

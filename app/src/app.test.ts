@@ -177,6 +177,27 @@ describe("App: reading", () => {
     expect(t.app.state).toMatchObject({ name: "end", page: { text: "é€" } });
   });
 
+  it("cuts pages on characters: one split by the page's last token starts the next page", async () => {
+    const bytes = new TextEncoder().encode("x".repeat(PAGE - 1) + "é!");
+    // The 256th token is the first byte of "é".
+    const send = (from: number, to: number, outcome: Outcome) => {
+      const job = t.last().take("next");
+      for (const byte of bytes.subarray(from, to)) job.onProgress!(Uint8Array.of(byte), 1);
+      job.resolve(outcome);
+    };
+    const t = await home();
+    const opening = t.app.open(ADDRESS);
+    t.last().end("open", { type: "opened", address: ADDRESS });
+    await settle();
+    send(0, PAGE, { type: "paused", tokens: PAGE });
+    await opening;
+    expect(t.app.state).toMatchObject({ name: "page", page: { text: "x".repeat(PAGE - 1) } });
+    const next = t.app.next();
+    send(PAGE, bytes.length, { type: "ended", end: "eot", tokens: bytes.length, shortest: "ab", fingerprint: 0 });
+    await next;
+    expect(t.app.state).toMatchObject({ name: "end", page: { page: 2, text: "é!" } });
+  });
+
   it("goes to the end of the text, with the shortest address and the fingerprint", async () => {
     const t = await reading("the end", { type: "ended", end: "eot", tokens: 7, shortest: "ab", fingerprint: 7 });
     expect(t.app.state).toEqual({ name: "end", cap: CAP, page: page(1, 1, "the end", 7), shortest: "ab", fingerprint: 7 });
@@ -376,5 +397,67 @@ describe("App: a failure while reading", () => {
     t.last().end("find", { type: "found", address: "f", tokens: 1, dropped: false });
     await retry;
     expect(t.app.state).toMatchObject({ name: "find", found: { address: "f" } });
+  });
+});
+
+describe("App: links", () => {
+  it("opens an address asked for during the load once it's loaded", async () => {
+    const t = app();
+    const loading = t.app.load();
+    void t.app.open("first");
+    void t.app.open(ADDRESS);
+    t.last().end("load", { type: "loaded", sha256: LOAD.gguf, cap: CAP });
+    await settle();
+    t.last().end("open", { type: "opened", address: ADDRESS });
+    await settle();
+    t.last().tokens("a", { type: "paused", tokens: 1 });
+    await loading;
+    expect(t.app.state).toMatchObject({ name: "stopped", page: { address: ADDRESS } });
+  });
+
+  it("opens it after a failed load's retry", async () => {
+    const t = app();
+    const loading = t.app.load();
+    void t.app.open(ADDRESS);
+    t.last().fail("load", "Download");
+    await loading;
+    const retry = t.app.load();
+    t.last().end("load", { type: "loaded", sha256: LOAD.gguf, cap: CAP });
+    await settle();
+    expect(t.last().jobs[0].job).toEqual({ type: "open", address: ADDRESS });
+    t.last().end("open", { type: "opened", address: ADDRESS });
+    await settle();
+    t.last().tokens("a", { type: "paused", tokens: 1 });
+    await retry;
+  });
+
+  it("closes the document, stopping its retrieval, and goes home told why", async () => {
+    const t = await reading();
+    void t.app.next();
+    t.app.close("why");
+    await settle();
+    expect(t.app.state).toEqual({ name: "home", cap: CAP, notice: "why" });
+    await t.app.next();
+    expect(t.last().jobs).toEqual([]);
+  });
+
+  it("closed during the load, drops the open that was waiting", async () => {
+    const t = app();
+    const loading = t.app.load();
+    void t.app.open(ADDRESS);
+    t.app.close();
+    t.last().end("load", { type: "loaded", sha256: LOAD.gguf, cap: CAP });
+    await loading;
+    expect(t.app.state).toEqual({ name: "home", cap: CAP });
+    expect(t.last().jobs).toEqual([]);
+  });
+
+  it("closed during the load with a notice, goes home told it once loaded", async () => {
+    const t = app();
+    const loading = t.app.load();
+    t.app.close("why");
+    t.last().end("load", { type: "loaded", sha256: LOAD.gguf, cap: CAP });
+    await loading;
+    expect(t.app.state).toEqual({ name: "home", cap: CAP, notice: "why" });
   });
 });

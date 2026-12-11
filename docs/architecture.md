@@ -59,7 +59,9 @@ flowchart LR
   Cache API ([0055](decisions/0055-gguf-in-cache-api.md)), and checks its hash. A worker loads once; only a find short of memory leaves it working after a failure, and
   otherwise the app shows an error and retries in a new one ([0052](decisions/0052-only-find-slot-fallible.md)),
   then does again what failed ([0057](decisions/0057-retry-does-again-what-failed.md)).
-- **URL:** carries the edition and the address (Status: planned, [Phase 4](roadmap/4-bare-app.md)).
+- **URL:** `#e=<edition>&a=<address>`, in the fragment, no page: a link opens page 1, and one for
+  another edition opens nothing ([0058](decisions/0058-url-fragment-edition-address.md)). Opening a
+  document pushes a history entry; back and forward open the entry's address again.
 - **Edition record** (`editions/<edition>.toml`): what an edition's weights are built from, and
   their hashes; for any edition but `dev`, also `[engine]`, its golden build's hash and commit,
   which `tools/edition.py cut` appends ([0053](decisions/0053-one-command-cuts-an-edition.md)).

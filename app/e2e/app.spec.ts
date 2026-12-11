@@ -1,10 +1,11 @@
 // The bare app (index.html) on the dev edition: the boot screen, the load into a new worker, the
 // GGUF kept in the Cache API (src/engine/cache.ts), the error screen's retry, and reading: the
-// golden documents, a random one, find.
+// golden documents, a random one, find; the URL, back/forward and the keys.
 import { expect, test, type Page } from "@playwright/test";
 import { STORE } from "../src/engine/cache";
 import { golden, TEXT, tinySha256 } from "../src/engine/fixtures";
 import { ggufKey, r2Path } from "../src/engine/load";
+import { format } from "../src/url";
 import { withEngine } from "./engine";
 
 /** The app on the tiny model, from the local R2 (./setup.ts), at the golden cap. */
@@ -98,5 +99,53 @@ test.describe("on the dev engine", () => {
     await page.getByRole("button", { name: "Open", exact: true }).click();
     await expect(page.locator("#notice")).toHaveText(/is not an address character/);
     await expect(page.locator("#text")).toHaveText(text!);
+  });
+
+  test("the URL follows the document open: back, forward and reload", async ({ page }) => {
+    const [a, b] = golden.documents;
+    const fingerprint = (g: typeof a) => expect(page.locator("#ending")).toHaveText(new RegExp(`fingerprint ${g.fingerprint}$`, "i"));
+    const open = async (address: string) => {
+      await page.getByLabel("Address").fill(address);
+      await page.getByRole("button", { name: "Open", exact: true }).click();
+    };
+    await page.goto(TINY);
+    await open(a.address);
+    await fingerprint(a);
+    expect(new URL(page.url()).hash).toBe(format("dev", a.address));
+    await open(b.address);
+    await fingerprint(b);
+    await page.goBack();
+    await fingerprint(a);
+    await page.goBack();
+    await expect(page.locator("#home")).toBeVisible();
+    await page.goForward();
+    await fingerprint(a);
+    await page.reload();
+    await fingerprint(a);
+    expect(new URL(page.url()).hash).toBe(format("dev", a.address));
+  });
+
+  test("a link for another edition goes home, told why", async ({ page }) => {
+    await page.goto(TINY + format("v0", golden.documents[0].address));
+    await expect(page.locator("#home")).toBeVisible();
+    await expect(page.locator("#notice")).toHaveText(/edition v0; this site serves dev/);
+  });
+
+  test("the keys open, find and leave find", async ({ page }) => {
+    const [a] = golden.documents;
+    await page.goto(TINY);
+    await expect(page.locator("#home")).toBeVisible();
+    await page.getByLabel("Address").fill(a.address);
+    await page.keyboard.press("F2");
+    await expect(page.locator("#ending")).toHaveText(new RegExp(`fingerprint ${a.fingerprint}$`, "i"));
+    await page.keyboard.press("F4");
+    await expect(page.getByLabel("Text")).toBeFocused();
+    await page.keyboard.type(TEXT);
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#find-status")).toHaveText(/^Found: /);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#document")).toBeVisible();
+    await page.keyboard.press("F3");
+    await expect(page).not.toHaveURL(new RegExp(`a=${a.address}$`));
   });
 });

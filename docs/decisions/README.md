@@ -70,3 +70,4 @@ the topic you're changing; architecture.md and the code link the ones that shape
 | [0055](0055-gguf-in-cache-api.md) | The GGUF kept in the Cache API, written while it loads | hosting | accepted |
 | [0056](0056-random-job.md) | A random document is a job of its own, drawn in the worker | engine | accepted |
 | [0057](0057-retry-does-again-what-failed.md) | The error screen's retry does again what failed | hosting | accepted |
+| [0058](0058-url-fragment-edition-address.md) | The URL is `#e=<edition>&a=<address>`, in the fragment, with no page | library | accepted |

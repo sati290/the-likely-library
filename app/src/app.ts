@@ -197,9 +197,14 @@ export class App {
     return this.#open((client) => client.random());
   }
 
+  /** Opens the document `job` opens. Asked before the load ends (a link, at start), it waits for
+   * the load, replacing what was waiting. */
   async #open(job: (client: Client) => ReturnType<Client["open"]>): Promise<void> {
     const action = this.#start();
-    if (!action) return;
+    if (!action) {
+      if (!this.#loaded) this.#redo = () => this.#open(job);
+      return;
+    }
     // Once the job runs, the worker has dropped the open document: until it's known not to have,
     // Next resumes it.
     const doc = this.#doc;
@@ -327,6 +332,16 @@ export class App {
     if (outcome.type !== "found") return state({ finding: false }, "Stopped.");
     const { type: _, ...found } = outcome;
     state({ finding: false, found });
+  }
+
+  /** Closes the open document, stopping what's running, and goes home, told `notice` if given: a
+   * link with no address, or one this edition can't open. Before the load ends, that's what it
+   * does once loaded, instead of what was waiting. */
+  close(notice?: string): void {
+    this.#doc = undefined;
+    const home = async () => this.#set({ name: "home", ...this.#shell(notice) });
+    if (this.#start()) void home();
+    else if (!this.#loaded) this.#redo = notice ? home : undefined;
   }
 
   /** Leaves find, stopping it if it's running: back to the document, or home. */
