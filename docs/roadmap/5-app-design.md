@@ -20,9 +20,6 @@ the bare app's state machine, which stays as it is.
   `selftest`, `error`, with surprisal shading from real per-token bits (tune the 14-bit ceiling
   here).
 - [ ] Layout modes (desktop, stacked, mobile), touch bar.
-- [ ] **Prefetch the next page in the background,** one page ahead only, while the reader reads the
-  current one ([0059](../decisions/0059-prefetch-one-page-ahead.md)), in the state machine with its
-  Vitest tests.
 - [ ] Error state inside the normal UI (a decode failing after load): needs a small design pass.
 - [ ] Unsupported-edition warning: needs a small design pass (likely the status line or a line
   above the page).
