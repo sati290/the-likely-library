@@ -9,7 +9,7 @@ the bare app's state machine, which stays as it is.
 
 ## Tasks
 
-- [ ] **Deploys from CI**, first, replacing the deploys by hand
+- [x] **Deploys from CI**, first, replacing the deploys by hand
   ([app/README.md](../../app/README.md#deploying)): from main when `app/` or `editions/` changes,
   or by hand from the Actions tab, with the smoke test (`npm run e2e:deployed`) after each one.
 - [ ] Boot screen with the real download meter.

@@ -25,7 +25,8 @@ npm run deploy                    # builds and deploys; needs `npx cf auth login
 npm run e2e:deployed              # Playwright on the deployed site, at LIKELY_SITE_URL
 ```
 
-CI runs all but `dev`, `dev:engine`, `deploy` and `e2e:deployed` (`.github/workflows/app.yml`). Playwright needs
+CI runs all but `dev`, `dev:engine`, `deploy` and `e2e:deployed` on pull requests
+(`.github/workflows/app.yml`), and those last two from main ([below](#deploying)). Playwright needs
 its browsers once: `npx playwright install`.
 
 ### App work
@@ -38,8 +39,15 @@ engine built ([below](#the-engine)); the rest run. CI always builds it, and ther
 
 ### Deploying
 
-By hand, from a clean main, to the Worker's `workers.dev` URL, until the site has its domain:
-`npm run deploy`, then `npm run e2e:deployed`. The URL stays out of the repo, as R2's does
+From CI (`.github/workflows/deploy.yml`), to the Worker's `workers.dev` URL until the site has its
+domain: on a push to main that changes `app/` or `editions/`, or by hand from the Actions tab
+(*deploy*, *Run workflow*). It runs `npm run deploy`, then the smoke test, `npm run e2e:deployed`.
+Its settings are in the repository's `production` environment, which deploys main only: the
+secrets `CLOUDFLARE_API_TOKEN` (an account token with Workers Scripts: Edit and Workers R2
+Storage: Read) and `CLOUDFLARE_ACCOUNT_ID`, and the variable `LIKELY_SITE_URL`. The same two
+commands work locally, from a clean main, after `npx cf auth login`.
+
+The URL stays out of the repo, as R2's does
 ([0029](../docs/decisions/0029-r2-url-out-of-repo.md)). The smoke test reads the site's URL from `LIKELY_SITE_URL`, in the
 environment or the root's git-ignored `.env` (`npm run deploy` prints it), and the edition from
 `.env.deploy`, as the deploy's build does. It checks the edition the page bundles, cross-origin isolation, and the GGUF's,
