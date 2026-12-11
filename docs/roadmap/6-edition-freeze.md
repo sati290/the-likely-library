@@ -32,7 +32,7 @@ edition.
 - Where the test vectors and the CLI are published (the repo's releases, R2, or both).
 - **The self-test's golden values:** record `v1`'s self-test address and fingerprint in its record,
   and have the app check them rather than only print the fingerprint
-  ([0059](../decisions/0059-self-test-in-the-open-documents-decoder.md)).
+  ([0060](../decisions/0060-self-test-in-the-open-documents-decoder.md)).
 - **The last candidate's engine as `v1`'s:** `cut` makes a new golden build, whose hash differs
   from the candidate's unless the build is byte for byte the same. Taking the candidate's pinned build instead needs `cut` to
   be told where it comes from (say, `--engine-from v1-rcN`), or `v1` gets a new build checked

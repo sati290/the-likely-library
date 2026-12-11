@@ -31,8 +31,8 @@ hosting, end to end, before the CRT look is touched.
 
 ## 5. App: design
 
-The [ui/](ui/README.md) states as a new view over the bare app's state machine, with prefetch one
-page ahead. Brief: [5-app-design.md](roadmap/5-app-design.md).
+The [ui/](ui/README.md) states as a new view over the bare app's state machine, pages arriving as
+they're retrieved, with no prefetch ([0059](decisions/0059-no-prefetch.md)). Brief: [5-app-design.md](roadmap/5-app-design.md).
 
 ## 6. Edition freeze (`v1`)
 

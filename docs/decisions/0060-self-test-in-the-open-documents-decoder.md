@@ -1,4 +1,4 @@
-# 0059. The self-test decodes in the open document's decoder
+# 0060. The self-test decodes in the open document's decoder
 
 Status: accepted (2026-12-11) · Topic: hosting · Supersedes: — · Superseded by: —
 

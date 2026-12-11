@@ -379,7 +379,7 @@ export class App {
 
   /** Runs the self-test: finds `SAMPLE`, opens the address found and decodes it to its end, in
    * the open document's decoder, which then decodes that document again, unshown, on Next
-   * (docs/decisions/0059-self-test-in-the-open-documents-decoder.md). With find off, it can't run. */
+   * (docs/decisions/0060-self-test-in-the-open-documents-decoder.md). With find off, it can't run. */
   async selfTest(): Promise<void> {
     const state = (running: boolean, result?: SelfTest, notice?: string) =>
       this.#set({ name: "selftest", running, ...(result && { result }), ...this.#shell(notice) });
