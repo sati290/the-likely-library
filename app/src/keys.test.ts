@@ -1,6 +1,6 @@
-// The keys (./view.ts's `command`), apart from the DOM.
+// The keys (./keys.ts).
 import { describe, expect, it } from "vitest";
-import { command } from "./view";
+import { command } from "./keys";
 
 describe("command", () => {
   it("does nothing on the boot screen", () => {

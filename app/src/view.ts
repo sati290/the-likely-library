@@ -2,6 +2,7 @@
 // ./app.ts. Phase 5 replaces it with docs/ui/'s screens; the state machine stays.
 import type { App, Load, State } from "./app";
 import { hex8 } from "./engine/protocol";
+import { command } from "./keys";
 
 /** What to do about a failure, by the worker protocol's error name. */
 const ADVICE: Record<string, string> = {
@@ -105,28 +106,6 @@ export function view(doc: Document, load: Load): (state: State) => void {
   };
 }
 
-/** What a key does, by `KeyboardEvent.key`, in state `state`, `typing` in a text field: the keys of
- * docs/ui/README.md#the-screen. F1 (help) waits for Phase 5. Arrows and Esc are the field's while
- * typing, but Esc still leaves find. */
-export function command(key: string, state: State["name"], typing: boolean): "open" | "random" | "find" | "prev" | "next" | "stop" | "back" | undefined {
-  if (state === "loading" || state === "error") return;
-  const finding = state === "find";
-  switch (key) {
-    case "F2":
-      return "open";
-    case "F3":
-      return "random";
-    case "F4":
-      return finding ? "back" : "find";
-    case "Escape":
-      return finding ? "back" : typing ? undefined : "stop";
-    case "ArrowLeft":
-      return typing || finding ? undefined : "prev";
-    case "ArrowRight":
-      return typing || finding ? undefined : "next";
-  }
-}
-
 /** Wires index.html's controls to `app`. */
 export function controls(doc: Document, app: App): void {
   const byId = elementOf(doc);
@@ -146,40 +125,25 @@ export function controls(doc: Document, app: App): void {
   on("stop", () => app.stop());
   on("find-stop", () => app.stop());
   on("back", () => app.back());
-  const openFound = () => {
+  on("open-found", () => {
     const state = app.state;
     if (state.name === "find" && state.found) void app.open(state.found.address);
-  };
-  on("open-found", openFound);
+  });
 
-  const field = (form: string, name: string) => byId<HTMLFormElement>(form).elements.namedItem(name) as HTMLInputElement;
+  // A key presses its button, so it does nothing where the button is off.
+  const BUTTON = { random: "random", prev: "prev", next: "next", stop: "stop", back: "back" } as const;
   doc.addEventListener("keydown", (event) => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const typing = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement;
     const action = command(event.key, app.state.name, typing);
     if (!action) return;
     event.preventDefault();
-    switch (action) {
-      case "open": {
-        // In find, what it found; otherwise the address typed, or the field to type it in.
-        if (app.state.name === "find") return openFound();
-        const address = field("open", "address");
-        if (address.value.trim()) void app.open(address.value.trim());
-        else address.focus();
-        return;
-      }
-      case "random":
-        return void app.random();
-      case "find":
-        return field("find-form", "text").focus();
-      case "prev":
-        return app.prev();
-      case "next":
-        return void app.next();
-      case "stop":
-        return app.stop();
-      case "back":
-        return app.back();
-    }
+    if (action === "find") return byId<HTMLFormElement>("find-form").text.focus();
+    if (action !== "open") return byId(BUTTON[action]).click();
+    // In find, what it found; otherwise the address typed, or the field to type it in.
+    if (app.state.name === "find") return byId("open-found").click();
+    const form = byId<HTMLFormElement>("open");
+    if (form.address.value.trim()) form.requestSubmit();
+    else form.address.focus();
   });
 }

@@ -19,6 +19,16 @@ const kept = (page: Page, path: string) =>
     return response ? (await response.arrayBuffer()).byteLength : null;
   }, [STORE, path] as const);
 
+/** Opens `address` from the address field. */
+const open = async (page: Page, address: string) => {
+  await page.getByLabel("Address").fill(address);
+  await page.getByRole("button", { name: "Open", exact: true }).click();
+};
+
+/** Expects the golden document `g` shown to its end. */
+const ended = (page: Page, g: (typeof golden.documents)[number]) =>
+  expect(page.locator("#ending")).toHaveText(new RegExp(`fingerprint ${g.fingerprint}$`, "i"));
+
 test("the page is cross-origin isolated and shows the edition it loads", async ({ page }) => {
   await page.goto("/");
   expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
@@ -73,9 +83,8 @@ test.describe("on the dev engine", () => {
   test("decodes the golden documents", async ({ page }) => {
     await page.goto(TINY);
     for (const g of golden.documents) {
-      await page.getByLabel("Address").fill(g.address);
-      await page.getByRole("button", { name: "Open", exact: true }).click();
-      await expect(page.locator("#ending")).toHaveText(new RegExp(`fingerprint ${g.fingerprint}$`, "i"));
+      await open(page, g.address);
+      await ended(page, g);
       await expect(page.locator("#status")).toHaveText(new RegExp(`, ${g.tokens} tokens, .*: ${g.end === "eot" ? "end of text" : "token limit"}$`));
     }
   });
@@ -95,33 +104,27 @@ test.describe("on the dev engine", () => {
     await page.getByRole("button", { name: "Random" }).click();
     await expect(page.locator("#status")).toHaveText(/^Page 1 of 1, \d+ tokens, address \d+ characters: /);
     const text = await page.locator("#text").textContent();
-    await page.getByLabel("Address").fill("abc!");
-    await page.getByRole("button", { name: "Open", exact: true }).click();
+    await open(page, "abc!");
     await expect(page.locator("#notice")).toHaveText(/is not an address character/);
     await expect(page.locator("#text")).toHaveText(text!);
   });
 
   test("the URL follows the document open: back, forward and reload", async ({ page }) => {
     const [a, b] = golden.documents;
-    const fingerprint = (g: typeof a) => expect(page.locator("#ending")).toHaveText(new RegExp(`fingerprint ${g.fingerprint}$`, "i"));
-    const open = async (address: string) => {
-      await page.getByLabel("Address").fill(address);
-      await page.getByRole("button", { name: "Open", exact: true }).click();
-    };
     await page.goto(TINY);
-    await open(a.address);
-    await fingerprint(a);
+    await open(page, a.address);
+    await ended(page, a);
     expect(new URL(page.url()).hash).toBe(format("dev", a.address));
-    await open(b.address);
-    await fingerprint(b);
+    await open(page, b.address);
+    await ended(page, b);
     await page.goBack();
-    await fingerprint(a);
+    await ended(page, a);
     await page.goBack();
     await expect(page.locator("#home")).toBeVisible();
     await page.goForward();
-    await fingerprint(a);
+    await ended(page, a);
     await page.reload();
-    await fingerprint(a);
+    await ended(page, a);
     expect(new URL(page.url()).hash).toBe(format("dev", a.address));
   });
 
@@ -137,7 +140,7 @@ test.describe("on the dev engine", () => {
     await expect(page.locator("#home")).toBeVisible();
     await page.getByLabel("Address").fill(a.address);
     await page.keyboard.press("F2");
-    await expect(page.locator("#ending")).toHaveText(new RegExp(`fingerprint ${a.fingerprint}$`, "i"));
+    await ended(page, a);
     await page.keyboard.press("F4");
     await expect(page.getByLabel("Text")).toBeFocused();
     await page.keyboard.type(TEXT);
