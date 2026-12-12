@@ -155,7 +155,7 @@ export class View {
       if (button.dataset.action !== action) {
         button.dataset.action = action;
         button.textContent = label;
-        button.ariaLabel = name;
+        button.setAttribute("aria-label", name);
       }
       button.disabled = off;
       button.classList.toggle("hot", hot);
@@ -271,7 +271,11 @@ export function controls(doc: Document, app: App, view: View): void {
   for (const [id] of KEYS) byId(`key-${id}`).addEventListener("click", () => run(id));
   byId("touch").addEventListener("click", (event) => {
     const button = (event.target as Element).closest<HTMLButtonElement>("button[data-action]");
-    if (button) run(button.dataset.action as keyof typeof actions);
+    if (!button) return;
+    const action = button.dataset.action as keyof typeof actions;
+    // As a key does: the bar is drawn at the next frame, so the button may be off by now.
+    if (keys(app.state, overlay).off.includes(action as Key)) return;
+    run(action);
   });
   byId("menu").addEventListener("click", () => run("help"));
   byId("retry").addEventListener("click", () => void app.load());

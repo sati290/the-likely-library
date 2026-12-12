@@ -62,9 +62,9 @@ changes them (a settings screen, F-key) is not designed yet.
     slot follows the context: RANDOM normally, STOP while a page is being retrieved, BACK while
     finding. FIND also toggles (pressing it again leaves find), as F4 does on desktop. Help and
     self-test panels close when tapped.
-  - The header drops the edition and the clock and shows a `≡` key. It opens the bands as a sheet.
-    Until the bands have content, the app's `≡` opens help instead, which is how a phone reaches
-    the self-test (Status: planned, [7-app-the-rest.md](../roadmap/7-app-the-rest.md)).
+  - The header drops the edition and the clock and shows a `≡` key. It opens the bands as a sheet
+    (Status: planned, [7-app-the-rest.md](../roadmap/7-app-the-rest.md)). Until the bands have
+    content, the app's `≡` opens help instead, which is how a phone reaches the self-test.
   - Longer labels are shortened (`TOKENS` to `TOK`; the address length goes).
 
 All the numbers are CSS variables at the top of `crt.css`.
