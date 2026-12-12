@@ -1,5 +1,5 @@
 /* =============================================================================
-   The Likely Library: CRT terminal look.  Reference stylesheet for the real app.
+   The Likely Library: CRT terminal look.  The app's copy of docs/ui/crt.css, the design reference.
    Spec and rationale: docs/ui/README.md.  Pair with ./layout.ts (picks the layout mode).
 
    Settings live on the root element (<body class="crt">):

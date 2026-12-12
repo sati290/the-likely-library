@@ -19,7 +19,8 @@ export default defineConfig({
   globalSetup: "./e2e/setup.ts",
   forbidOnly: !!process.env.CI,
   reporter: process.env.CI ? "github" : "list",
-  use: { baseURL: `http://localhost:${PORT}` },
+  // A failure keeps its trace and a screenshot in test-results/, which CI uploads.
+  use: { baseURL: `http://localhost:${PORT}`, trace: "retain-on-failure", screenshot: "only-on-failure" },
   projects: browsers,
   webServer: {
     // Built here, in mode engine: the dev edition, on the dev engine (edition.ts).

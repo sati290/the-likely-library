@@ -67,3 +67,10 @@ jobs:
       # only, so Chromium's headless shell rather than full Chromium.
       - run: npx playwright install --with-deps --only-shell
       - run: npm run e2e
+      # Each failure's trace and screenshot (playwright.config.ts): `npx playwright show-trace <zip>`.
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: app/test-results/
+          retention-days: 7
