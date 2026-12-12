@@ -203,8 +203,7 @@ LENGTH_BUDGETS = [
 
 
 def length_warning(path):
-    """The warning for a Markdown file over its line budget, else None. Also used by
-    .claude/hooks/doc_length.py after each edit."""
+    """The warning for a Markdown file over its line budget, else None."""
     budget = next(b for pattern, b in LENGTH_BUDGETS if pattern.match(path))
     lines = read(path).count("\n")
     if budget is None or lines <= budget:
