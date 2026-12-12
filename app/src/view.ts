@@ -5,7 +5,7 @@ import { isPanel, type App, type Load, type State } from "./app";
 import { failure, megabytes, meter } from "./boot";
 import { command } from "./keys";
 import { autoSize } from "./layout";
-import { ending, finding, KEYS, keys, selfTest, shade, showsFind, status, type Key, type Overlay } from "./screen";
+import { ending, finding, KEYS, keys, selfTest, shade, showsFind, status, touch, type Key, type Overlay } from "./screen";
 
 /** The element `id` of `doc`. */
 const elementOf = (doc: Document) => <T extends HTMLElement>(id: string) => doc.getElementById(id) as T;
@@ -44,6 +44,8 @@ export class View {
     this.#byId("keys").innerHTML = KEYS.map(
       ([id, cap, label]) => `<button class="crt-key" id="key-${id}"><span class="inv">${cap}</span> ${label}</button>`,
     ).join("");
+    // The touch bar's buttons, their labels and actions set as they're drawn.
+    this.#byId("touch").replaceChildren(...touch({ name: "home", cap: 0 }, this.overlay).map(() => doc.createElement("button")));
     for (const id of ["address", "find-text"]) {
       const refit = autoSize(this.#byId<HTMLTextAreaElement>(id));
       if (refit) this.#refit.set(id, refit);
@@ -146,6 +148,15 @@ export class View {
       key.disabled = off.includes(id);
       key.classList.toggle("hot", hot === id);
     }
+    const buttons = byId("touch").children as HTMLCollectionOf<HTMLButtonElement>;
+    touch(state, overlay).forEach(({ action, label, off, hot }, i) => {
+      const button = buttons[i];
+      button.dataset.action = action;
+      if (button.textContent !== label) button.textContent = label;
+      button.ariaLabel = action.toUpperCase();
+      button.disabled = off;
+      button.classList.toggle("hot", hot);
+    });
   }
 
   /** The page's tokens, a span each shaded by its bits, and what follows them. */
@@ -255,6 +266,11 @@ export function controls(doc: Document, app: App, view: View): void {
   };
 
   for (const [id] of KEYS) byId(`key-${id}`).addEventListener("click", () => run(id));
+  byId("touch").addEventListener("click", (event) => {
+    const button = (event.target as Element).closest<HTMLButtonElement>("button[data-action]");
+    if (button) run(button.dataset.action as keyof typeof actions);
+  });
+  byId("menu").addEventListener("click", () => run("help"));
   byId("retry").addEventListener("click", () => void app.load());
   byId("selftest-run").addEventListener("click", () => run("selftest"));
   // A tap on a panel closes it, but not on a button or link in it.

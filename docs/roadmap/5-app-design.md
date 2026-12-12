@@ -18,7 +18,8 @@ the bare app's state machine, which stays as it is.
 - [x] States `home`, `retrieving`, `page`, `stopped`, `end`, `limit`, `find`, `help`,
   `selftest`, with surprisal shading from real per-token bits (the 14-bit ceiling checked on
   random documents: about their 95th percentile).
-- [ ] Layout modes (desktop, stacked, mobile), touch bar.
+- [x] Layout modes (desktop, stacked, mobile), touch bar; on phones `≡` opens help until the
+  bands have content.
 - [ ] Scrolling: a dense page or a 2-line address doesn't fit the document area, and an address
   longer than 2 lines doesn't fit its box; both now scroll with no visible bar, so nothing shows
   there's more. Either make a page always fit, or add a scrollbar in the CRT look; the address box

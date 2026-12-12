@@ -47,6 +47,25 @@ export function keys(state: State, overlay: Overlay): { off: Key[]; hot?: Key } 
   return { off: state.findOff ? [...off, "find"] : off, hot: hot ?? busy };
 }
 
+/** A touch bar button: what it runs, its label, and whether it's off or lit. */
+export type Touch = { action: Key | "back"; label: string; off: boolean; hot: boolean };
+
+/** The touch bar, phones' function keys (docs/ui/README.md#page-layout): the keys' state as
+ * `keys` gives it, the second slot STOP while a page is retrieved and BACK while finding. */
+export function touch(state: State, overlay: Overlay): Touch[] {
+  const { off, hot } = keys(state, overlay);
+  const slot = showsFind(state, overlay) ? "back" : state.name === "retrieving" ? "stop" : "random";
+  return (
+    [
+      ["prev", "◀"],
+      [slot, slot.toUpperCase()],
+      ["find", "FIND"],
+      ["open", "OPEN"],
+      ["next", "▶"],
+    ] as const
+  ).map(([action, label]) => ({ action, label, off: off.includes(action as Key), hot: hot === action }));
+}
+
 /** The keys outside find. */
 function reading(state: Exclude<State, { name: "loading" | "error" | "find" }>): { off: Key[]; hot?: Key } {
   switch (state.name) {

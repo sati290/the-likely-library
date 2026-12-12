@@ -48,6 +48,15 @@ test("a failed load goes to the error screen, and retries", async ({ page }) => 
   await expect(page.locator("#failure")).toHaveText(/^Download: /);
 });
 
+test("the layout follows the window: desktop, stacked, mobile", async ({ page }) => {
+  await page.goto("/");
+  const mode = () => page.locator("body").evaluate(({ classList }) => (classList.contains("crt-mobile") ? "mobile" : classList.contains("crt-stacked") ? "stacked" : "desktop"));
+  for (const [width, height, expected] of [[1920, 1080, "desktop"], [1024, 768, "stacked"], [390, 844, "mobile"], [844, 390, "mobile"]] as const) {
+    await page.setViewportSize({ width, height });
+    await expect.poll(mode).toBe(expected);
+  }
+});
+
 test.describe("on the dev engine", () => {
   test.skip(!withEngine, "no dev engine built: python tools/engine.py build");
 
@@ -135,5 +144,37 @@ test.describe("on the dev engine", () => {
     await expect(page.locator("#reader")).toBeVisible();
     await page.keyboard.press("F3");
     await expect(page).not.toHaveURL(new RegExp(`a=${a.address}$`));
+  });
+
+  test.describe("on a phone", () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+
+    test("the touch bar opens, finds and leaves find; ≡ opens help", async ({ page }) => {
+      const [a] = golden.documents;
+      const press = (name: string) => page.locator("#touch").getByRole("button", { name, exact: true }).click();
+      await page.goto(TINY);
+      await expect(page.locator("#home")).toBeVisible();
+      await expect(page.locator("#keys")).toBeHidden();
+      expect((await page.locator("#touch button").first().boundingBox())!.height).toBeGreaterThanOrEqual(46);
+      await expect(page.locator("#touch")).toHaveText(["◀", "RANDOM", "FIND", "OPEN", "▶"].join(""));
+
+      await page.locator("#address").fill(a.address);
+      await press("OPEN");
+      await ended(page, a);
+      await press("FIND");
+      await expect(page.locator("#find-text")).toBeFocused();
+      await expect(page.locator("#touch")).toContainText("BACK");
+      await page.locator("#find-text").fill(TEXT);
+      await page.keyboard.press("Enter");
+      await expect(page.locator("#status")).toHaveText(/^FOUND/);
+      await press("BACK");
+      await expect(page.locator("#reader")).toBeVisible();
+      await expect(page.locator("#touch")).toContainText("RANDOM");
+
+      await page.getByRole("button", { name: "HELP", exact: true }).click();
+      await expect(page.locator("#help")).toBeVisible();
+      await page.locator("#help").click();
+      await expect(page.locator("#help")).toBeHidden();
+    });
   });
 });

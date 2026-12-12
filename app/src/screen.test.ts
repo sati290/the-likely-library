@@ -1,7 +1,7 @@
 // The reading screen's text (./screen.ts).
 import { describe, expect, it } from "vitest";
 import { PAGE, SAMPLE, type Page, type State } from "./app";
-import { ending, finding, keys, link, selfTest, shade, status } from "./screen";
+import { ending, finding, keys, link, selfTest, shade, status, touch } from "./screen";
 
 const page = (n: number, pages: number, tokens: number, ended = false): Page => ({
   address: "a<b",
@@ -43,6 +43,26 @@ describe("keys", () => {
     expect(keys({ name: "home", ...shell }, { help: false, finder: true }).hot).toBe("find");
     expect(keys({ name: "retrieving", page: page(1, 1, 1), ...shell }, { help: true, finder: false }).hot).toBe("help");
     expect(keys({ name: "home", findOff: "out of memory", ...shell }, NONE).off).toContain("find");
+  });
+});
+
+describe("touch", () => {
+  /** The bar as text: off keys in brackets, the lit one starred. */
+  const bar = (state: State, overlay = NONE) =>
+    touch(state, overlay).map(({ label, off, hot }) => (off ? `[${label}]` : hot ? `${label}*` : label)).join(" ");
+
+  it("follows the keys, its second slot RANDOM, STOP while retrieving, BACK while finding", () => {
+    expect(bar({ name: "home", ...shell })).toBe("[◀] RANDOM FIND OPEN [▶]");
+    expect(bar({ name: "retrieving", page: page(2, 2, 300), ...shell })).toBe("[◀] STOP* FIND OPEN [▶]");
+    expect(bar({ name: "page", page: page(2, 2, 300), ...shell })).toBe("◀ RANDOM FIND OPEN ▶");
+    expect(bar({ name: "find", text: "t", finding: true, done: 0, total: 0, ...shell })).toBe("[◀] BACK FIND* OPEN [▶]");
+    // Find's box over a page being retrieved: BACK leaves it, and the page goes on.
+    expect(bar({ name: "retrieving", page: page(1, 1, 1), ...shell }, FINDER)).toBe("[◀] BACK FIND* OPEN [▶]");
+  });
+
+  it("runs the slot's action", () => {
+    expect(touch({ name: "retrieving", page: page(1, 1, 1), ...shell }, NONE).map(({ action }) => action)).toEqual(["prev", "stop", "find", "open", "next"]);
+    expect(touch({ name: "home", ...shell }, FINDER)[1].action).toBe("back");
   });
 });
 
