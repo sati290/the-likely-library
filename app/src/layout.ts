@@ -42,6 +42,8 @@ export function watchLayout(root: HTMLElement): void {
 export function autoSize(textarea: HTMLTextAreaElement): (() => void) | undefined {
   if (CSS.supports("field-sizing", "content")) return;
   const fit = () => {
+    // Hidden, it measures 0: left as it was, and refit when shown.
+    if (!textarea.getClientRects().length) return;
     textarea.style.height = "auto";
     textarea.style.height = `${textarea.scrollHeight}px`;
   };

@@ -78,6 +78,8 @@ export class View {
     this.#state = state;
     // Find's box closes when find does.
     if (previous?.name === "find" && state.name !== "find") this.overlay.finder = false;
+    // And with find off: a find that went off may never have been drawn.
+    if ("findOff" in state && state.findOff) this.overlay.finder = false;
     const { overlay } = this;
     const finder = showsFind(state, overlay);
     const byId = this.#byId;
@@ -110,8 +112,14 @@ export class View {
     byId("selftest").hidden = state.name !== "selftest";
     // The self-test's panel is over what was shown: the document area stays as it was.
     if (state.name !== "selftest") {
-      byId("address-box").hidden = finder;
-      byId("find-box").hidden = !finder;
+      for (const [box, field, shown] of [["address-box", "address", !finder], ["find-box", "find-text", finder]] as const) {
+        const element = byId(box);
+        // Refit as it's shown: hidden, a box can't be measured (layout.ts's autoSize).
+        if (element.hidden && shown) {
+          element.hidden = false;
+          this.#refit.get(field)?.();
+        } else element.hidden = !shown;
+      }
       byId("home").hidden = finder || state.name !== "home";
       byId("reader").hidden = finder || state.name === "home";
       byId("finder").hidden = !finder;
@@ -176,7 +184,8 @@ export class View {
     const { page } = state;
     const now = performance.now();
     const r = this.#retrieving;
-    if (r?.address !== page.address || r.page !== page.page) {
+    // A page opened again from its start is a new count.
+    if (r?.address !== page.address || r.page !== page.page || page.pieces.length < r.from) {
       this.#retrieving = { address: page.address, page: page.page, since: now, from: page.pieces.length };
       return;
     }
@@ -203,7 +212,8 @@ export function controls(doc: Document, app: App, view: View): void {
       // In find, what it found; otherwise the address typed, or the field to type it in.
       if (state.name === "find") return void (state.found && app.open(state.found.address));
       if (overlay.finder) return;
-      const typed = address.value.replace(/\s/g, "");
+      // An address as its links show it, `0.` first, opens too.
+      const typed = address.value.replace(/\s/g, "").replace(/^0\./, "");
       if (typed) void app.open(typed);
       else address.focus();
     },
@@ -214,8 +224,11 @@ export function controls(doc: Document, app: App, view: View): void {
     find() {
       // FIND again leaves it, as F4 does.
       if (overlay.finder || app.state.name === "find") return actions.back();
+      // From the self-test, its panel closes first: find's box isn't shown under it.
+      if (app.state.name === "selftest") app.back();
       overlay.finder = true;
-      redraw();
+      // The app's state, not the one last drawn: back's is drawn at the next frame.
+      view.draw(app.state);
       findText.focus();
     },
     prev: () => app.prev(),

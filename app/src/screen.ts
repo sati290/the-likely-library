@@ -176,7 +176,9 @@ export function selfTest(state: Extract<State, { name: "selftest" }>, edition: s
     "",
     roundTrip === false
       ? dim(`It came back as ${esc(JSON.stringify(result!.text))}.`)
-      : dim("Run it in another browser: the fingerprint must match."),
+      : result && result.shortest !== result.address
+        ? dim(`Its shortest address came back as ${result.shortest ? esc(result.shortest) : "none"}.`)
+        : dim("Run it in another browser: the fingerprint must match."),
   ];
   return lines.join("\n");
 }

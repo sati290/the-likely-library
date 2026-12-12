@@ -53,7 +53,9 @@ FIND finds the address of a text you type.</span>
 <span class="dim">Documents run to <span id="cap"></span> tokens.</span></div><div class="measure" id="reader" hidden><span id="text"></span><span id="ending"></span></div><div class="measure" id="finder" hidden></div></div>
 <div class="crt-stat" id="status" role="status"></div>
 <div class="crt-keys" id="keys"></div>
-<!-- Over the screen, below the address. -->
+<!-- Over the screen, below the address; help last, so it's over the self-test's panel. -->
+<div class="crt-panel" id="selftest" hidden><span class="ttl">SELF-TEST</span>  <span class="dim"><span class="only-d">ESC CLOSES</span><span class="only-m">TAP TO CLOSE</span></span>
+<span id="selftest-body"></span></div>
 <div class="crt-panel" id="help" hidden><span class="ttl">HELP</span>  <span class="dim"><span class="only-d">ESC CLOSES</span><span class="only-m">TAP TO CLOSE</span></span>
 Every possible text is somewhere in this library. Its address is
 the text compressed by a language model: likely text compresses
@@ -67,8 +69,6 @@ well, so it has a short address; noise has a very long one.
 <button class="crt-key k" id="selftest-run"><span class="inv">T</span> SELF-TEST</button>check this browser decodes as every other does
 
 <span class="dim">Brighter words cost more bits.</span></div>
-<div class="crt-panel" id="selftest" hidden><span class="ttl">SELF-TEST</span>  <span class="dim"><span class="only-d">ESC CLOSES</span><span class="only-m">TAP TO CLOSE</span></span>
-<span id="selftest-body"></span></div>
 </div></div></div>
 <aside class="crt-band crt-band-right"></aside>
 </div>

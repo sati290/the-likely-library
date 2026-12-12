@@ -14,8 +14,7 @@ the bare app's state machine, which stays as it is.
   or by hand from the Actions tab, with the smoke test (`npm run e2e:deployed`) after each one.
 - [x] Boot screen with the real download meter, and the load's error screen, in the CRT shell
   (`app/src/crt.css`, `app/src/layout.ts`), VT323 bundled
-  ([0061](../decisions/0061-fonts-bundled-from-fontsource.md)). The reading states are still the
-  bare sections, inside the screen.
+  ([0061](../decisions/0061-fonts-bundled-from-fontsource.md)).
 - [x] States `home`, `retrieving`, `page`, `stopped`, `end`, `limit`, `find`, `help`,
   `selftest`, with surprisal shading from real per-token bits (the 14-bit ceiling checked on
   random documents: about their 95th percentile).
