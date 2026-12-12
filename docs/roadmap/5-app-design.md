@@ -27,9 +27,25 @@ the bare app's state machine, which stays as it is.
   status line, in inverse video.
 - [ ] Unsupported-edition warning: needs a small design pass (likely the status line or a line
   above the page).
+- [ ] Find and the address box, from play-testing: on phones FIND is clearly lit while find mode
+  is on, since it's a toggle; the find box is bigger, or grows with its text past 2 lines; F2
+  finds on the find page; the address box takes only address characters, so mashing keys makes
+  a "random" address.
+- [ ] Reading, from play-testing: a mark at the foot of each page that goes on (such as `...`),
+  distinct from the text; after the end of text, the address dimmed past the digits the
+  document used.
+- [ ] Copy and feedback, from play-testing: reword "Brighter words cost more bits."; the edition
+  in the middle of the header; something moving during the long wait for the next page after
+  a self-test, so it doesn't look frozen.
 - [ ] When it's built: delete what of `docs/ui/` the app now holds.
 
 ## To decide
+
+- F2 on the find page: [ui/](../ui/README.md) has ENTER find and F2 open the found address; F2
+  finding means F2 then has two jobs, or opening moves elsewhere.
+- The page's continuation mark: how it stays distinct from text that could contain it.
+- Dimming the address after the end of text: whether the engine can report how many digits
+  decoding read.
 
 ## Notes
 

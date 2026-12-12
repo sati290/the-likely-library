@@ -29,6 +29,8 @@ to send anyone.
   R2, and the about band credits the model.
 - [ ] Check Safari by hand, since CI's WebKit isn't Safari
   ([validation](../architecture.md#validation)): the golden documents and a find.
+- [ ] An exploratory test session on the deployed site, on desktop and phone, its findings
+  fixed or added as tasks.
 - [ ] Then: share addresses.
 
 ## To decide
