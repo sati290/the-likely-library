@@ -19,9 +19,11 @@ the bare app's state machine, which stays as it is.
   `selftest`, with surprisal shading from real per-token bits (the 14-bit ceiling checked on
   random documents: about their 95th percentile).
 - [ ] Layout modes (desktop, stacked, mobile), touch bar.
-- [ ] Scrolling within a page: a dense page or a 3-line address doesn't fit the document area,
-  which now scrolls with no visible bar. Either make a page always fit, or add a scrollbar in the
-  CRT look; if it scrolls, it steps a whole line at a time, not smoothly.
+- [ ] Scrolling: a dense page or a 3-line address doesn't fit the document area, and an address
+  longer than 3 lines doesn't fit its box; both now scroll with no visible bar, so nothing shows
+  there's more. Either make a page always fit, or add a scrollbar in the CRT look; the address box
+  must show that it holds more than it shows. What scrolls steps a whole line at a time, not
+  smoothly.
 - [ ] Error state inside the normal UI (a decode failing after load): needs a small design pass.
   Until then, what couldn't be done (a malformed address, a text find can't take) takes the
   status line, in inverse video.
@@ -31,7 +33,8 @@ the bare app's state machine, which stays as it is.
 
 ## To decide
 
-- Scrolling within a page: always fit, or a scrollbar in the CRT look (line-by-line).
+- Scrolling: a page always fitting, or a scrollbar in the CRT look; how the address box shows
+  there's more.
 
 ## Notes
 
