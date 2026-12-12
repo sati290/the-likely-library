@@ -2,23 +2,10 @@
 # The deployed edition's, on Cloudflare, run on the pull request's preview (preview.yml).
 name: app
 
+# Every pull request starts it, so that the `app` job (the one to require in branch protection)
+# always reports, passing when nothing needed to run (as in engine.yml).
 on:
   pull_request:
-    paths:
-      - "app/**"
-      # What goes into the app's .wasm.
-      - "engine/likely-wasm/**"
-      - "engine/likely-engine/**"
-      - "engine/Cargo.toml"
-      - "engine/Cargo.lock"
-      - "engine/rust-toolchain.toml"
-      - "engine/.cargo/**"
-      # The records the app bundles.
-      - "editions/**"
-      # What the engine's Node test reads.
-      - "engine/testdata/**"
-      - "tools/engine.py"
-      - ".github/workflows/app.yml"
 
 permissions:
   contents: read
@@ -32,7 +19,30 @@ defaults:
     working-directory: app
 
 jobs:
-  test:
+  # Whether anything the app's checks read changed: app/; what goes into the app's .wasm; the
+  # records the app bundles; what the engine's Node test reads; this workflow. The checkout is the
+  # PR merged into its base, so its first parent is the base.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      app: ${{ steps.diff.outputs.app }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - id: diff
+        working-directory: .
+        run: |
+          files=$(git diff --name-only HEAD^1 HEAD)
+          if grep -qE '^(app/|engine/likely-wasm/|engine/likely-engine/|engine/Cargo\.(toml|lock)$|engine/rust-toolchain\.toml$|engine/\.cargo/|editions/|engine/testdata/|tools/engine\.py$|\.github/workflows/app\.yml$)' <<< "$files"; then
+            echo app=true >> "$GITHUB_OUTPUT"
+          else
+            echo app=false >> "$GITHUB_OUTPUT"
+          fi
+
+  check:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -75,3 +85,16 @@ jobs:
           name: e2e-results
           path: app/test-results/
           retention-days: 7
+
+  # The check to require: passes when `check` passed or was skipped (nothing the app reads changed),
+  # fails otherwise. Branch protection can't require `check` itself, since a skipped job never passes.
+  app:
+    needs: [changes, check]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - working-directory: .
+        run: |
+          echo "changes: ${{ needs.changes.result }}, check: ${{ needs.check.result }}"
+          test "${{ needs.changes.result }}" = success
+          case "${{ needs.check.result }}" in success|skipped) ;; *) exit 1 ;; esac

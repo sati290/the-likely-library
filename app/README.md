@@ -29,7 +29,9 @@ npm run e2e:preview               # the smoke test and the real model's, at LIKE
 
 CI runs all but `dev`, `dev:engine`, `deploy` and the last two on pull requests
 (`.github/workflows/app.yml`), `e2e:preview` on each pull request's [preview](#previews), and
-`deploy` and `e2e:deployed` from main ([below](#deploying)). Playwright needs
+`deploy` and `e2e:deployed` from main ([below](#deploying)). Both pull request workflows start on
+every pull request and skip their work when nothing they read changed, so their `app` and `preview`
+jobs always report and can be required in branch protection. Playwright needs
 its browsers once: `npx playwright install`.
 
 ### App work
