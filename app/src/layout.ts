@@ -22,19 +22,17 @@ export function fit(width: number, height: number, px: (name: string) => number)
 
 /** Keeps `root`'s layout mode and monitor width fitted to the window. */
 export function watchLayout(root: HTMLElement): void {
-  // crt.css's variables are constants: read once, not on every resize.
-  const style = getComputedStyle(root);
-  const vars = new Map<string, number>();
-  const px = (name: string) => {
-    if (!vars.has(name)) vars.set(name, parseFloat(style.getPropertyValue(name)));
-    return vars.get(name)!;
-  };
   const apply = () => {
-    const { mode, monitor } = fit(innerWidth, innerHeight, px);
+    const style = getComputedStyle(root);
+    const { mode, monitor } = fit(innerWidth, innerHeight, (name) => parseFloat(style.getPropertyValue(name)));
+    // Before crt.css is in, its variables are empty: crt.css's own fallback width stands until then.
+    if (!Number.isFinite(monitor)) return;
     root.classList.toggle("crt-mobile", mode === "mobile");
     root.classList.toggle("crt-stacked", mode === "stacked");
     root.style.setProperty("--screen-w", `${monitor}px`);
   };
   addEventListener("resize", apply);
+  // A module script needn't wait for the stylesheets (WebKit doesn't); `load` does.
+  addEventListener("load", apply, { once: true });
   apply();
 }

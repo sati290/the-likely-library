@@ -22,3 +22,9 @@ describe("fit", () => {
     expect(fit(4000, 2000, px)).toEqual({ mode: "desktop", monitor: 1400 });
   });
 });
+
+describe("fit, before the stylesheet is in", () => {
+  it("gives no width, which watchLayout skips", () => {
+    expect(fit(1280, 720, () => NaN).monitor).toBeNaN();
+  });
+});
