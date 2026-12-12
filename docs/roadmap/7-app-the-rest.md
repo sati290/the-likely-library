@@ -12,6 +12,8 @@ round, then build. None of it touches an address, so it comes after the freeze.
   (it's `≡`'s for now).
 - [ ] Settings screen (phosphor, font, effects) and where self-test lives.
 - [ ] Swipe to turn pages on phones; focus order and screen-reader labels.
+- [ ] The help and self-test panels take another layout on small screens, where they overflow,
+  rather than scroll.
 - [ ] Bundle the other fonts, Share Tech Mono and IBM Plex Mono, as VT323 is
   ([0061](../decisions/0061-fonts-bundled-from-fontsource.md)).
 

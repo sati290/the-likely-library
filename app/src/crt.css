@@ -102,9 +102,34 @@ html:has(> .crt), .crt { margin: 0; height: 100%; }
                     field-sizing: content; min-height: var(--row); max-height: calc(var(--row) * 2); }
 .crt-box textarea.prose { word-break: normal; overflow-wrap: anywhere; } /* find text: wrap at words */
 
-.crt-doc { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; margin: calc(var(--row) * .5) 0;
-           white-space: pre-wrap; overflow-wrap: anywhere; position: relative; }
-.crt-doc > .measure { max-width: var(--measure); }
+/* the document area: .crt-doc takes the room left, its .crt-scroll shows whole rows of it */
+.crt-doc { flex: 1; min-height: 0; margin: calc(var(--row) * .5) 0; position: relative; }
+.crt-scroll { height: round(down, 100%, var(--row)); overflow-y: auto; scrollbar-width: none; padding-right: calc(3ch + 2px);
+              white-space: pre-wrap; overflow-wrap: anywhere; position: relative; }
+.crt-scroll > .measure { max-width: var(--measure); }
+
+/* scrollbar (crt-scroll.js), a TUI one: one column wide, in whole rows, top to bottom a ▲, the
+   track (a dim line) and a ▼; the track's lit block is what's shown, an arrow that can't go further
+   dims. A box's takes its last column, and at 2 rows has only the arrows; the document's sits
+   right under it, in a column kept free for it. */
+.crt-sb { position: absolute; top: 0; right: 0; width: 1ch; display: grid; grid-template-rows: var(--row) 1fr var(--row);
+          touch-action: none; cursor: pointer; }
+.crt-sb[hidden] { display: none; }
+.crt-sb > b { position: relative; }
+.crt-sb > b::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; translate: 0 -50%; aspect-ratio: 1;
+                      background: var(--fg); box-shadow: 0 0 6px var(--glow); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.crt-sb > b.dn::before { clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.crt-sb > b.off::before { background: var(--dim); }
+.crt-sb > i { position: relative; }
+.crt-sb > i::before { content: ''; position: absolute; inset: 0 auto; left: calc(50% - 1px); width: 2px; background: var(--dim); }
+.crt-sb > i > i { position: absolute; left: 0; right: 0; background: var(--fg); box-shadow: 0 0 6px var(--glow); }
+.crt-sb.short { grid-template-rows: 1fr 1fr; }
+.crt-sb.short > i { display: none; }
+.crt-doc > .crt-sb { right: calc(1ch + 2px); } /* under the box's, which is inside its border and padding */
+.crt-box > .crt-sb { position: relative; flex: none; }
+/* the box's `0.` or `>` is on its first line: scrolled past it, it goes (its room stays) */
+.crt-box.scrolled > .pre { visibility: hidden; }
+.crt-box > .crt-sb[hidden] { display: grid; visibility: hidden; }
 .crt-rule { display: flex; gap: 1ch; color: var(--dim); white-space: nowrap; }
 .crt-rule::before, .crt-rule::after { content: ''; flex: 1; border-top: 2px solid var(--dim); margin-top: calc(var(--row) / 2); }
 .crt-rule::before { flex: 0 0 2ch; }
