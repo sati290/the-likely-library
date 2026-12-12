@@ -40,12 +40,16 @@ export function scrollbar(el, bar, repeat = true) {
   };
 
   // Wheel and trackpad: a wheel click scrolls a row; a trackpad's small movements add up until they
-  // make one.
+  // make one. Ctrl+wheel (and a trackpad's pinch) zooms, and at an end the page scrolls on.
   let wheel = 0;
   el.addEventListener('wheel', (e) => {
-    if (el.scrollHeight <= el.clientHeight) return;
+    // deltaMode first: Firefox gives lines only if it's read before deltaY.
+    const mode = e.deltaMode;
+    if (e.ctrlKey || !e.deltaY || el.scrollHeight <= el.clientHeight) return;
+    const max = el.scrollHeight - el.clientHeight;
+    if ((e.deltaY < 0 && el.scrollTop <= 0) || (e.deltaY > 0 && el.scrollTop >= max - 1)) { wheel = 0; return; }
     e.preventDefault();
-    wheel += e.deltaMode === 1 ? e.deltaY / CLICK.lines : e.deltaMode === 2 ? e.deltaY * screen(row()) : e.deltaY / CLICK.px;
+    wheel += mode === 1 ? e.deltaY / CLICK.lines : mode === 2 ? e.deltaY * screen(row()) : e.deltaY / CLICK.px;
     const rows = Math.trunc(wheel);
     wheel -= rows;
     if (rows) by(rows);
@@ -55,7 +59,8 @@ export function scrollbar(el, bar, repeat = true) {
   let touch;
   el.addEventListener('touchstart', (e) => { touch = { y: e.touches[0].clientY, top: el.scrollTop }; }, { passive: true });
   el.addEventListener('touchmove', (e) => {
-    if (!touch || el.scrollHeight <= el.clientHeight) return;
+    // Two fingers pinch-zoom.
+    if (!touch || e.touches.length > 1 || el.scrollHeight <= el.clientHeight) return;
     e.preventDefault();
     by((touch.top + touch.y - e.touches[0].clientY - el.scrollTop) / row());
   }, { passive: false });
@@ -63,16 +68,24 @@ export function scrollbar(el, bar, repeat = true) {
   // The bar: an arrow moves a row, a click on the track a screen (held, both repeat if `repeat`);
   // the lit block can be dragged. Pointer up or cancelled, the press ends.
   bar.addEventListener('pointerdown', (e) => {
+    // The main button only: another's release may never come (a context menu takes it).
+    if (e.button !== 0) return;
     e.preventDefault();
     const press = new AbortController(), end = { signal: press.signal };
+    // Captured, the release comes here even outside the window.
+    bar.setPointerCapture(e.pointerId);
     if (e.target === thumb) {
       const y = e.clientY, top = el.scrollTop, per = el.scrollHeight / track.clientHeight;
-      bar.setPointerCapture(e.pointerId);
       bar.addEventListener('pointermove', (m) => by((top + (m.clientY - y) * per - el.scrollTop) / row()), end);
     } else {
       const arrow = e.target === up || e.target === dn;
       const dir = e.target === up ? -1 : e.target === dn ? 1 : e.clientY > thumb.getBoundingClientRect().top ? 1 : -1;
-      const step = () => by(dir * (arrow ? 1 : screen(row())));
+      const step = () => {
+        // A held track stops where the lit block reaches the pointer.
+        const lit = thumb.getBoundingClientRect();
+        if (!arrow && (dir > 0 ? e.clientY < lit.bottom : e.clientY > lit.top)) return;
+        by(dir * (arrow ? 1 : screen(row())));
+      };
       step();
       if (repeat) {
         let timer = setTimeout(function again() { step(); timer = setTimeout(again, REPEAT.every); }, REPEAT.after);
@@ -81,6 +94,7 @@ export function scrollbar(el, bar, repeat = true) {
     }
     addEventListener('pointerup', () => press.abort(), end);
     addEventListener('pointercancel', () => press.abort(), end);
+    bar.addEventListener('lostpointercapture', () => press.abort(), end);
   });
   // Nothing in the bar does more than that: a box's bar is in its label, whose click would focus
   // the box, and scroll it to the caret.
