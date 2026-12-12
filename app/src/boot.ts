@@ -3,16 +3,19 @@
 
 const MB = 1_000_000;
 
-/** A text meter `width` columns wide, `done` of `total` filled; empty while `total` is unknown (0). */
+/** A text meter `width` columns wide, `done` of `total` filled, rounded down so it's full only when
+ * done; empty while `total` is unknown (0). */
 export function meter(done: number, total: number, width: number): string {
-  const filled = total ? Math.min(width, Math.round((done / total) * width)) : 0;
+  const filled = total ? Math.min(width, Math.floor((done / total) * width)) : 0;
   return "█".repeat(filled) + "░".repeat(width - filled);
 }
 
-/** The download so far in whole MB: `74 / 145 MB`, or `74 MB` while `total` is unknown (0). */
+/** The download so far in whole MB, `74 / 145 MB`, or `74 MB` while `total` is unknown (0). What's
+ * done is rounded down, so it reads as the total only once it's all there. */
 export function megabytes(done: number, total: number): string {
-  const mb = Math.round(done / MB);
-  return total ? `${mb} / ${Math.round(total / MB)} MB` : `${mb} MB`;
+  if (!total) return `${Math.floor(done / MB)} MB`;
+  const all = Math.round(total / MB);
+  return `${done >= total ? all : Math.floor(done / MB)} / ${all} MB`;
 }
 
 /** The load's failures, by the worker protocol's error name: the step, and what to do. A

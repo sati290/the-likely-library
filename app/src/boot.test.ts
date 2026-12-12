@@ -6,6 +6,7 @@ describe("meter", () => {
     expect(meter(0, 100, 4)).toBe("░░░░");
     expect(meter(54, 100, 10)).toBe("█████░░░░░");
     expect(meter(100, 100, 4)).toBe("████");
+    expect(meter(99, 100, 40)).toBe("█".repeat(39) + "░");
   });
 
   it("is empty while the total is unknown, and never overfills", () => {
@@ -17,7 +18,9 @@ describe("meter", () => {
 describe("megabytes", () => {
   it("counts whole MB, of the total once it's known", () => {
     expect(megabytes(74_400_000, 144_800_000)).toBe("74 / 145 MB");
-    expect(megabytes(3_600_000, 0)).toBe("4 MB");
+    expect(megabytes(3_600_000, 0)).toBe("3 MB");
+    expect(megabytes(144_700_000, 144_800_000)).toBe("144 / 145 MB");
+    expect(megabytes(144_800_000, 144_800_000)).toBe("145 / 145 MB");
   });
 });
 

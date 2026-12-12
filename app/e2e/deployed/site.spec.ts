@@ -18,7 +18,7 @@ test("the page is cross-origin isolated and serves the deployed edition", async 
   await page.route("**/*.gguf", (route) => route.abort());
   await page.goto("/");
   expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
-  await expect(page.locator("#engine")).toHaveText(`${edition.name}/${edition.engine}`);
+  await expect(page.locator("#engine")).toHaveText(`WASM, 1 THREAD, ${edition.engine.slice(0, 8)}`);
 });
 
 /** Fetches `key` from the page, as the app does: same-origin, from a cross-origin isolated page. */
