@@ -1,6 +1,6 @@
 // The deployed site serves what the deploy built: the edition `npm run deploy` bundles (edition.ts),
 // cross-origin isolated, its files from R2 under /w/ with the headers docs/architecture.md#hosting
-// asks for. Only a few bytes of each file: loading the model is checked by hand.
+// asks for. Only a few bytes of each file: the model's load is model.spec.ts's, on the preview.
 import { expect, test, type Page } from "@playwright/test";
 import { deployEnv, editionName, loadEdition } from "../../edition";
 import { ggufKey, r2Path } from "../../src/engine/load";

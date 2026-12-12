@@ -7,6 +7,8 @@ export default defineConfig({
     name: "likely-library",
     compatibilityDate: "2026-12-01",
     entrypoint: "./worker/index.js",
+    // A pull request's version answers at its alias's preview URL (.github/workflows/preview.yml).
+    previewUrls: true,
     assets: {
       // Only R2 goes through the Worker, so assets don't count as Worker requests; the Worker also
       // answers any path no asset matches.

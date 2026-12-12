@@ -10,7 +10,8 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "e2e": "playwright test",
-    "e2e:deployed": "playwright test -c playwright.deployed.config.ts"
+    "e2e:deployed": "playwright test -c playwright.deployed.config.ts site",
+    "e2e:preview": "playwright test -c playwright.deployed.config.ts"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "2.0.1",

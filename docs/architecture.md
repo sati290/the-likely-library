@@ -80,7 +80,9 @@ assets, and the public R2 bucket's objects under `/w/<key>`, unchanged and cache
 ([0041](decisions/0041-one-worker-same-origin.md), [0046](decisions/0046-cloudflare-vite-plugin.md)).
 Until the custom domain (Status: planned, [Phase 8](roadmap/8-launch.md)), it's the Worker's
 `workers.dev` URL, deployed from CI and checked by a smoke test after each deploy
- ([app/README.md](../app/README.md#deploying)).
+ ([app/README.md](../app/README.md#deploying)). Each pull request that changes the site gets a
+preview there first, a Worker version that is never deployed, on the deployed edition
+([0062](decisions/0062-pr-previews-on-the-deployed-edition.md)).
 
 ## Determinism
 
@@ -115,6 +117,8 @@ and Playwright's WebKit through the Web Worker. Playwright's WebKit isn't Safari
 On any browser, the app's self-test round-trips a sample sentence through find and open, and shows
 the coder fingerprint to compare across browsers by hand
 ([0060](decisions/0060-self-test-in-the-open-documents-decoder.md)).
+On each pull request's preview, the same three browsers load the deployed edition's real model
+from R2 and pass the self-test ([0062](decisions/0062-pr-previews-on-the-deployed-edition.md)).
 Closeness to llama.cpp is checked locally
 ([research/engine-spike.md](research/engine-spike.md#criteria)). An intended change to the numerics
 updates the golden values in the same commit.
