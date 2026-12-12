@@ -7,7 +7,7 @@ to send anyone.
 
 ## Tasks
 
-- [ ] Custom domain on the Cloudflare Worker (name: *The Likely Library* for now, may change).
+- [ ] Custom domain on the Cloudflare Worker (the name settled in [phase 7.5](7.5-prelaunch-review.md)).
 - [ ] A service worker for offline use after the first visit.
 - [ ] A short about/how-it-works page.
 - [ ] Check Rocket Loader and similar optimisations are off.
@@ -22,5 +22,5 @@ to send anyone.
 
 ## To decide
 
-- The name and the domain.
+- The domain.
 - The open questions in the roadmap (offensive content, privacy statement), if not settled earlier.
