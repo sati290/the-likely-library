@@ -1,23 +1,30 @@
-// The bare app (index.html): the state machine (./app.ts) on the engine's Web Worker, drawn by
+// The app (index.html): the state machine (./app.ts) on the engine's Web Worker, drawn by
 // ./view.ts. It loads the build's edition (virtual:edition, edition.ts) as soon as it opens, and
 // opens the address in the URL (./url.ts), which follows the document open.
+import "@fontsource/vt323";
 import edition from "virtual:edition";
 import { App, type Load, type State } from "./app";
+import "./crt.css";
 import { EngineClient } from "./engine/client";
+import { watchLayout } from "./layout";
 import { format, parse, route } from "./url";
 import { controls, view } from "./view";
 
 const load: Load = { edition: edition.name, engine: edition.engine, gguf: edition.gguf };
+/** The GGUF's name, for the boot screen. */
+let model = edition.model;
 // Mode engine only, for e2e/: another GGUF of the edition (the tiny model) and its cap, from the
 // query. Other builds drop this.
 if (import.meta.env.MODE === "engine") {
   const query = new URLSearchParams(location.search);
-  load.gguf = query.get("gguf") ?? load.gguf;
+  const gguf = query.get("gguf");
+  if (gguf) [load.gguf, model] = [gguf, "from the URL"];
   const cap = Number(query.get("cap"));
   if (cap > 0) load.cap = cap;
 }
 
-const draw = view(document, load);
+watchLayout(document.body);
+const draw = view(document, load, model);
 /** The state to draw at the next frame: tokens come faster than frames. */
 let pending: State | undefined;
 /** The address of the document last shown, to tell a newly opened one. */

@@ -12,9 +12,12 @@ the bare app's state machine, which stays as it is.
 - [x] **Deploys from CI**, first, replacing the deploys by hand
   ([app/README.md](../../app/README.md#deploying)): from main when `app/` or `editions/` changes,
   or by hand from the Actions tab, with the smoke test (`npm run e2e:deployed`) after each one.
-- [ ] Boot screen with the real download meter.
-- [ ] States `home`, `loading`, `retrieving`, `page`, `stopped`, `end`, `limit`, `find`, `help`,
-  `selftest`, `error`, with surprisal shading from real per-token bits (tune the 14-bit ceiling
+- [x] Boot screen with the real download meter, and the load's error screen, in the CRT shell
+  (`app/src/crt.css`, `app/src/layout.ts`), VT323 bundled
+  ([0061](../decisions/0061-fonts-bundled-from-fontsource.md)). The reading states are still the
+  bare sections, inside the screen.
+- [ ] States `home`, `retrieving`, `page`, `stopped`, `end`, `limit`, `find`, `help`,
+  `selftest`, with surprisal shading from real per-token bits (tune the 14-bit ceiling
   here).
 - [ ] Layout modes (desktop, stacked, mobile), touch bar.
 - [ ] Error state inside the normal UI (a decode failing after load): needs a small design pass.

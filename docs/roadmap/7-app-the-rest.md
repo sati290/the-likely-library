@@ -10,7 +10,8 @@ round, then build. None of it touches an address, so it comes after the freeze.
 - [ ] Bands: live bits-per-token instrument, document stats, the address on paper tape, about text.
 - [ ] Settings screen (phosphor, font, effects) and where self-test lives.
 - [ ] Swipe to turn pages on phones; focus order and screen-reader labels.
-- [ ] Bundle the fonts (no Google Fonts at runtime).
+- [ ] Bundle the other fonts, Share Tech Mono and IBM Plex Mono, as VT323 is
+  ([0061](../decisions/0061-fonts-bundled-from-fontsource.md)).
 
 ## To decide
 

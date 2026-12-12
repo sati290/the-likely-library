@@ -9,9 +9,11 @@ import { fileURLToPath } from "node:url";
 import { parse } from "smol-toml";
 import { loadEnv, type Plugin } from "vite";
 
-/** What the app needs of an edition: its name, its engine build and its GGUF, by SHA-256. */
+/** What the app needs of an edition: its name, its engine build and its GGUF, by SHA-256, and the
+ * GGUF's name in the record, for the boot screen. */
 export interface Edition {
   name: string;
+  model: string;
   /** The `.wasm`'s SHA-256; empty for a dev engine not built yet. */
   engine: string;
   gguf: string;
@@ -42,7 +44,7 @@ export function editionName(mode: string, env: Record<string, string | undefined
 }
 
 interface EditionRecord {
-  gguf?: { sha256?: string; publish?: boolean }[];
+  gguf?: { name?: string; sha256?: string; publish?: boolean }[];
   engine?: { sha256?: string };
 }
 
@@ -50,14 +52,15 @@ interface EditionRecord {
 export function readEdition(name: string, record: string, devEngine?: string): Edition {
   const rec = parse(record) as EditionRecord;
   const published = (rec.gguf ?? []).filter((g) => g.publish);
-  if (published.length !== 1 || !published[0].sha256) {
-    throw new Error(`editions/${name}.toml: needs exactly one published GGUF with its sha256`);
+  const [gguf] = published;
+  if (published.length !== 1 || !gguf.sha256 || !gguf.name) {
+    throw new Error(`editions/${name}.toml: needs exactly one published GGUF with its name and sha256`);
   }
   const engine = name === "dev" ? (devEngine ?? "") : rec.engine?.sha256;
   if (engine === undefined || (name !== "dev" && !engine)) {
     throw new Error(`editions/${name}.toml pins no engine: python tools/edition.py cut ${name}`);
   }
-  return { name, engine, gguf: published[0].sha256 };
+  return { name, model: gguf.name, engine, gguf: gguf.sha256 };
 }
 
 /** The path of an edition's record. */
