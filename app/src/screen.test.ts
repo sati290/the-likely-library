@@ -102,12 +102,12 @@ describe("the document area", () => {
 
   it("gives the self-test's verdicts apart", () => {
     const result = { pass: false, address: "ab", text: "nope", shortest: "ab", tokens: 3, bits: 9.87, fingerprint: 0xb04b7094 };
-    const body = selfTest({ name: "selftest", running: false, result, ...shell }, "v1").replace(/<[^>]+>/g, "");
+    const body = selfTest({ name: "selftest", running: false, result, ...shell }, "v1", "abc123").replace(/<[^>]+>/g, "");
     expect(body).toMatch(/ROUND TRIP\s+FAIL\nSHORTEST ADDRESS\s+PASS/);
     expect(body).toContain("It came back as &quot;nope&quot;.");
-    expect(body).toMatch(/FINGERPRINT b04b7094\nEDITION\s+v1/);
-    const pass = selfTest({ name: "selftest", running: false, result: { ...result, pass: true, text: SAMPLE }, ...shell }, "v1");
+    expect(body).toMatch(/FINGERPRINT b04b7094\nEDITION\s+v1\nCOMMIT\s+abc123/);
+    const pass = selfTest({ name: "selftest", running: false, result: { ...result, pass: true, text: SAMPLE }, ...shell }, "v1", "abc123");
     expect(pass).toContain("must match");
-    expect(selfTest({ name: "selftest", running: true, ...shell }, "v1")).toContain("RUNNING");
+    expect(selfTest({ name: "selftest", running: true, ...shell }, "v1", "abc123")).toContain("RUNNING");
   });
 });

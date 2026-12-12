@@ -161,7 +161,7 @@ ${dim(`${found.address.length} characters, ${found.tokens} tokens.${dropped} ${k
 }
 
 /** The self-test panel's body, below its title. */
-export function selfTest(state: Extract<State, { name: "selftest" }>, edition: string): string {
+export function selfTest(state: Extract<State, { name: "selftest" }>, edition: string, commit: string): string {
   const { result } = state;
   const verdict = (pass?: boolean) => (pass === undefined ? dim(state.running ? "RUNNING" : "—") : `<span class="inv">${pass ? "PASS" : "FAIL"}</span>`);
   const roundTrip = result && result.text === SAMPLE;
@@ -174,6 +174,7 @@ export function selfTest(state: Extract<State, { name: "selftest" }>, edition: s
     `${dim("BITS        ")}${result?.bits.toFixed(1) ?? ""}`,
     `${dim("FINGERPRINT ")}${result?.fingerprint === undefined ? "" : hex8(result.fingerprint)}`,
     `${dim("EDITION     ")}${esc(edition)}`,
+    `${dim("COMMIT      ")}${esc(commit)}`,
     "",
     roundTrip === false
       ? dim(`It came back as ${esc(JSON.stringify(result!.text))}.`)

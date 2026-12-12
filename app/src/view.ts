@@ -129,7 +129,7 @@ export class View {
       const field = byId<HTMLTextAreaElement>("find-text");
       if (field.value !== state.text && this.#doc.activeElement !== field) this.#value("find-text", state.text);
     }
-    if (state.name === "selftest") this.#html("selftest-body", selfTest(state, this.#edition));
+    if (state.name === "selftest") this.#html("selftest-body", selfTest(state, this.#edition, import.meta.env.VITE_COMMIT));
 
     // The address box follows the document open.
     const address = state.name === "home" ? undefined : "page" in state ? state.page.address : this.#address;
