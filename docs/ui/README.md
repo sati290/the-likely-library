@@ -74,13 +74,13 @@ size, only bigger or smaller. Document text is at most 84 columns wide. Top to b
 
 1. **Header (1 row).** `THE LIKELY LIBRARY` in inverse video, the edition, a clock.
 2. **Address box.** The address after a fixed `0.` (kept on purpose: an address is a point in
-   [0, 1)). It wraps onto up to 3 lines and scrolls inside the box after that. It's editable: typing
+   [0, 1)). It wraps onto up to 2 lines and scrolls inside the box after that. It's editable: typing
    or pasting an address and pressing F2 opens it. It's a textarea that sizes to its text
    (`field-sizing: content`, or `autoSize()` from `crt-layout.js` where that isn't supported).
    **While finding, the find box takes its place:** `FIND A TEXT`, a `>` prompt, the text (also up
-   to 3 lines, wrapping at words; class `prose`). ENTER finds; F2 opens the found address. F4 (FIND)
+   to 2 lines, wrapping at words; class `prose`). ENTER finds; F2 opens the found address. F4 (FIND)
    toggles: pressing it again goes back to the address box, as does ESC.
-3. **Document.** The page text. It scrolls if it doesn't fit (dense pages, or a 3-line address).
+3. **Document.** The page text. It scrolls if it doesn't fit (dense pages, or a 2-line address).
 4. **Status line (1 row).** What's going on and the numbers that matter.
 5. **Function keys (1 row).** `F1 HELP  F2 OPEN  F3 RANDOM  F4 FIND  ← PREV  → NEXT  ESC STOP`.
    They're buttons as well as keys. A key that does nothing in the current state is dimmed; the key
@@ -89,15 +89,16 @@ size, only bigger or smaller. Document text is at most 84 columns wide. Top to b
    with a glow (`snaps/key-hover.png`). On a touch bar with a mouse, the button inverts the same way.
    (Tried and dropped: outlining the cap; a "swap" where the cap went dark inside the lit key.)
 
-With a 3-line address the document gets about 15 rows. That fits most 256-token pages; denser ones
+With a 2-line address the document gets about 16 rows. That fits most 256-token pages; denser ones
 scroll.
 
 ### Surprisal shading
 
-A token's brightness follows how many bits it cost: `opacity = 0.4 + 0.6 × s`, with
+A token's brightness follows how many bits it cost: `opacity = 0.5 + 0.5 × s`, with
 `s = min(1, bits / 14)` set per token as `--s`. Predictable words are dim and surprising ones glow,
 which shows the library's idea right on the page. The decoder already knows every token's
-probability, so this costs nothing. The 14-bit ceiling is a guess to tune on real documents.
+probability, so this costs nothing. The 14-bit ceiling is about the 95th percentile of per-token
+bits in random documents (median about 5), so only outliers glow fully.
 
 ## States
 
@@ -108,16 +109,16 @@ Each one is in `reference.html#state=<name>`, and in `snaps/state-<name>.png`.
 | `home` | What the library is, and what F2 / F3 / F4 do | `NO DOCUMENT OPEN` | PREV, NEXT, STOP off |
 | `loading` | **Full screen** (boot screen): model, edition and weights hash, engine, coder, download meter, cursor | (none) | (none) |
 | `retrieving` | The page as it arrives, block cursor at the end | `RETRIEVING PAGE n` (`GETTING` on phones), meter, tokens, tok/s | STOP blinks; PREV, NEXT off |
-| `page` | The page | Page n/m, tokens, bits, address length | PREV off on page 1 |
+| `page` | The page | Page n/m (n/? until the text ends; still n/? at the token limit), tokens, bits, address length | PREV off on page 1 |
 | `stopped` | The part retrieved, then `── STOPPED · → TO CARRY ON ──` | Where it stopped | NEXT carries on |
 | `end` | Last page, `── END OF TEXT ──`, the shortest address as a link | Page n/n · END, shortest length | NEXT off |
-| `limit` | Last page, `── TOKEN LIMIT ──` and why it stops | Page 16/16 · LIMIT | NEXT off |
-| `find` | Find box in the address box's place; the text, and its address as a link | Found, tokens, bits, length | FIND lit; FIND again or ESC goes back |
-| `help` | Panel over the page: one-paragraph idea, the keys | (unchanged) | HELP lit; ESC (or a tap) closes |
-| `selftest` | Panel: pass/fail, address, bits, fingerprint, edition | (unchanged) | |
+| `limit` | Last page, `── TOKEN LIMIT ──` and why it stops | Page 16/? · LIMIT | NEXT off |
+| `find` | Find box in the address box's place; the text, and its address as a link | Found, tokens, length | FIND lit; FIND again or ESC goes back |
+| `help` | Panel over the page: one-paragraph idea, the keys, `T SELF-TEST` | (unchanged) | HELP lit; ESC, F1 (or a tap) closes; T runs the self-test |
+| `selftest` | Panel: pass/fail for round trip and shortest address, address, bits, fingerprint, edition, the commit built (6 characters, and its branch unless it's main) | `SELF-TEST` | ESC (or a tap) closes |
 | `error` | **Full screen** (boot screen): what failed, the raw error, what to do | (none) | (none) |
 
-How self-test is reached isn't designed yet (a key in help, or a link in the edition band).
+The self-test is reached from help: `T`, or its line there, which is a button.
 
 **Boot screen.** While the model loads, or if it fails to, the boot screen replaces the whole UI:
 header, address, status line and keys are gone, and the bands are hidden (they keep their space, so

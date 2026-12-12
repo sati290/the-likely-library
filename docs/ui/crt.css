@@ -81,7 +81,7 @@ html:has(> .crt), .crt { margin: 0; height: 100%; }
            box-shadow: 0 0 6px var(--glow); animation: crt-blink 1s steps(1) infinite; }
 @keyframes crt-blink { 50% { opacity: 0 } }
 /* surprisal shading: a token's brightness follows its cost in bits; --s is 0..1 */
-.crt[data-fx~="surprisal"] .tok { opacity: calc(.4 + .6 * var(--s)); }
+.crt[data-fx~="surprisal"] .tok { opacity: calc(.5 + .5 * var(--s)); }
 .crt-meter { letter-spacing: -.05em; white-space: pre; }
 
 /* ---- screen parts, top to bottom: header, address, [find], document, status, keys ---- */
@@ -94,12 +94,12 @@ html:has(> .crt), .crt { margin: 0; height: 100%; }
 .crt-box.on { border-color: var(--fg); }
 .crt-box[hidden] { display: none; }
 .crt-box textarea::placeholder { color: var(--dim); opacity: 1; }
-/* address and find text wrap onto up to 3 lines, then scroll inside the box */
+/* address and find text wrap onto up to 2 lines, then scroll inside the box */
 .crt-box.multi { align-items: flex-start; }
 .crt-box textarea { flex: 1; min-width: 0; font: inherit; color: var(--fg); background: transparent; border: 0; outline: none;
                     text-shadow: inherit; padding: 0; margin: 0; resize: none; caret-color: var(--fg);
                     word-break: break-all; overflow-y: auto; scrollbar-width: none;
-                    field-sizing: content; min-height: var(--row); max-height: calc(var(--row) * 3); }
+                    field-sizing: content; min-height: var(--row); max-height: calc(var(--row) * 2); }
 .crt-box textarea.prose { word-break: normal; overflow-wrap: anywhere; } /* find text: wrap at words */
 
 .crt-doc { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; margin: calc(var(--row) * .5) 0;

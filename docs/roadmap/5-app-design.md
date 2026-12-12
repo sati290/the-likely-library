@@ -14,20 +14,27 @@ the bare app's state machine, which stays as it is.
   or by hand from the Actions tab, with the smoke test (`npm run e2e:deployed`) after each one.
 - [x] Boot screen with the real download meter, and the load's error screen, in the CRT shell
   (`app/src/crt.css`, `app/src/layout.ts`), VT323 bundled
-  ([0061](../decisions/0061-fonts-bundled-from-fontsource.md)). The reading states are still the
-  bare sections, inside the screen.
-- [ ] States `home`, `retrieving`, `page`, `stopped`, `end`, `limit`, `find`, `help`,
-  `selftest`, with surprisal shading from real per-token bits (tune the 14-bit ceiling
-  here).
+  ([0061](../decisions/0061-fonts-bundled-from-fontsource.md)).
+- [x] States `home`, `retrieving`, `page`, `stopped`, `end`, `limit`, `find`, `help`,
+  `selftest`, with surprisal shading from real per-token bits (the 14-bit ceiling checked on
+  random documents: about their 95th percentile).
 - [ ] Layout modes (desktop, stacked, mobile), touch bar.
+- [ ] Scrolling: a dense page or a 2-line address doesn't fit the document area, and an address
+  longer than 2 lines doesn't fit its box; both now scroll with no visible bar, so nothing shows
+  there's more. Either make a page always fit, or add a scrollbar in the CRT look; the address box
+  must show that it holds more than it shows. What scrolls steps a whole line at a time, not
+  smoothly.
 - [ ] Error state inside the normal UI (a decode failing after load): needs a small design pass.
+  Until then, what couldn't be done (a malformed address, a text find can't take) takes the
+  status line, in inverse video.
 - [ ] Unsupported-edition warning: needs a small design pass (likely the status line or a line
   above the page).
 - [ ] When it's built: delete what of `docs/ui/` the app now holds.
 
 ## To decide
 
-- The surprisal shading's ceiling (14 bits in the reference), against real per-token bits.
+- Scrolling: a page always fitting, or a scrollbar in the CRT look; how the address box shows
+  there's more.
 
 ## Notes
 

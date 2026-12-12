@@ -8,7 +8,7 @@ import "./crt.css";
 import { EngineClient } from "./engine/client";
 import { watchLayout } from "./layout";
 import { format, parse, route } from "./url";
-import { controls, view } from "./view";
+import { controls, View } from "./view";
 
 const load: Load = { edition: edition.name, engine: edition.engine, gguf: edition.gguf };
 /** The GGUF's name, for the boot screen. */
@@ -24,7 +24,7 @@ if (import.meta.env.MODE === "engine") {
 }
 
 watchLayout(document.body);
-const draw = view(document, load, model);
+const view = new View(document, load, model);
 /** The state to draw at the next frame: tokens come faster than frames. */
 let pending: State | undefined;
 /** The address of the document last shown, to tell a newly opened one. */
@@ -42,11 +42,11 @@ const app = new App(load, EngineClient.spawn, (state) => {
       // Cleared first: a draw that throws mustn't stop every frame after it.
       const state = pending!;
       pending = undefined;
-      draw(state);
+      view.draw(state);
     });
   pending = state;
 });
-controls(document, app);
+controls(document, app, view);
 /** Opens the URL's address, or goes home: at start, after a link is pasted, and on back/forward. */
 const follow = () => {
   const to = route(parse(location.hash), load.edition);

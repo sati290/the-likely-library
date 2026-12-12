@@ -1,0 +1,186 @@
+// The reading screen's text (docs/ui/README.md#states), apart from the DOM: the status line, the
+// keys on and off, the document area's endings, find's and the self-test's text, as HTML that
+// ./view.ts puts in place. `only-d` and `only-m` are the desktop and mobile wordings (crt.css).
+import { PAGE, SAMPLE, type State } from "./app";
+import { meter } from "./boot";
+import { hex8 } from "./engine/protocol";
+import { format } from "./url";
+
+/** Where surprisal shading saturates, in bits: about the 95th percentile of per-token bits in
+ * random documents on the `v1` model (median 4.9, 99th percentile 17.9), so only outliers glow
+ * fully (docs/ui/README.md#surprisal-shading). */
+const CEILING = 14;
+
+/** A token's shade, 0 to 1, from its bits: crt.css's `--s`. */
+export const shade = (bits: number): number => Math.min(1, bits / CEILING);
+
+/** The function keys, in the bar's order: id, key cap, label. */
+export const KEYS = [
+  ["help", "F1", "HELP"],
+  ["open", "F2", "OPEN"],
+  ["random", "F3", "RANDOM"],
+  ["find", "F4", "FIND"],
+  ["prev", "←", "PREV"],
+  ["next", "→", "NEXT"],
+  ["stop", "ESC", "STOP"],
+] as const;
+export type Key = (typeof KEYS)[number][0];
+
+/** What the view shows over the state: help, and find's box opened before anything is found. They
+ * change nothing in the engine, so a page being retrieved goes on under them; entering find in the
+ * app would stop it. */
+export type Overlay = { help: boolean; finder: boolean };
+
+/** Whether find's box is up: in find, or opened over the reader (the self-test's panel is over it). */
+export const showsFind = (state: State, { finder }: Overlay): boolean =>
+  state.name === "find" || (finder && state.name !== "selftest");
+
+/** The keys that do nothing, and the one in progress (blinking). */
+export function keys(state: State, overlay: Overlay): { off: Key[]; hot?: Key } {
+  const hot = overlay.help ? "help" : undefined;
+  if (state.name === "loading" || state.name === "error") return { off: [] };
+  // `state.name` again: TypeScript narrows on it.
+  if (state.name === "find" || showsFind(state, overlay))
+    return { off: ["prev", "next", ...(state.name === "find" && state.finding ? [] : ["stop" as const])], hot: hot ?? "find" };
+  const { off, hot: busy } = reading(state);
+  // Find off for the session: it says so when it goes off (app.ts).
+  return { off: state.findOff ? [...off, "find"] : off, hot: hot ?? busy };
+}
+
+/** The keys outside find. */
+function reading(state: Exclude<State, { name: "loading" | "error" | "find" }>): { off: Key[]; hot?: Key } {
+  switch (state.name) {
+    case "home":
+      return { off: ["prev", "next", "stop"] };
+    case "retrieving":
+      return { off: ["prev", "next"], hot: "stop" };
+    case "selftest":
+      return { off: ["prev", "next", ...(state.running ? [] : ["stop" as const])] };
+    default:
+      return {
+        off: [
+          ...(state.page.page === 1 ? ["prev" as const] : []),
+          // End and limit are only ever the last page.
+          ...(state.name === "end" || state.name === "limit" ? ["next" as const] : []),
+          "stop",
+        ],
+      };
+  }
+}
+
+/** `text` safe in HTML. */
+const esc = (text: string): string => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+const b = (value: string | number) => `<b>${value}</b>`;
+const d = (html: string) => `<span class="only-d">${html}</span>`;
+const m = (html: string) => `<span class="only-m">${html}</span>`;
+const dim = (html: string) => `<span class="dim">${html}</span>`;
+/** A meter `desktop` columns wide on desktop, `mobile` on phones. */
+const meters = (done: number, total: number, desktop: number, mobile: number) =>
+  `<span class="crt-meter only-d">${meter(done, total, desktop)}</span><span class="crt-meter only-m">${meter(done, total, mobile)}</span>`;
+
+/** The status line's parts, as HTML: what's going on and the numbers that matter. A notice (what
+ * couldn't be done) takes the whole line. `rate` is the tokens a second while retrieving. */
+export function status(state: State, overlay: Overlay, rate?: number): string[] {
+  if (state.name === "loading" || state.name === "error") return [];
+  if (state.notice) return [`<span class="err" id="notice" title="${esc(state.notice)}">${esc(state.notice)}</span>`];
+  if (state.name === "find") {
+    const { found } = state;
+    if (state.finding) return ["FINDING", meters(state.done, state.total, 20, 8), ...(state.total ? [`${b(state.done)}/${state.total}`] : [])];
+    if (found) return ["FOUND", `${b(found.tokens)} TOK`, `${b(found.address.length)} CHARS`];
+  }
+  if (state.name === "find" || showsFind(state, overlay)) return [`FIND A TEXT${d(", ENTER FINDS")}`];
+  if (state.name === "home") return ["NO DOCUMENT OPEN"];
+  if (state.name === "selftest") return [`SELF-TEST${state.running ? " RUNNING" : ""}`];
+  const { page } = state;
+  const tokens = `${b(page.tokens)} TOK${d("ENS")}`;
+  const bits = `${b(page.bits.toFixed(1))} BITS`;
+  // How many pages there are is known only once the text has ended, not at the token limit.
+  const where = `PAGE ${page.page}/${page.ended ? page.pages : "?"}`;
+  switch (state.name) {
+    case "retrieving":
+      return [
+        `${d("RETRIEVING ")}${m("GETTING ")}PAGE ${page.page}`,
+        meters(page.pieces.length, PAGE, 20, 8),
+        `${b(page.pieces.length)}/${PAGE} TOK`,
+        ...(rate === undefined ? [] : [d(`${b(rate.toFixed(1))} TOK/S`)]),
+      ];
+    case "stopped":
+      return ["STOPPED", `PAGE ${page.page} AT ${b(page.pieces.length)}/${PAGE} TOK`];
+    case "end":
+      return [`${where} · END`, tokens, bits, d(`SHORTEST ${b(state.shortest.length)} CHARS`)];
+    case "limit":
+      return [`${where} · LIMIT`, tokens, bits];
+    case "page":
+      return [where, tokens, bits, d(`ADDRESS ${b(page.address.length)} CHARS`)];
+  }
+}
+
+/** A link that opens `address` in `edition`: the view opens it in place, and it can be copied. */
+export const link = (edition: string, address: string): string =>
+  `<a href="${esc(format(edition, address))}" data-open="${esc(address)}">0.${esc(address)}</a>`;
+
+/** What follows a page's text: the cursor while it arrives, or how the document stopped or ended. */
+export function ending(state: State, edition: string): string {
+  const fingerprint = (f: number) => dim(`Fingerprint ${hex8(f)}.`);
+  switch (state.name) {
+    case "retrieving":
+      return `<span class="crt-cur"></span>`;
+    case "stopped":
+      return `\n\n<span class="crt-rule">STOPPED · → TO CARRY ON</span>`;
+    case "end":
+      return `\n\n<span class="crt-rule">END OF TEXT</span>
+${dim(`The shortest address for this document is ${state.shortest.length} characters:`)}
+${link(edition, state.shortest)}
+${fingerprint(state.fingerprint)}`;
+    case "limit":
+      return `\n\n<span class="crt-rule">TOKEN LIMIT</span>
+${dim(`Documents stop at ${state.cap.toLocaleString("en")} tokens. This one would have gone on.`)}
+${fingerprint(state.fingerprint)}`;
+    default:
+      return "";
+  }
+}
+
+/** Find's document area: what to do, or the text and its address once found. */
+export function finding(state: State, edition: string): string {
+  const keys = `${d("F2 opens it; F4 or ESC goes back.")}${m("OPEN opens it; BACK goes back.")}`;
+  if (state.name !== "find" || (!state.finding && !state.found))
+    return dim(`Type any text in the box above, and ENTER finds its address.\n${d("F4 or ESC goes back.")}${m("BACK goes back.")}`);
+  if (state.finding) return `${dim("FINDING")}\n\n${esc(state.text)}<span class="crt-cur"></span>`;
+  const found = state.found!;
+  const dropped = found.dropped ? " Some bytes it can't hold were dropped." : "";
+  return `${dim("FOUND")}
+
+${esc(state.text)}
+
+${dim("is at")}
+
+${link(edition, found.address)}
+
+${dim(`${found.address.length} characters, ${found.tokens} tokens.${dropped} ${keys}`)}`;
+}
+
+/** The self-test panel's body, below its title. */
+export function selfTest(state: Extract<State, { name: "selftest" }>, edition: string, commit: string): string {
+  const { result } = state;
+  const verdict = (pass?: boolean) => (pass === undefined ? dim(state.running ? "RUNNING" : "—") : `<span class="inv">${pass ? "PASS" : "FAIL"}</span>`);
+  const roundTrip = result && result.text === SAMPLE;
+  const lines = [
+    `ROUND TRIP        ${verdict(roundTrip)}`,
+    `SHORTEST ADDRESS  ${verdict(result && result.shortest === result.address)}`,
+    "",
+    `${dim("ADDRESS     ")}${result ? esc(result.address) : ""}`,
+    `${dim("TOKENS      ")}${result?.tokens ?? ""}`,
+    `${dim("BITS        ")}${result?.bits.toFixed(1) ?? ""}`,
+    `${dim("FINGERPRINT ")}${result?.fingerprint === undefined ? "" : hex8(result.fingerprint)}`,
+    `${dim("EDITION     ")}${esc(edition)}`,
+    `${dim("COMMIT      ")}${esc(commit)}`,
+    "",
+    roundTrip === false
+      ? dim(`It came back as ${esc(JSON.stringify(result!.text))}.`)
+      : result && result.shortest !== result.address
+        ? dim(`Its shortest address came back as ${result.shortest ? esc(result.shortest) : "none"}.`)
+        : dim("Run it in another browser: the fingerprint must match."),
+  ];
+  return lines.join("\n");
+}

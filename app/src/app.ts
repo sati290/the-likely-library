@@ -26,8 +26,9 @@ export type Shell = { cap: number; notice?: string; findOff?: string };
 export type Piece = { text: string; bits: number };
 
 /** A page of the open document: page `page` of the `pages` retrieved so far (from 1), its tokens as
- * `pieces`, and the document's `tokens` so far. */
-export type Page = { address: string; page: number; pages: number; pieces: Piece[]; tokens: number };
+ * `pieces`, the document's `tokens` and `bits` so far, and whether it ended at its end of text
+ * (`pages` is then all of them; at the token limit it would have gone on). */
+export type Page = { address: string; page: number; pages: number; pieces: Piece[]; tokens: number; bits: number; ended: boolean };
 
 /** What the self-test found: whether `text` and `shortest` came back as `SAMPLE` and `address`,
  * and the decode's tokens, bits (end-of-text's included) and coder fingerprint, if it ended. */
@@ -75,6 +76,8 @@ type Doc = {
   /** The page shown, from 1. */
   page: number;
   tokens: number;
+  /** The bits of the tokens shown. */
+  bits: number;
   /** Whether the current worker has the document open at `tokens`: not after a retry in a new
    * worker, which decodes them again, unshown, first (docs/decisions/0057-retry-does-again-what-failed.md). */
   open: boolean;
@@ -191,7 +194,7 @@ export class App {
   #page(doc: Doc): Page {
     const n = doc.page;
     // A copy: a state is a snapshot, and the page grows.
-    return { address: doc.address, page: n, pages: doc.pages.length, pieces: doc.pages[n - 1].slice(), tokens: doc.tokens };
+    return { address: doc.address, page: n, pages: doc.pages.length, pieces: doc.pages[n - 1].slice(), tokens: doc.tokens, bits: doc.bits, ended: doc.ended?.end === "eot" };
   }
 
   /** The open document's page shown, or home: what the reader is on outside find. */
@@ -249,7 +252,7 @@ export class App {
       if (doc) doc.open = wasOpen;
       return this.#set(this.#reading());
     }
-    this.#doc = { address: opened.address, pages: [], page: 1, tokens: 0, open: true, utf8: new TextDecoder() };
+    this.#doc = { address: opened.address, pages: [], page: 1, tokens: 0, bits: 0, open: true, utf8: new TextDecoder() };
     await this.#retrieve(1, action);
   }
 
@@ -297,6 +300,7 @@ export class App {
           if (!bytes.length) return;
           doc.pages[n - 1].push({ text: doc.utf8.decode(bytes, { stream: true }), bits });
           doc.tokens++;
+          doc.bits += bits;
           show();
         });
     } catch (error) {
