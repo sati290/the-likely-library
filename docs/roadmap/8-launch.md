@@ -7,9 +7,12 @@ to send anyone.
 
 ## Tasks
 
-- [ ] Security review of the whole site: the Worker and its routes, `/w/` and R2 access, the
-  headers (cross-origin isolation, CSP), what the URL and find accept as input, secrets and CI
-  deploy permissions, and dependencies.
+- [ ] Security review, with two focuses:
+  - Cloudflare credentials: no way to read them or act with them (above all, upload to or
+    overwrite R2): the API token's scope, where CI keeps it and which workflows and PR previews
+    can use it, the Worker's bindings and routes, and dependencies.
+  - DoS: the site runs on a plan with limited usage, so check how cheaply anyone can use up its
+    requests, CPU or R2 operations, starting with the `/w/` limits below.
 - [ ] Performance check on a mid-range phone and a desktop: first load (app, engine, the 145 MB
   GGUF), time to the first page, page and find speed, memory, and repeat visits from cache.
 - [ ] Finalize the name (*The Likely Library* for now) and rename it wherever it appears.
