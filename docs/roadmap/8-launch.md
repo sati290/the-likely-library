@@ -13,9 +13,9 @@ to send anyone.
     can use it, the Worker's bindings and routes, and dependencies.
   - DoS: the site runs on a plan with limited usage, so check how cheaply anyone can use up its
     requests, CPU or R2 operations, starting with the `/w/` limits below.
-- [ ] Performance check with Lighthouse or similar, under emulated mobile and desktop conditions
-  (CPU and network throttling): first load (app, engine, the 145 MB GGUF), time to the first page,
-  page and find speed, memory, and repeat visits from cache.
+- [ ] Performance check of the page load, with Lighthouse run by hand (not in CI) under its emulated
+  mobile and desktop conditions: time to the loading screen, blocking time and layout shift, first
+  visit and repeat visit from cache.
 - [ ] Finalize the name (*The Likely Library* for now) and rename it wherever it appears.
 - [ ] Custom domain on the Cloudflare Worker.
 - [ ] A service worker for offline use after the first visit.
