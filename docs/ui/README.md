@@ -77,13 +77,13 @@ size, only bigger or smaller. Document text is at most 84 columns wide. Top to b
 
 1. **Header (1 row).** `THE LIKELY LIBRARY` in inverse video, the edition, a clock.
 2. **Address box.** The address after a fixed `0.` (kept on purpose: an address is a point in
-   [0, 1)). It wraps onto up to 2 lines and [scrolls](#scrolling) inside the box after that. It's editable: typing
+   [0, 1)). It wraps onto up to 2 lines and scrolls inside the box after that. It's editable: typing
    or pasting an address and pressing F2 opens it. It's a textarea that sizes to its text
    (`field-sizing: content`, or `autoSize()` from `crt-layout.js` where that isn't supported).
    **While finding, the find box takes its place:** `FIND A TEXT`, a `>` prompt, the text (also up
    to 2 lines, wrapping at words; class `prose`). ENTER finds; F2 opens the found address. F4 (FIND)
    toggles: pressing it again goes back to the address box, as does ESC.
-3. **Document.** The page text. It [scrolls](#scrolling) if it doesn't fit (dense pages, or a 2-line address).
+3. **Document.** The page text. It scrolls if it doesn't fit (dense pages, or a 2-line address).
 4. **Status line (1 row).** What's going on and the numbers that matter.
 5. **Function keys (1 row).** `F1 HELP  F2 OPEN  F3 RANDOM  F4 FIND  ← PREV  → NEXT  ESC STOP`.
    They're buttons as well as keys. A key that does nothing in the current state is dimmed; the key
@@ -94,21 +94,6 @@ size, only bigger or smaller. Document text is at most 84 columns wide. Top to b
 
 With a 2-line address the document gets about 16 rows. That fits most 256-token pages; denser ones
 scroll.
-
-### Scrolling
-
-What doesn't fit (a dense page, an address past 2 lines) scrolls a whole row at a time, never
-smoothly: a wheel click scrolls one row (a trackpad's movement adds up into rows), a touch drag
-moves in row steps with no momentum, and out of the boxes ↑ ↓ move the document a row, PgUp, PgDn
-and Space a screen, Home and End to its ends. The document area shows whole rows only, so no line is
-cut in half. The scrollbar (`.crt-sb`) is a TUI one, one column wide and in whole rows: a ▲, the
-track (a thin dim line) and a ▼. The track's lit block is what's shown; an arrow that can't go
-further dims. A box's takes the box's last column and, at 2 rows, has only the arrows; scrolled past
-its first line, the box's `0.` or `>` goes, its room kept; the document's sits right under it, in a
-column kept free so text never reflows when it appears. An arrow moves a row, a click on the track a
-screen; held, the document's repeat after 800 ms, every 150 ms, a box's don't; the lit block can be
-dragged (`reference.html#state=dense`, `snaps/state-dense.png`;
-[0063](../decisions/0063-scroll-by-rows-with-a-tui-scrollbar.md)).
 
 ### Surprisal shading
 

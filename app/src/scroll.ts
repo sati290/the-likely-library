@@ -1,6 +1,6 @@
-// Scrolling a whole row at a time, with the TUI scrollbar, ported from docs/ui/crt-scroll.js; the
-// rules are in docs/ui/README.md#scrolling, the look in ./crt.css's .crt-sb. The keys that scroll
-// are ./keys.ts's.
+// Scrolling a whole row at a time, with the TUI scrollbar, ported from docs/ui/crt-scroll.js; why:
+// docs/decisions/0063-scroll-by-rows-with-a-tui-scrollbar.md. The look is ./crt.css's .crt-sb; the
+// keys that scroll are ./keys.ts's.
 import type { Scroll } from "./keys";
 
 /** What a wheel click sends: 100 pixels in Chromium and WebKit, 3 lines in Firefox. */

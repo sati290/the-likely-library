@@ -1,5 +1,5 @@
 // The Likely Library: scrolling a whole row at a time, with the TUI scrollbar. Pair with crt.css's
-// .crt-sb; rules in docs/ui/README.md#scrolling.
+// .crt-sb; why: docs/decisions/0063-scroll-by-rows-with-a-tui-scrollbar.md.
 //
 // Usage: import { scrollbar } from './crt-scroll.js'; const update = scrollbar(scroller, bar, repeat);
 // `bar` is an empty element; `repeat` says whether a held arrow or track repeats (the document's
