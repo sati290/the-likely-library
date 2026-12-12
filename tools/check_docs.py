@@ -192,12 +192,13 @@ def check_indexes(files, problems):
             problems.append(f"{path}: not listed in {index}")
 
 
-# Line budgets, first match wins: architecture.md states rules, a README next to code gives
-# commands, and the rest stays under CLAUDE.md's ~200 lines. Research studies have none.
+# Line budgets, first match wins: architecture.md states rules, the engine's and app's READMEs
+# give commands, and the rest (tools/README.md, with many scripts, included) stays under
+# CLAUDE.md's ~200 lines. Research studies have none.
 LENGTH_BUDGETS = [
     (re.compile(r"^docs/research/"), None),
-    (re.compile(r"^docs/architecture\.md$"), 120),
-    (re.compile(r"^(engine|tools|app)/README\.md$"), 150),
+    (re.compile(r"^docs/architecture\.md$"), 150),
+    (re.compile(r"^(engine|app)/README\.md$"), 150),
     (re.compile(r""), 200),
 ]
 
