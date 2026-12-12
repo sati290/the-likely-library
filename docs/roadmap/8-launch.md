@@ -15,7 +15,8 @@ to send anyone.
     requests, CPU or R2 operations, starting with the `/w/` limits below.
 - [ ] Performance check of the page load, with Lighthouse run by hand (not in CI) under its emulated
   mobile and desktop conditions: time to the loading screen, blocking time and layout shift, first
-  visit and repeat visit from cache.
+  visit and repeat visit from cache. Fast enough means Lighthouse's default "good" thresholds, for
+  the performance score and for the time to the loading screen (FCP and LCP).
 - [ ] Finalize the name (*The Likely Library* for now) and rename it wherever it appears.
 - [ ] Custom domain on the Cloudflare Worker.
 - [ ] A service worker for offline use after the first visit.
@@ -33,5 +34,4 @@ to send anyone.
 ## To decide
 
 - The domain.
-- What counts as fast enough for each performance measure.
 - The open questions in the roadmap (offensive content, privacy statement), if not settled earlier.
