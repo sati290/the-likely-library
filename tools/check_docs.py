@@ -8,9 +8,9 @@ Checks that:
 - no lasting doc links the roadmap or a brief, except from a `Status: planned` marker;
 - every file under docs/ is listed in its folder's README.md (CLAUDE.md for docs/ itself,
   docs/roadmap.md for the briefs in docs/roadmap/);
-- no Markdown file outgrows its line budget (LENGTH_BUDGETS).
+and warns, without failing, when a Markdown file is over its line budget (LENGTH_BUDGETS).
 
-Prints one line per problem and exits 1 if there are any.
+Prints one line per problem or warning and exits 1 if there are any problems.
 """
 
 import os
@@ -202,27 +202,35 @@ LENGTH_BUDGETS = [
 ]
 
 
-def check_length(path, problems):
+def length_warning(path):
+    """The warning for a Markdown file over its line budget, else None. Also used by
+    .claude/hooks/doc_length.py after each edit."""
     budget = next(b for pattern, b in LENGTH_BUDGETS if pattern.match(path))
     lines = read(path).count("\n")
-    if budget is not None and lines > budget:
-        problems.append(f"{path}: {lines} lines, over its budget of {budget}: cut detail, don't split")
+    if budget is None or lines <= budget:
+        return None
+    return (f"{path}: {lines} lines, over its budget of {budget}. Consider whether the lines "
+            "added are truly needed, and cut detail rather than split; if they stay, tell the user.")
 
 
 def main():
     files = tracked_files()
     top_dirs = {f.split("/")[0] for f in files if "/" in f}
-    problems = []
+    problems, warnings = [], []
     for path in files:
         if path.endswith(".md"):
             check_markdown(path, problems)
-            check_length(path, problems)
+            if warning := length_warning(path):
+                warnings.append(warning)
         else:
             check_citations(path, top_dirs, problems)
     check_indexes(files, problems)
     for p in problems:
         print(p)
-    print(f"{len(problems)} problem(s) in {len(files)} files")
+    for w in warnings:
+        # In GitHub Actions, an annotation on the pull request.
+        print(f"::warning::{w}" if os.environ.get("GITHUB_ACTIONS") else f"warning: {w}")
+    print(f"{len(problems)} problem(s), {len(warnings)} warning(s) in {len(files)} files")
     return 1 if problems else 0
 
 

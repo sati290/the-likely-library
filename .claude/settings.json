@@ -12,6 +12,19 @@
           }
         ]
       }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "command": "for py in python3 python; do \"$py\" -c '' 2>/dev/null && exec \"$py\" \"$CLAUDE_PROJECT_DIR/.claude/hooks/doc_length.py\"; done",
+            "timeout": 30
+          }
+        ]
+      }
     ]
   }
 }
