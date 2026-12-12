@@ -47,6 +47,10 @@ jobs:
           SITE: ${{ vars.LIKELY_SITE_URL }}
           ALIAS: pr-${{ github.event.pull_request.number }}
         run: |
+          if [ -z "$SITE" ]; then
+            echo "LIKELY_SITE_URL: not set in the preview environment (app/README.md#previews)" >&2
+            exit 1
+          fi
           host=$(node -p 'new URL(process.env.SITE).host')
           case "$host" in *.workers.dev) ;; *) echo "LIKELY_SITE_URL is not on workers.dev: $SITE" >&2; exit 1 ;; esac
           echo "alias=$ALIAS" >> "$GITHUB_OUTPUT"
