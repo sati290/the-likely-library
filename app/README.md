@@ -66,7 +66,7 @@ the real model once per browser and reads on it. The dev edition's tests (`npm r
 needs the tiny model or the dev engine.
 
 Its settings are in the repository's `preview` environment: the same two secrets as `production`
-(the token needs no more than Workers Scripts: Edit) and the variable `LIKELY_SITE_URL`. Preview
+(the token needs no more than Workers Scripts: Edit). The URL is the one the upload reports. Preview
 URLs are on in `cloudflare.config.ts` (`previewUrls`), which takes effect with a deploy.
 To try one locally, set `LIKELY_SITE_URL` to its URL and run `npm run e2e:preview`.
 

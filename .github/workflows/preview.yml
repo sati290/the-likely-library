@@ -31,7 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: preview
-      url: ${{ steps.url.outputs.url }}
+      url: ${{ steps.upload.outputs.url }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -40,34 +40,31 @@ jobs:
           cache: npm
           cache-dependency-path: app/package-lock.json
       - run: npm ci
-      # The preview's URL: the alias in front of the site's workers.dev host, which is where Cloudflare
-      # serves a version's preview. Kept out of the repo, as the site's is (docs/decisions/0029-r2-url-out-of-repo.md).
-      - id: url
-        env:
-          SITE: ${{ vars.LIKELY_SITE_URL }}
-          ALIAS: pr-${{ github.event.pull_request.number }}
-        run: |
-          if [ -z "$SITE" ]; then
-            echo "LIKELY_SITE_URL: not set in the preview environment (app/README.md#previews)" >&2
-            exit 1
-          fi
-          host=$(node -p 'new URL(process.env.SITE).host')
-          case "$host" in *.workers.dev) ;; *) echo "LIKELY_SITE_URL is not on workers.dev: $SITE" >&2; exit 1 ;; esac
-          echo "alias=$ALIAS" >> "$GITHUB_OUTPUT"
-          echo "url=https://$ALIAS-$host" >> "$GITHUB_OUTPUT"
       - run: npm run build
+      # The preview's URL is the one the upload reports, in the JSON lines it writes to
+      # WRANGLER_OUTPUT_FILE_PATH (cf keeps wrangler's output file): nothing about the account's
+      # workers.dev host in the repo or its settings (docs/decisions/0029-r2-url-out-of-repo.md).
       - name: Upload (a version, not deployed)
-        run: >-
-          npx --no-install cf workers versions create --prebuilt
-          --preview-alias "${{ steps.url.outputs.alias }}"
-          --message "PR ${{ github.event.pull_request.number }} at ${{ github.event.pull_request.head.sha }}"
+        id: upload
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/cf-output.jsonl
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          npx --no-install cf workers versions create --prebuilt --preview-alias "pr-$PR" --message "PR $PR at $SHA"
+          url=$(node -e '
+            const lines = require("fs").readFileSync(process.env.WRANGLER_OUTPUT_FILE_PATH, "utf-8").trim().split("\n");
+            const upload = lines.map((line) => JSON.parse(line)).findLast((entry) => entry.type === "version-upload");
+            if (!upload?.preview_alias_url) throw new Error("no version-upload with a preview_alias_url in the output file");
+            console.log(upload.preview_alias_url);
+          ')
+          echo "url=$url" >> "$GITHUB_OUTPUT"
       # A new alias can take a moment to answer.
       - name: Wait for the preview
         env:
-          URL: ${{ steps.url.outputs.url }}
+          URL: ${{ steps.upload.outputs.url }}
         run: |
           for i in $(seq 30); do
             curl -fsS -o /dev/null "$URL/" && exit 0
@@ -79,7 +76,7 @@ jobs:
       - run: npx playwright install --with-deps --only-shell
       - run: npm run e2e:preview
         env:
-          LIKELY_SITE_URL: ${{ steps.url.outputs.url }}
+          LIKELY_SITE_URL: ${{ steps.upload.outputs.url }}
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
