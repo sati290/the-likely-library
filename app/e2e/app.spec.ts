@@ -21,16 +21,16 @@ const kept = (page: Page, path: string) =>
     return response ? (await response.arrayBuffer()).byteLength : null;
   }, [STORE, path] as const);
 
-/** Opens `address` from the address field. */
+/** Opens `address` from the address box. */
 const open = async (page: Page, address: string) => {
-  await page.getByLabel("Address").fill(address);
-  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await page.locator("#address").fill(address);
+  await page.getByRole("button", { name: "F2 OPEN" }).click();
 };
 
 /** Expects the golden document `g` shown to its end: shown, as a hidden document keeps its text. */
 const ended = async (page: Page, g: (typeof golden.documents)[number]) => {
-  await expect(page.locator("#document")).toBeVisible();
-  await expect(page.locator("#ending")).toHaveText(new RegExp(`fingerprint ${g.fingerprint}$`, "i"));
+  await expect(page.locator("#reader")).toBeVisible();
+  await expect(page.locator("#ending")).toHaveText(new RegExp(`Fingerprint ${g.fingerprint}\\.$`, "i"));
 };
 
 test("the page shows the edition it loads", async ({ page }) => {
@@ -81,14 +81,14 @@ test.describe("on the dev engine", () => {
     for (const g of golden.documents) {
       await open(page, g.address);
       await ended(page, g);
-      await expect(page.locator("#status")).toHaveText(new RegExp(`, ${g.tokens} tokens, .*: ${g.end === "eot" ? "end of text" : "token limit"}$`));
+      await expect(page.locator("#status")).toHaveText(new RegExp(` · ${g.end === "eot" ? "END" : "LIMIT"}${g.tokens} TOKENS`));
     }
   });
 
   test("opens a random document, and says why a malformed address can't open", async ({ page }) => {
     await page.goto(TINY);
-    await page.getByRole("button", { name: "Random" }).click();
-    await expect(page.locator("#status")).toHaveText(/^Page 1 of 1, \d+ tokens, [\d.]+ bits on this page, address \d+ characters: /);
+    await page.getByRole("button", { name: "F3 RANDOM" }).click();
+    await expect(page.locator("#status")).toHaveText(/^PAGE 1\/1 · (END|LIMIT)\d+ TOKENS[\d.]+ BITS/);
     const text = await page.locator("#text").textContent();
     await open(page, "abc!");
     await expect(page.locator("#notice")).toHaveText(/is not an address character/);
@@ -118,16 +118,21 @@ test.describe("on the dev engine", () => {
     const [a] = golden.documents;
     await page.goto(TINY);
     await expect(page.locator("#home")).toBeVisible();
-    await page.getByLabel("Address").fill(a.address);
+    await page.locator("#address").fill(a.address);
     await page.keyboard.press("F2");
     await ended(page, a);
     await page.keyboard.press("F4");
-    await expect(page.getByLabel("Text")).toBeFocused();
+    await expect(page.locator("#find-text")).toBeFocused();
     await page.keyboard.type(TEXT);
     await page.keyboard.press("Enter");
-    await expect(page.locator("#find-status")).toHaveText(/^Found: /);
+    await expect(page.locator("#status")).toHaveText(/^FOUND/);
     await page.keyboard.press("Escape");
-    await expect(page.locator("#document")).toBeVisible();
+    await expect(page.locator("#reader")).toBeVisible();
+    await page.keyboard.press("F1");
+    await expect(page.locator("#help")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#help")).toBeHidden();
+    await expect(page.locator("#reader")).toBeVisible();
     await page.keyboard.press("F3");
     await expect(page).not.toHaveURL(new RegExp(`a=${a.address}$`));
   });

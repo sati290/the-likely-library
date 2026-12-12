@@ -1,0 +1,109 @@
+// The reading screen's text (./screen.ts).
+import { describe, expect, it } from "vitest";
+import { PAGE, SAMPLE, type Page, type State } from "./app";
+import { ending, finding, keys, link, selfTest, shade, status } from "./screen";
+
+const page = (n: number, pages: number, tokens: number): Page => ({
+  address: "a<b",
+  page: n,
+  pages,
+  pieces: [{ text: "x", bits: 3 }],
+  tokens,
+  bits: 12.34,
+});
+const shell = { cap: 4096 };
+const NONE = { help: false, finder: false };
+/** The status line as its text, parts apart. */
+const plain = (parts: string[]) => parts.map((part) => part.replace(/<[^>]+>/g, "")).join(" | ");
+
+describe("shade", () => {
+  it("rises with the bits to the ceiling, and stays there", () => {
+    expect(shade(0)).toBe(0);
+    expect(shade(7)).toBe(0.5);
+    expect(shade(14)).toBe(1);
+    expect(shade(30)).toBe(1);
+  });
+});
+
+describe("keys", () => {
+  it("turns off what does nothing, and blinks what's in progress", () => {
+    expect(keys({ name: "home", ...shell }, NONE)).toEqual({ off: ["prev", "next", "stop"] });
+    expect(keys({ name: "retrieving", page: page(2, 2, 300), ...shell }, NONE)).toEqual({ off: ["prev", "next"], hot: "stop" });
+    expect(keys({ name: "page", page: page(1, 2, 256), ...shell }, NONE).off).toEqual(["prev", "stop"]);
+    expect(keys({ name: "stopped", page: page(2, 2, 300), ...shell }, NONE).off).toEqual(["stop"]);
+    expect(keys({ name: "end", page: page(2, 2, 300), shortest: "a", fingerprint: 1, ...shell }, NONE).off).toEqual(["next", "stop"]);
+  });
+
+  it("lights FIND in find, with STOP on only while it runs, and HELP while help is open", () => {
+    const find: State = { name: "find", text: "t", finding: true, done: 0, total: 0, ...shell };
+    expect(keys(find, NONE)).toEqual({ off: ["prev", "next"], hot: "find" });
+    expect(keys({ ...find, finding: false }, NONE).off).toEqual(["prev", "next", "stop"]);
+    expect(keys({ name: "home", ...shell }, { help: false, finder: true }).hot).toBe("find");
+    expect(keys({ name: "retrieving", page: page(1, 1, 1), ...shell }, { help: true, finder: false }).hot).toBe("help");
+  });
+});
+
+describe("status", () => {
+  it("says where the reader is, and the numbers that matter", () => {
+    expect(plain(status({ name: "home", ...shell }, false))).toBe("NO DOCUMENT OPEN");
+    expect(plain(status({ name: "page", page: page(1, 2, 256), ...shell }, false))).toBe(
+      "PAGE 1/2 | 256 TOKENS | 12.3 BITS | ADDRESS 3 CHARS",
+    );
+    expect(plain(status({ name: "retrieving", page: page(2, 2, 257), ...shell }, false, 21.43))).toMatch(
+      new RegExp(`^RETRIEVING GETTING PAGE 2 \\| .+ \\| 1/${PAGE} TOK \\| 21.4 TOK/S$`),
+    );
+    expect(plain(status({ name: "limit", page: page(16, 16, 4096), fingerprint: 1, ...shell }, false))).toBe(
+      "PAGE 16/16 · LIMIT | 4096 TOKENS | 12.3 BITS",
+    );
+  });
+
+  it("gives the whole line to a notice, escaped", () => {
+    expect(status({ name: "home", notice: "a <b>", ...shell }, false)).toEqual([
+      `<span class="err" id="notice" title="a &lt;b>">a &lt;b></span>`,
+    ]);
+  });
+
+  it("follows find", () => {
+    const find: State = { name: "find", text: "t", finding: true, done: 2, total: 5, ...shell };
+    expect(plain(status(find, true))).toMatch(/^FINDING \| .+ \| 2\/5$/);
+    const found = { ...find, finding: false, found: { address: "abcd", tokens: 3, dropped: false } };
+    expect(plain(status(found, true))).toBe("FOUND | 3 TOK | 4 CHARS");
+    expect(plain(status({ name: "home", ...shell }, true))).toBe("FIND A TEXT, ENTER FINDS");
+  });
+});
+
+describe("the document area", () => {
+  it("links an address to open it, escaped", () => {
+    expect(link("v1", "a<b")).toBe(`<a href="#e=v1&amp;a=a%3Cb" data-open="a&lt;b">0.a&lt;b</a>`);
+  });
+
+  it("ends a page as the document stopped or ended", () => {
+    const at = page(1, 1, 10);
+    expect(ending({ name: "retrieving", page: at, ...shell }, "v1")).toContain("crt-cur");
+    expect(ending({ name: "stopped", page: at, ...shell }, "v1")).toContain("STOPPED · → TO CARRY ON");
+    const end = ending({ name: "end", page: at, shortest: "ab", fingerprint: 0xb04b7094, ...shell }, "v1");
+    expect(end).toContain("is 2 characters");
+    expect(end).toContain("Fingerprint b04b7094.");
+    expect(ending({ name: "limit", page: at, fingerprint: 1, ...shell }, "v1")).toContain("stop at 4,096 tokens");
+    expect(ending({ name: "page", page: at, ...shell }, "v1")).toBe("");
+  });
+
+  it("shows find's text and the address it found", () => {
+    expect(finding({ name: "home", ...shell }, "v1")).toContain("ENTER finds its address");
+    const found = finding({ name: "find", text: "<hi>", finding: false, done: 0, total: 0, found: { address: "ab", tokens: 2, dropped: true }, ...shell }, "v1");
+    expect(found).toContain("&lt;hi>");
+    expect(found).toContain(link("v1", "ab"));
+    expect(found).toContain("were dropped");
+  });
+
+  it("gives the self-test's verdicts apart", () => {
+    const result = { pass: false, address: "ab", text: "nope", shortest: "ab", tokens: 3, bits: 9.87, fingerprint: 0xb04b7094 };
+    const body = selfTest({ name: "selftest", running: false, result, ...shell }, "v1").replace(/<[^>]+>/g, "");
+    expect(body).toMatch(/ROUND TRIP\s+FAIL\nSHORTEST ADDRESS\s+PASS/);
+    expect(body).toContain("It came back as &quot;nope&quot;.");
+    expect(body).toMatch(/FINGERPRINT b04b7094\nEDITION\s+v1/);
+    const pass = selfTest({ name: "selftest", running: false, result: { ...result, pass: true, text: SAMPLE }, ...shell }, "v1");
+    expect(pass).toContain("must match");
+    expect(selfTest({ name: "selftest", running: true, ...shell }, "v1")).toContain("RUNNING");
+  });
+});

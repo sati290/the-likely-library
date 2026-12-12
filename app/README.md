@@ -2,7 +2,7 @@
 
 The site: the Worker (`worker/`), and the app (`index.html`, `src/`): a state machine
 (`src/app.ts`) over the engine's Web Worker (`src/engine/worker.ts`), drawn by a thin view
-(`src/view.ts`) in the CRT look of [docs/ui/](../docs/ui/README.md) (`src/crt.css`,
+(`src/view.ts`, its text from `src/screen.ts`) in the CRT look of [docs/ui/](../docs/ui/README.md) (`src/crt.css`,
 `src/layout.ts`). The worker
 protocol: [docs/architecture.md#contracts](../docs/architecture.md#contracts). What it serves and why:
 [docs/architecture.md#hosting](../docs/architecture.md#hosting). The Worker's config is

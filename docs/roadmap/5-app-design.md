@@ -16,18 +16,18 @@ the bare app's state machine, which stays as it is.
   (`app/src/crt.css`, `app/src/layout.ts`), VT323 bundled
   ([0061](../decisions/0061-fonts-bundled-from-fontsource.md)). The reading states are still the
   bare sections, inside the screen.
-- [ ] States `home`, `retrieving`, `page`, `stopped`, `end`, `limit`, `find`, `help`,
-  `selftest`, with surprisal shading from real per-token bits (tune the 14-bit ceiling
-  here).
+- [x] States `home`, `retrieving`, `page`, `stopped`, `end`, `limit`, `find`, `help`,
+  `selftest`, with surprisal shading from real per-token bits (the 14-bit ceiling checked on
+  random documents: about their 95th percentile).
 - [ ] Layout modes (desktop, stacked, mobile), touch bar.
 - [ ] Error state inside the normal UI (a decode failing after load): needs a small design pass.
+  Until then, what couldn't be done (a malformed address, a text find can't take) takes the
+  status line, in inverse video.
 - [ ] Unsupported-edition warning: needs a small design pass (likely the status line or a line
   above the page).
 - [ ] When it's built: delete what of `docs/ui/` the app now holds.
 
 ## To decide
-
-- The surprisal shading's ceiling (14 bits in the reference), against real per-token bits.
 
 ## Notes
 

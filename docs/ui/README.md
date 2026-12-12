@@ -97,7 +97,8 @@ scroll.
 A token's brightness follows how many bits it cost: `opacity = 0.4 + 0.6 × s`, with
 `s = min(1, bits / 14)` set per token as `--s`. Predictable words are dim and surprising ones glow,
 which shows the library's idea right on the page. The decoder already knows every token's
-probability, so this costs nothing. The 14-bit ceiling is a guess to tune on real documents.
+probability, so this costs nothing. The 14-bit ceiling is about the 95th percentile of per-token
+bits in random documents (median about 5), so only outliers glow fully.
 
 ## States
 
@@ -113,11 +114,11 @@ Each one is in `reference.html#state=<name>`, and in `snaps/state-<name>.png`.
 | `end` | Last page, `── END OF TEXT ──`, the shortest address as a link | Page n/n · END, shortest length | NEXT off |
 | `limit` | Last page, `── TOKEN LIMIT ──` and why it stops | Page 16/16 · LIMIT | NEXT off |
 | `find` | Find box in the address box's place; the text, and its address as a link | Found, tokens, bits, length | FIND lit; FIND again or ESC goes back |
-| `help` | Panel over the page: one-paragraph idea, the keys | (unchanged) | HELP lit; ESC (or a tap) closes |
-| `selftest` | Panel: pass/fail, address, bits, fingerprint, edition | (unchanged) | |
+| `help` | Panel over the page: one-paragraph idea, the keys, `T SELF-TEST` | (unchanged) | HELP lit; ESC, F1 (or a tap) closes; T runs the self-test |
+| `selftest` | Panel: pass/fail for round trip and shortest address, address, bits, fingerprint, edition | `SELF-TEST` | ESC (or a tap) closes |
 | `error` | **Full screen** (boot screen): what failed, the raw error, what to do | (none) | (none) |
 
-How self-test is reached isn't designed yet (a key in help, or a link in the edition band).
+The self-test is reached from help: `T`, or its line there, which is a button.
 
 **Boot screen.** While the model loads, or if it fails to, the boot screen replaces the whole UI:
 header, address, status line and keys are gone, and the bands are hidden (they keep their space, so

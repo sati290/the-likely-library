@@ -3,8 +3,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>The Likely Library</title>
-<!-- Until the reading states get docs/ui/'s screens (Phase 5), the bare sections scroll in the screen. -->
-<style>#library { flex: 1; min-height: 0; overflow: auto; } #library pre { font: inherit; white-space: pre-wrap; }</style>
 <!-- docs/ui/README.md: the settings on the root, the screen's parts by state (src/app.ts), drawn by
      src/view.ts. -->
 <body class="crt crt-boot" data-phos="amber" data-font="vt" data-fx="glow scan curve surprisal">
@@ -32,53 +30,45 @@
 
 <button class="crt-key" id="retry"><span class="inv">ENTER</span> RETRY</button>
 </span><span class="crt-cur"></span></div>
-<section id="library">
-  <form id="open">
-    <label>Address <input name="address" required autocomplete="off" spellcheck="false" size="60"></label>
-    <button>Open</button>
-    <button type="button" id="random">Random</button>
-  </form>
-  <form id="find-form">
-    <label>Text <input name="text" required autocomplete="off" size="60"></label>
-    <button id="find-submit">Find</button>
-    <output id="find-off"></output>
-  </form>
-  <p id="notice" role="status"></p>
-  <button id="selftest-run">Self-test</button>
-  <section id="home" hidden>
-    <p>The library is open. Its documents run to <output id="cap"></output> tokens.</p>
-  </section>
-  <section id="document" hidden>
-    <p id="status" role="status"></p>
-    <pre id="text"></pre>
-    <p id="ending"></p>
-    <button id="prev">Prev</button>
-    <button id="next">Next</button>
-    <button id="stop">Stop</button>
-  </section>
-  <section id="find" hidden>
-    <p id="find-status" role="status"></p>
-    <p>Address <output id="found"></output></p>
-    <button id="open-found">Open it</button>
-    <button id="find-stop">Stop</button>
-    <button id="find-back">Back</button>
-  </section>
-  <section id="selftest" hidden>
-    <h2>Self-test</h2>
-    <p>Finds a sample sentence, decodes its address, and passes if the text and the shortest
-      address come back. Compare the fingerprint across browsers.</p>
-    <p id="selftest-status" role="status"></p>
-    <dl>
-      <dt>Edition</dt><dd id="selftest-edition"></dd>
-      <dt>Address</dt><dd id="selftest-address"></dd>
-      <dt>Tokens</dt><dd id="selftest-tokens"></dd>
-      <dt>Bits</dt><dd id="selftest-bits"></dd>
-      <dt>Fingerprint</dt><dd id="selftest-fingerprint"></dd>
-    </dl>
-    <button id="selftest-stop">Stop</button>
-    <button id="selftest-back">Back</button>
-  </section>
-</section>
+<div class="crt-hdr">
+  <span class="inv">THE LIKELY LIBRARY</span>
+  <span class="dim only-d">EDITION <span id="hdr-edition"></span></span>
+  <span class="dim only-d" id="clock"></span>
+</div>
+<label class="crt-box multi" id="address-box"><span class="ttl">ADDRESS</span><span class="dim">0.</span>
+  <textarea id="address" rows="1" spellcheck="false" autocomplete="off" placeholder="type or paste an address, or press F3"></textarea></label>
+<label class="crt-box multi on" id="find-box" hidden><span class="ttl">FIND A TEXT</span><span class="dim">&gt;</span>
+  <textarea id="find-text" class="prose" rows="1" spellcheck="false" autocomplete="off" placeholder="type any text, ENTER to find its address"></textarea></label>
+<div class="crt-doc" id="doc"><div class="measure" id="home" hidden><span class="dim">EVERY TEXT HAS AN ADDRESS.
+THE LIKELIER THE TEXT, THE SHORTER ITS ADDRESS.</span>
+
+<span class="only-d"><span class="inv">F3</span> opens a random address. Most of them hold text that reads almost like
+something a person wrote.
+<span class="inv">F2</span> opens the address in the box above.
+<span class="inv">F4</span> finds the address of a text you type.
+<span class="inv">F1</span> tells you more.</span><span class="only-m">RANDOM opens a random address.
+OPEN opens the address in the box above.
+FIND finds the address of a text you type.</span>
+
+<span class="dim">Documents run to <span id="cap"></span> tokens.</span></div><div class="measure" id="reader" hidden><span id="text"></span><span id="ending"></span></div><div class="measure" id="finder" hidden></div></div>
+<div class="crt-stat" id="status" role="status"></div>
+<div class="crt-keys" id="keys"></div>
+<!-- Over the screen, below the address. -->
+<div class="crt-panel" id="help" hidden><span class="ttl">HELP</span>  <span class="dim"><span class="only-d">ESC CLOSES</span><span class="only-m">TAP TO CLOSE</span></span>
+Every possible text is somewhere in this library. Its address is
+the text compressed by a language model: likely text compresses
+well, so it has a short address; noise has a very long one.
+
+<span class="k"><span class="inv">F2</span> OPEN</span>open the address in the box
+<span class="k"><span class="inv">F3</span> RANDOM</span>open a random address
+<span class="k"><span class="inv">F4</span> FIND</span>find the address of a text
+<span class="k"><span class="inv">←</span> <span class="inv">→</span></span>turn the page
+<span class="k"><span class="inv">ESC</span></span>stop retrieving / close this
+<button class="crt-key k" id="selftest-run"><span class="inv">T</span> SELF-TEST</button>check this browser decodes as every other does
+
+<span class="dim">Brighter words cost more bits.</span></div>
+<div class="crt-panel" id="selftest" hidden><span class="ttl">SELF-TEST</span>  <span class="dim"><span class="only-d">ESC CLOSES</span><span class="only-m">TAP TO CLOSE</span></span>
+<span id="selftest-body"></span></div>
 </div></div></div>
 <aside class="crt-band crt-band-right"></aside>
 </div>

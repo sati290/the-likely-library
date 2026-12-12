@@ -99,7 +99,7 @@ async function reading(text = "x".repeat(PAGE), outcome: Outcome = { type: "paus
 /** Page `n` of `pages`, its ASCII `text` sent a byte a token, at 1 bit each (`fake().tokens`). */
 const page = (n: number, pages: number, text: string, tokens: number) => {
   const pieces = [...text].map((c) => ({ text: c, bits: 1 }));
-  return { address: ADDRESS, page: n, pages, pieces, tokens };
+  return { address: ADDRESS, page: n, pages, pieces, tokens, bits: tokens };
 };
 
 /** The text of the state's page. */

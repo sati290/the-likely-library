@@ -37,29 +37,31 @@ test("reads on the real model: load, find, self-test, the URL", async ({ page, c
   await expect(page.locator("#boot")).toBeHidden();
   await expect.poll(() => kept(page), { timeout: RUN }).toBeGreaterThan(0);
 
-  // Find, and open what it found: the text comes back, a span per token with its bits.
-  await page.getByLabel("Text").fill(TEXT);
-  await page.getByRole("button", { name: "Find" }).click();
-  await expect(page.locator("#find-status")).toHaveText(/^Found: /, { timeout: RUN });
-  const address = (await page.locator("#found").textContent())!;
-  await page.getByRole("button", { name: "Open it" }).click();
-  await expect(page.locator("#ending")).toHaveText(/^End of text\. /, { timeout: RUN });
+  // Find, and open what it found: the text comes back, a span per token, shaded by its bits.
+  await page.getByRole("button", { name: "F4 FIND" }).click();
+  await page.locator("#find-text").fill(TEXT);
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#status")).toHaveText(/^FOUND/, { timeout: RUN });
+  const address = (await page.locator("#finder a").getAttribute("data-open"))!;
+  await page.locator("#finder a").click();
+  await expect(page.locator("#ending")).toHaveText(/END OF TEXT/, { timeout: RUN });
   await expect(page.locator("#text")).toHaveText(TEXT);
   await expect(page.locator("#text span").first()).toHaveAttribute("title", /^\d+\.\d\d bits$/);
+  await expect(page.locator("#text span").first()).toHaveAttribute("style", /--s: ?[01]\.\d\d/);
   expect(new URL(page.url()).hash).toBe(format(edition.name, address));
 
-  // The self-test, then back to the document.
-  await page.getByRole("button", { name: "Self-test" }).click();
-  await expect(page.locator("#selftest-status")).toHaveText("Pass", { timeout: RUN });
-  await expect(page.locator("#selftest-edition")).toHaveText(edition.name);
-  await expect(page.locator("#selftest-fingerprint")).toHaveText(/^[0-9a-f]{8}$/);
+  // The self-test, from help, then back to the document.
+  await page.getByRole("button", { name: "F1 HELP" }).click();
+  await page.getByRole("button", { name: "T SELF-TEST" }).click();
+  await expect(page.locator("#selftest-body")).toHaveText(/ROUND TRIP\s+PASS\s+SHORTEST ADDRESS\s+PASS/, { timeout: RUN });
+  await expect(page.locator("#selftest-body")).toHaveText(new RegExp(`FINGERPRINT [0-9a-f]{8}\\s+EDITION\\s+${edition.name}`));
   await page.keyboard.press("Escape");
-  await expect(page.locator("#ending")).toHaveText(/^End of text\. /, { timeout: RUN });
+  await expect(page.locator("#ending")).toHaveText(/END OF TEXT/, { timeout: RUN });
 
   // A reload opens the document again, on the kept copy. (Playwright's WebKit drops the Cache API
   // across a reload, as e2e/app.spec.ts says: there it downloads again.)
   await page.reload();
-  await expect(page.locator("#ending")).toHaveText(/^End of text\. /, { timeout: LOAD });
+  await expect(page.locator("#ending")).toHaveText(/END OF TEXT/, { timeout: LOAD });
   await expect(page.locator("#text")).toHaveText(TEXT);
 
   // A link for another edition goes home, told why.
