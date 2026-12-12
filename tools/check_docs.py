@@ -7,7 +7,8 @@ Checks that:
 - every `path/to/file.md#anchor` cited in another tracked file (code comments, config) resolves;
 - no lasting doc links the roadmap or a brief, except from a `Status: planned` marker;
 - every file under docs/ is listed in its folder's README.md (CLAUDE.md for docs/ itself,
-  docs/roadmap.md for the briefs in docs/roadmap/).
+  docs/roadmap.md for the briefs in docs/roadmap/);
+- no Markdown file outgrows its line budget (LENGTH_BUDGETS).
 
 Prints one line per problem and exits 1 if there are any.
 """
@@ -191,6 +192,23 @@ def check_indexes(files, problems):
             problems.append(f"{path}: not listed in {index}")
 
 
+# Line budgets, first match wins: architecture.md states rules, a README next to code gives
+# commands, and the rest stays under CLAUDE.md's ~200 lines. Research studies have none.
+LENGTH_BUDGETS = [
+    (re.compile(r"^docs/research/"), None),
+    (re.compile(r"^docs/architecture\.md$"), 120),
+    (re.compile(r"^(engine|tools|app)/README\.md$"), 150),
+    (re.compile(r""), 200),
+]
+
+
+def check_length(path, problems):
+    budget = next(b for pattern, b in LENGTH_BUDGETS if pattern.match(path))
+    lines = read(path).count("\n")
+    if budget is not None and lines > budget:
+        problems.append(f"{path}: {lines} lines, over its budget of {budget}: cut detail, don't split")
+
+
 def main():
     files = tracked_files()
     top_dirs = {f.split("/")[0] for f in files if "/" in f}
@@ -198,6 +216,7 @@ def main():
     for path in files:
         if path.endswith(".md"):
             check_markdown(path, problems)
+            check_length(path, problems)
         else:
             check_citations(path, top_dirs, problems)
     check_indexes(files, problems)

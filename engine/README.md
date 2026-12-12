@@ -32,28 +32,17 @@ RUSTFLAGS="-C target-feature=+simd128" cargo test --release -p likely-engine \
     --target wasm32-wasip1 --target-dir target/simd -- --include-ignored  # WASM, SIMD128
 ```
 
-CI runs the same, with `--skip logit_fingerprint_4096` after `--include-ignored`: the whole cap
-takes about 90 s natively and minutes under wasmtime, so it runs locally only.
-
-Natively the kernel tests compare `scalar` with itself; built with SIMD128 they compare the real
-SIMD kernels.
-
-The ignored tests (`likely-engine`'s `tests/real.rs` and `tests/tokenizer.rs`,
-`likely-engine-validation`'s `tests/fingerprints.rs`) need the dev edition's 135M Q8_0 GGUF:
-`python tools/weights.py download` (or `build`) puts it in `.cache/weights/`.
-Natively `$LIKELY_GGUF` can point elsewhere; under wasmtime it must be in `.cache/weights/` (the
-runner's `--dir` in `.cargo/config.toml` makes the repo readable). Without the GGUF, leave out
-`-- --include-ignored`. The real model's golden values change only with the numerics, the coder
-or the weights: then update them in `tests/real.rs` and `tests/fingerprints.rs`, in the same
-commit.
+The ignored tests need the dev edition's 135M Q8_0 GGUF: `python tools/weights.py download` puts
+it in `.cache/weights/` (natively, `$LIKELY_GGUF` can point elsewhere). Without it, leave out
+`-- --include-ignored`. When the numerics, the coder or the weights change, update the real
+model's golden values in `tests/real.rs` and `tests/fingerprints.rs` in the same commit.
 
 ### Against llama.cpp (local only)
 
 `likely-engine-validation`'s `reference` tests check the engine against llama.cpp: the spike's
 criteria ([research/engine-spike.md](../docs/research/engine-spike.md#criteria)). Not in a plain
-`cargo test` (`test = false`), since they need files only made locally, from the repo's root:
-`python tools/weights.py build` (the F32 GGUF), then `python tools/reference.py tokens`, `logits`
-and `trace` (the last runs `likely trace`, so build the CLI first). About 4 minutes:
+`cargo test` (`test = false`). First, from the repo's root: `python tools/weights.py build`, then
+`python tools/reference.py tokens`, `logits` and `trace` (after building the CLI). About 4 minutes:
 
 ```sh
 cargo test --release -p likely-engine-validation --test reference
