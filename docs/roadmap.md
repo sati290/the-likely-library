@@ -46,7 +46,8 @@ accessibility, bundled fonts. Brief: [7-app-the-rest.md](roadmap/7-app-the-rest.
 
 ## 8. Launch
 
-Domain, offline use, about page, notices, then sharing addresses. Brief: [8-launch.md](roadmap/8-launch.md).
+Security review, performance check and the final name; then domain, offline use, about page,
+notices, then sharing addresses. Brief: [8-launch.md](roadmap/8-launch.md).
 
 ## 9. Deep links (maybe; very low priority)
 

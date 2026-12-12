@@ -7,7 +7,18 @@ to send anyone.
 
 ## Tasks
 
-- [ ] Custom domain on the Cloudflare Worker (name: *The Likely Library* for now, may change).
+- [ ] Security review, with two focuses:
+  - Cloudflare credentials: no way to read them or act with them (above all, upload to or
+    overwrite R2): the API token's scope, where CI keeps it and which workflows and PR previews
+    can use it, the Worker's bindings and routes, and dependencies.
+  - DoS: the site runs on a plan with limited usage, so check how cheaply anyone can use up its
+    requests, CPU or R2 operations, starting with the `/w/` limits below.
+- [ ] Performance check of the page load, with Lighthouse run by hand (not in CI) under its emulated
+  mobile and desktop conditions: time to the loading screen, blocking time and layout shift, first
+  visit and repeat visit from cache. Fast enough means Lighthouse's default "good" thresholds, for
+  the performance score and for the time to the loading screen (FCP and LCP).
+- [ ] Finalize the name (*The Likely Library* for now) and rename it wherever it appears.
+- [ ] Custom domain on the Cloudflare Worker.
 - [ ] A service worker for offline use after the first visit.
 - [ ] A short about/how-it-works page.
 - [ ] Check Rocket Loader and similar optimisations are off.
@@ -22,5 +33,5 @@ to send anyone.
 
 ## To decide
 
-- The name and the domain.
+- The domain.
 - The open questions in the roadmap (offensive content, privacy statement), if not settled earlier.
