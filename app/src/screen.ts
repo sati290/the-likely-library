@@ -47,23 +47,24 @@ export function keys(state: State, overlay: Overlay): { off: Key[]; hot?: Key } 
   return { off: state.findOff ? [...off, "find"] : off, hot: hot ?? busy };
 }
 
-/** A touch bar button: what it runs, its label, and whether it's off or lit. */
-export type Touch = { action: Key | "back"; label: string; off: boolean; hot: boolean };
+/** The touch bar's slots, in order; the second is RANDOM, STOP or BACK (`touch`). */
+export const TOUCH = ["prev", "random", "find", "open", "next"] as const;
+const LABELS = Object.fromEntries(KEYS.map(([id, , label]) => [id, label])) as Record<Key, string>;
+const GLYPHS: Partial<Record<Key, string>> = { prev: "◀", next: "▶" };
 
-/** The touch bar, phones' function keys (docs/ui/README.md#page-layout): the keys' state as
- * `keys` gives it, the second slot STOP while a page is retrieved and BACK while finding. */
-export function touch(state: State, overlay: Overlay): Touch[] {
-  const { off, hot } = keys(state, overlay);
+/** A touch bar button: what it runs, its name, what it shows, and whether it's off or lit. */
+export type Touch = { action: Key | "back"; name: string; label: string; off: boolean; hot: boolean };
+
+/** The touch bar, phones' function keys (docs/ui/README.md#page-layout), from the keys' state
+ * (`keys`): the second slot is STOP while a page is retrieved and BACK while finding. */
+export function touch(state: State, overlay: Overlay, { off, hot } = keys(state, overlay)): Touch[] {
   const slot = showsFind(state, overlay) ? "back" : state.name === "retrieving" ? "stop" : "random";
-  return (
-    [
-      ["prev", "◀"],
-      [slot, slot.toUpperCase()],
-      ["find", "FIND"],
-      ["open", "OPEN"],
-      ["next", "▶"],
-    ] as const
-  ).map(([action, label]) => ({ action, label, off: off.includes(action as Key), hot: hot === action }));
+  return TOUCH.map((key, i) => {
+    const action = i === 1 ? slot : key;
+    if (action === "back") return { action, name: "BACK", label: "BACK", off: false, hot: false };
+    const name = LABELS[action];
+    return { action, name, label: GLYPHS[action] ?? name, off: off.includes(action), hot: hot === action };
+  });
 }
 
 /** The keys outside find. */

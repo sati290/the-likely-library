@@ -5,7 +5,7 @@ import { isPanel, type App, type Load, type State } from "./app";
 import { failure, megabytes, meter } from "./boot";
 import { command } from "./keys";
 import { autoSize } from "./layout";
-import { ending, finding, KEYS, keys, selfTest, shade, showsFind, status, touch, type Key, type Overlay } from "./screen";
+import { ending, finding, KEYS, keys, selfTest, shade, showsFind, status, touch, TOUCH, type Key, type Overlay } from "./screen";
 
 /** The element `id` of `doc`. */
 const elementOf = (doc: Document) => <T extends HTMLElement>(id: string) => doc.getElementById(id) as T;
@@ -45,7 +45,7 @@ export class View {
       ([id, cap, label]) => `<button class="crt-key" id="key-${id}"><span class="inv">${cap}</span> ${label}</button>`,
     ).join("");
     // The touch bar's buttons, their labels and actions set as they're drawn.
-    this.#byId("touch").replaceChildren(...touch({ name: "home", cap: 0 }, this.overlay).map(() => doc.createElement("button")));
+    this.#byId("touch").replaceChildren(...TOUCH.map(() => doc.createElement("button")));
     for (const id of ["address", "find-text"]) {
       const refit = autoSize(this.#byId<HTMLTextAreaElement>(id));
       if (refit) this.#refit.set(id, refit);
@@ -142,18 +142,21 @@ export class View {
     if ("page" in state) this.#page(state);
     this.#html("status", status(state, overlay, this.#rate(state)).map((part) => `<span>${part}</span>`).join(""));
 
-    const { off, hot } = keys(state, overlay);
+    const shown = keys(state, overlay);
+    const { off, hot } = shown;
     for (const [id] of KEYS) {
       const key = byId<HTMLButtonElement>(`key-${id}`);
       key.disabled = off.includes(id);
       key.classList.toggle("hot", hot === id);
     }
     const buttons = byId("touch").children as HTMLCollectionOf<HTMLButtonElement>;
-    touch(state, overlay).forEach(({ action, label, off, hot }, i) => {
+    touch(state, overlay, shown).forEach(({ action, name, label, off, hot }, i) => {
       const button = buttons[i];
-      button.dataset.action = action;
-      if (button.textContent !== label) button.textContent = label;
-      button.ariaLabel = action.toUpperCase();
+      if (button.dataset.action !== action) {
+        button.dataset.action = action;
+        button.textContent = label;
+        button.ariaLabel = name;
+      }
       button.disabled = off;
       button.classList.toggle("hot", hot);
     });
