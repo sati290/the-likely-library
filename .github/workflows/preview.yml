@@ -40,10 +40,11 @@ jobs:
           cache: npm
           cache-dependency-path: app/package-lock.json
       - run: npm ci
-      # The self-test panel names the PR's head, not the merge commit checked out.
+      # The self-test panel names the PR's head and branch, not the merge commit checked out.
       - run: npm run build
         env:
           LIKELY_COMMIT: ${{ github.event.pull_request.head.sha }}
+          LIKELY_BRANCH: ${{ github.head_ref }}
       # The preview's URL is the one the upload reports, in the JSON lines it writes to
       # WRANGLER_OUTPUT_FILE_PATH (cf keeps wrangler's output file): nothing about the account's
       # workers.dev host in the repo or its settings (docs/decisions/0029-r2-url-out-of-repo.md).

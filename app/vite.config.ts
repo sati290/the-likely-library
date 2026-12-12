@@ -7,11 +7,16 @@ import { defineConfig } from "vite";
 import { edition } from "./edition.ts";
 import { siteProxy } from "./site-proxy.ts";
 
-/** The commit built, for the self-test panel: LIKELY_COMMIT if set (a PR's preview builds GitHub's
- * merge commit, so it names the PR's head), else git's HEAD. */
+/** The commit built, for the self-test panel, and its branch unless it's main: LIKELY_COMMIT and
+ * LIKELY_BRANCH if set (a PR's preview builds GitHub's merge commit, so they name the PR's head),
+ * else git's. */
 function commit(): string {
+  const git = (args: string) => execSync(`git ${args}`, { encoding: "utf8" }).trim();
   try {
-    return (process.env.LIKELY_COMMIT || execSync("git rev-parse HEAD", { encoding: "utf8" })).trim().slice(0, 6);
+    const sha = (process.env.LIKELY_COMMIT || git("rev-parse HEAD")).slice(0, 6);
+    // `HEAD` when detached: no branch to name.
+    const branch = process.env.LIKELY_BRANCH || git("rev-parse --abbrev-ref HEAD");
+    return branch === "main" || branch === "HEAD" ? sha : `${sha} ${branch}`;
   } catch {
     return "unknown";
   }
