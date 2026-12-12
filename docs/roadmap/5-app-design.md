@@ -20,11 +20,8 @@ the bare app's state machine, which stays as it is.
   random documents: about their 95th percentile).
 - [x] Layout modes (desktop, stacked, mobile), touch bar; on phones `≡` opens help until the
   bands have content.
-- [ ] Scrolling: a dense page or a 2-line address doesn't fit the document area, and an address
-  longer than 2 lines doesn't fit its box; both now scroll with no visible bar, so nothing shows
-  there's more. Either make a page always fit, or add a scrollbar in the CRT look; the address box
-  must show that it holds more than it shows. What scrolls steps a whole line at a time, not
-  smoothly.
+- [x] Scrolling by whole rows, with a TUI scrollbar in the document area and the boxes
+  ([0063](../decisions/0063-scroll-by-rows-with-a-tui-scrollbar.md)).
 - [ ] Error state inside the normal UI (a decode failing after load): needs a small design pass.
   Until then, what couldn't be done (a malformed address, a text find can't take) takes the
   status line, in inverse video.
@@ -33,9 +30,6 @@ the bare app's state machine, which stays as it is.
 - [ ] When it's built: delete what of `docs/ui/` the app now holds.
 
 ## To decide
-
-- Scrolling: a page always fitting, or a scrollbar in the CRT look; how the address box shows
-  there's more.
 
 ## Notes
 

@@ -45,11 +45,11 @@
       <span class="dim only-d" id="clock"></span>
       <button class="crt-menu" aria-label="Menu">≡</button>
     </div>
-    <label class="crt-box multi" id="addrBox"><span class="ttl">ADDRESS</span><span class="dim">0.</span>
-      <textarea id="addr" rows="1" spellcheck="false" autocomplete="off" placeholder="type or paste an address, or press F3"></textarea></label>
-    <label class="crt-box multi on" id="findBox" hidden><span class="ttl">FIND A TEXT</span><span class="dim">&gt;</span>
-      <textarea id="find" class="prose" rows="1" spellcheck="false" autocomplete="off" placeholder="type any text, ENTER to find its address"></textarea></label>
-    <div class="crt-doc" id="doc"></div>
+    <label class="crt-box multi" id="addrBox"><span class="ttl">ADDRESS</span><span class="dim pre">0.</span>
+      <textarea id="addr" rows="1" spellcheck="false" autocomplete="off" placeholder="type or paste an address, or press F3"></textarea><span class="crt-sb" id="addrSb"></span></label>
+    <label class="crt-box multi on" id="findBox" hidden><span class="ttl">FIND A TEXT</span><span class="dim pre">&gt;</span>
+      <textarea id="find" class="prose" rows="1" spellcheck="false" autocomplete="off" placeholder="type any text, ENTER to find its address"></textarea><span class="crt-sb" id="findSb"></span></label>
+    <div class="crt-doc"><div class="crt-scroll" id="doc"></div><div class="crt-sb" id="docSb"></div></div>
     <div class="crt-stat" id="stat"></div>
     <div class="crt-keys" id="keys"></div>
     <div class="crt-touch" id="touch"></div>
@@ -79,6 +79,7 @@
 
 <script type="module">
 import { watchLayout, autoSize } from './crt-layout.js';
+import { scrollbar } from './crt-scroll.js';
 // ---------------------------------------------------------------------------
 // Static reference: every state the app has to draw, with fake data.
 // URL hash: #state=page&phos=amber&font=vt&fx=glow,scan,curve,surprisal[&clean][&sheet]
@@ -189,6 +190,12 @@ FIND finds the address of a text you type.</span>`);
     stat('PAGE 2/2 · END', '<b>271</b> TOK<span class="only-d">ENS</span>', '<b>1066.2</b> BITS', '<span class="only-d">SHORTEST <b>214</b> CHARS</span>');
     keys({ off: ['NEXT', 'STOP'] });
   },
+  dense: () => {
+    setAddr(ADDR_LONG);
+    $('doc').innerHTML = doc(T1.join('') + '\n\n' + T2.join(''));
+    stat('PAGE 3/?', '<b>256</b> TOK<span class="only-d">ENS</span>', '<b>1290.4</b> BITS', '<span class="only-d">ADDRESS <b>2140</b> CHARS</span>');
+    keys({ off: ['STOP'] });
+  },
   limit: () => {
     setAddr(ADDR_LONG);
     $('doc').innerHTML = doc(T16.join('') + `\n\n<span class="crt-rule">TOKEN LIMIT</span>
@@ -256,14 +263,15 @@ Check the connection and reload the page.
   },
 };
 
-let refit, refitFind;
+let refit, refitFind, bars = [];
 function setAddr(a) { $('addr').value = a; refit?.(); }
 function show(state) {
   $('findBox').hidden = true; $('addrBox').hidden = false;
   body.classList.remove('crt-boot');
   document.querySelectorAll('.crt-panel').forEach((p) => p.remove());
   (STATES[state] || STATES.page)();
-  $('doc').scrollTop = 0;
+  $('doc').scrollTop = 0; $('addr').scrollTop = 0;
+  bars.forEach((update) => update());
 }
 
 // ---- settings: URL hash <-> root attributes <-> panel -----------------------------
@@ -294,9 +302,11 @@ addEventListener('hashchange', readHash);
 watchLayout(body, ({ mode, width, row }) => {
   $('info').textContent = `${innerWidth}×${innerHeight} · ${mode} · screen ${Math.round(width)}px · row ${row.toFixed(1)}px`;
   refit?.(); refitFind?.();
+  bars.forEach((update) => update());
 });
 refit = autoSize($('addr'));
 refitFind = autoSize($('find'));
+bars = [scrollbar($('doc'), $('docSb')), scrollbar($('addr'), $('addrSb'), false), scrollbar($('find'), $('findSb'), false)];
 readHash();
 const tick = () => { $('clock').textContent = new Date().toTimeString().slice(0, 8); };
 tick(); setInterval(tick, 1000);

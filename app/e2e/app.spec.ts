@@ -146,6 +146,42 @@ test.describe("on the dev engine", () => {
     await expect(page).not.toHaveURL(new RegExp(`a=${a.address}$`));
   });
 
+  test("what doesn't fit scrolls a row at a time, with its scrollbar", async ({ page }) => {
+    /** `id`'s scroll in rows, and whether its bar shows. */
+    const scrolled = (id: string) =>
+      page.evaluate((id) => {
+        const el = document.getElementById(id)!;
+        return { rows: Math.round(el.scrollTop / parseFloat(getComputedStyle(el).lineHeight)), bar: !document.getElementById(`${id}-sb`)!.hidden };
+      }, id);
+    await page.goto(TINY);
+    await expect(page.locator("#home")).toBeVisible();
+    // Home fits a desktop's screen; a long address doesn't fit its box's 2 rows.
+    await expect.poll(() => scrolled("doc")).toEqual({ rows: 0, bar: false });
+    // Typed, the box follows the caret to the end; back to its start, its `0.` shows.
+    await page.locator("#address").fill("a".repeat(400));
+    await page.keyboard.press("Control+Home");
+    await expect.poll(() => scrolled("address")).toEqual({ rows: 0, bar: true });
+    await expect(page.locator("#address-box .pre")).toHaveCSS("visibility", "visible");
+    // A wheel click is a row; the box's ▼ another.
+    await page.locator("#address").hover();
+    await page.mouse.wheel(0, 100);
+    await expect.poll(() => scrolled("address")).toEqual({ rows: 1, bar: true });
+    // The `0.` is on the first line, scrolled out of view.
+    await expect(page.locator("#address-box .pre")).toHaveCSS("visibility", "hidden");
+    await page.locator("#address-sb .dn").click();
+    await expect.poll(() => scrolled("address")).toEqual({ rows: 2, bar: true });
+
+    // A phone held sideways has a few rows: home doesn't fit, and the keys scroll it, out of the box.
+    await page.setViewportSize({ width: 740, height: 320 });
+    await page.locator("#address").blur();
+    await expect.poll(() => scrolled("doc")).toEqual({ rows: 0, bar: true });
+    await expect(page.locator("#doc-sb .up")).toHaveClass(/off/);
+    await page.keyboard.press("ArrowDown");
+    await expect.poll(() => scrolled("doc")).toEqual({ rows: 1, bar: true });
+    await page.keyboard.press("End");
+    await expect(page.locator("#doc-sb .dn")).toHaveClass(/off/);
+  });
+
   test.describe("on a phone", () => {
     test.use({ viewport: { width: 390, height: 844 } });
 
