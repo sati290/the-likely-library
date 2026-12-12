@@ -1,4 +1,5 @@
 # The app's checks (app/README.md#commands), on the dev engine that tools/engine.py builds.
+# The deployed edition's, on Cloudflare, run on the pull request's preview (preview.yml).
 name: app
 
 on:

@@ -1,0 +1,84 @@
+# A pull request's preview (app/README.md#previews): the site as `npm run deploy` builds it, on the
+# deployed edition, uploaded as a Worker version under the alias pr-<number> and never deployed;
+# then the e2e tests of the deployed site on it, the real model's included (`npm run e2e:preview`).
+# The edition's engine and GGUF come from R2, as in production: no Rust here. The dev edition's
+# tests run in app.yml.
+name: preview
+
+on:
+  pull_request:
+    paths:
+      - "app/**"
+      - "!app/**/*.md"
+      - "editions/**"
+      - ".github/workflows/preview.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: app
+
+jobs:
+  preview:
+    # A fork's pull request gets no secrets, so it can't upload: its app.yml checks still run.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    environment:
+      name: preview
+      url: ${{ steps.url.outputs.url }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: app/.node-version
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      # The preview's URL: the alias in front of the site's workers.dev host, which is where Cloudflare
+      # serves a version's preview. Kept out of the repo, as the site's is (docs/decisions/0029-r2-url-out-of-repo.md).
+      - id: url
+        env:
+          SITE: ${{ vars.LIKELY_SITE_URL }}
+          ALIAS: pr-${{ github.event.pull_request.number }}
+        run: |
+          host=$(node -p 'new URL(process.env.SITE).host')
+          case "$host" in *.workers.dev) ;; *) echo "LIKELY_SITE_URL is not on workers.dev: $SITE" >&2; exit 1 ;; esac
+          echo "alias=$ALIAS" >> "$GITHUB_OUTPUT"
+          echo "url=https://$ALIAS-$host" >> "$GITHUB_OUTPUT"
+      - run: npm run build
+      - name: Upload (a version, not deployed)
+        run: >-
+          npx --no-install cf workers versions create --prebuilt
+          --preview-alias "${{ steps.url.outputs.alias }}"
+          --message "PR ${{ github.event.pull_request.number }} at ${{ github.event.pull_request.head.sha }}"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # A new alias can take a moment to answer.
+      - name: Wait for the preview
+        env:
+          URL: ${{ steps.url.outputs.url }}
+        run: |
+          for i in $(seq 30); do
+            curl -fsS -o /dev/null "$URL/" && exit 0
+            sleep 5
+          done
+          echo "the preview didn't answer: $URL" >&2
+          exit 1
+      # The same browsers as app.yml's e2e step, headless.
+      - run: npx playwright install --with-deps --only-shell
+      - run: npm run e2e:preview
+        env:
+          LIKELY_SITE_URL: ${{ steps.url.outputs.url }}
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: preview-e2e-results
+          path: app/test-results/
+          retention-days: 7

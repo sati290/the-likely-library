@@ -1,6 +1,7 @@
 # Deploys the site from main, then smoke-tests it (app/README.md#deploying). The edition is the
-# one app/.env.deploy names, so its engine comes from R2: no Rust here. The app's checks ran on the
-# pull request (app.yml), so they don't run again.
+# one app/.env.deploy names, so its engine comes from R2: no Rust here. The app's checks, and the
+# real model's test on the pull request's preview (preview.yml), ran on the pull request, so they
+# don't run again: the smoke test checks what only production has.
 name: deploy
 
 on:

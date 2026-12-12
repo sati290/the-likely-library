@@ -1,6 +1,8 @@
-// The app (index.html) on the dev edition: the boot screen, the load into a new worker, the
-// GGUF kept in the Cache API (src/engine/cache.ts), the error screen's retry, and reading: the
-// golden documents, a random one, find, the self-test; the URL, back/forward and the keys.
+// The app (index.html) on the dev edition, what needs the tiny model or the dev engine: the boot
+// screen, the error screen's retry, a kept copy (src/engine/cache.ts) failing its hash, and reading:
+// the golden documents, a random one, the URL's back/forward and the keys. Cross-origin isolation,
+// the load, find, the self-test and a link for another edition run on a PR's preview, on the
+// deployed edition's real model (e2e/deployed/model.spec.ts).
 import { expect, test, type Page } from "@playwright/test";
 import { STORE } from "../src/engine/cache";
 import { golden, TEXT, tinySha256 } from "../src/engine/fixtures";
@@ -31,9 +33,8 @@ const ended = async (page: Page, g: (typeof golden.documents)[number]) => {
   await expect(page.locator("#ending")).toHaveText(new RegExp(`fingerprint ${g.fingerprint}$`, "i"));
 };
 
-test("the page is cross-origin isolated and shows the edition it loads", async ({ page }) => {
+test("the page shows the edition it loads", async ({ page }) => {
   await page.goto("/");
-  expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
   await expect(page.locator("#edition")).toHaveText("dev");
   await expect(page.locator("#engine")).toHaveText(withEngine ? /^WASM, 1 THREAD, [0-9a-f]{8}$/ : /^NOT BUILT/);
 });
@@ -49,13 +50,6 @@ test("a failed load goes to the error screen, and retries", async ({ page }) => 
 
 test.describe("on the dev engine", () => {
   test.skip(!withEngine, "no dev engine built: python tools/engine.py build");
-
-  test("loads the model and keeps it", async ({ page }) => {
-    await page.goto(TINY);
-    await expect(page.locator("#cap")).toHaveText(golden.cap.toLocaleString("en"));
-    await expect(page.locator("#boot")).toBeHidden();
-    await expect.poll(() => kept(page, TINY_PATH)).toBeGreaterThan(0);
-  });
 
   test("a kept copy that fails its hash is dropped, and the retry downloads it", async ({ page, browserName }) => {
     // Playwright's WebKit loses the store across a reload (CI found it empty after one, with no
@@ -91,31 +85,6 @@ test.describe("on the dev engine", () => {
     }
   });
 
-  test("finds a text, and opens what it found", async ({ page }) => {
-    await page.goto(TINY);
-    await page.getByLabel("Text").fill(TEXT);
-    await page.getByRole("button", { name: "Find" }).click();
-    await expect(page.locator("#find-status")).toHaveText(/^Found: /);
-    await page.getByRole("button", { name: "Open it" }).click();
-    await expect(page.locator("#ending")).toHaveText(/^End of text\. /);
-    await expect(page.locator("#text")).toHaveText(TEXT);
-    // A span per token, its bits as its title.
-    await expect(page.locator("#text span").first()).toHaveAttribute("title", /^\d+\.\d\d bits$/);
-  });
-
-  test("passes the self-test, then goes back to the document", async ({ page }) => {
-    const [a] = golden.documents;
-    await page.goto(TINY);
-    await open(page, a.address);
-    await ended(page, a);
-    await page.getByRole("button", { name: "Self-test" }).click();
-    await expect(page.locator("#selftest-status")).toHaveText("Pass");
-    await expect(page.locator("#selftest-edition")).toHaveText("dev");
-    await expect(page.locator("#selftest-fingerprint")).toHaveText(/^[0-9a-f]{8}$/);
-    await page.keyboard.press("Escape");
-    await ended(page, a);
-  });
-
   test("opens a random document, and says why a malformed address can't open", async ({ page }) => {
     await page.goto(TINY);
     await page.getByRole("button", { name: "Random" }).click();
@@ -143,12 +112,6 @@ test.describe("on the dev engine", () => {
     await page.reload();
     await ended(page, a);
     expect(new URL(page.url()).hash).toBe(format("dev", a.address));
-  });
-
-  test("a link for another edition goes home, told why", async ({ page }) => {
-    await page.goto(TINY + format("v0", golden.documents[0].address));
-    await expect(page.locator("#home")).toBeVisible();
-    await expect(page.locator("#notice")).toHaveText(/edition v0; this site serves dev/);
   });
 
   test("the keys open, find and leave find", async ({ page }) => {

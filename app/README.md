@@ -23,11 +23,13 @@ npm run preview                   # the built site, served as deployed, on the l
 npm test                          # Vitest: the Worker in the Workers runtime; the app, the dev engine and the worker protocol in Node
 npm run e2e                       # builds in mode engine, then Playwright on it in each browser it has, the worker on the tiny model
 npm run deploy                    # builds and deploys; needs `npx cf auth login`
-npm run e2e:deployed              # Playwright on the deployed site, at LIKELY_SITE_URL
+npm run e2e:deployed              # the smoke test: Playwright on the deployed site, at LIKELY_SITE_URL
+npm run e2e:preview               # the smoke test and the real model's, at LIKELY_SITE_URL (a preview's)
 ```
 
-CI runs all but `dev`, `dev:engine`, `deploy` and `e2e:deployed` on pull requests
-(`.github/workflows/app.yml`), and those last two from main ([below](#deploying)). Playwright needs
+CI runs all but `dev`, `dev:engine`, `deploy` and the last two on pull requests
+(`.github/workflows/app.yml`), `e2e:preview` on each pull request's [preview](#previews), and
+`deploy` and `e2e:deployed` from main ([below](#deploying)). Playwright needs
 its browsers once: `npx playwright install`.
 
 ### App work
@@ -51,7 +53,22 @@ The URL stays out of the repo, as R2's does
 ([0029](../docs/decisions/0029-r2-url-out-of-repo.md)). The smoke test reads the site's URL from `LIKELY_SITE_URL`, in the
 environment or the root's git-ignored `.env` (`npm run deploy` prints it), and the edition from
 `.env.deploy`, as the deploy's build does. It checks the edition the page bundles, cross-origin isolation, and the GGUF's,
-`.wasm`'s and glue's headers under `/w/`, but not a model load: check that by hand on the page.
+`.wasm`'s and glue's headers under `/w/`; the model's load is checked on the previews.
+
+### Previews
+
+From CI (`.github/workflows/preview.yml`) on each pull request that changes `app/` or `editions/`,
+from this repo only (a fork's gets no secrets): the site as `npm run deploy` builds it, uploaded as a
+Worker version under the alias `pr-<number>` and never deployed, at `https://pr-<number>-` and the
+site's `workers.dev` host ([0062](../docs/decisions/0062-pr-previews-on-the-deployed-edition.md)).
+`npm run e2e:preview` runs on it: the smoke test, and `e2e/deployed/model.spec.ts`, which loads
+the real model once per browser and reads on it. The dev edition's tests (`npm run e2e`) keep what
+needs the tiny model or the dev engine.
+
+Its settings are in the repository's `preview` environment: the same two secrets as `production`
+(the token needs no more than Workers Scripts: Edit) and the variable `LIKELY_SITE_URL`. Preview
+URLs are on in `cloudflare.config.ts` (`previewUrls`), which takes effect with a deploy.
+To try one locally, set `LIKELY_SITE_URL` to its URL and run `npm run e2e:preview`.
 
 ### The edition
 
