@@ -3,13 +3,14 @@ import { describe, expect, it } from "vitest";
 import { PAGE, SAMPLE, type Page, type State } from "./app";
 import { ending, finding, keys, link, selfTest, shade, status } from "./screen";
 
-const page = (n: number, pages: number, tokens: number): Page => ({
+const page = (n: number, pages: number, tokens: number, ended = false): Page => ({
   address: "a<b",
   page: n,
   pages,
   pieces: [{ text: "x", bits: 3 }],
   tokens,
   bits: 12.34,
+  ended,
 });
 const shell = { cap: 4096 };
 const NONE = { help: false, finder: false };
@@ -49,12 +50,13 @@ describe("status", () => {
   it("says where the reader is, and the numbers that matter", () => {
     expect(plain(status({ name: "home", ...shell }, NONE))).toBe("NO DOCUMENT OPEN");
     expect(plain(status({ name: "page", page: page(1, 2, 256), ...shell }, NONE))).toBe(
-      "PAGE 1/2 | 256 TOKENS | 12.3 BITS | ADDRESS 3 CHARS",
+      "PAGE 1/? | 256 TOKENS | 12.3 BITS | ADDRESS 3 CHARS",
     );
+    expect(plain(status({ name: "page", page: page(1, 2, 300, true), ...shell }, NONE))).toMatch(/^PAGE 1\/2 \|/);
     expect(plain(status({ name: "retrieving", page: page(2, 2, 257), ...shell }, NONE, 21.43))).toMatch(
       new RegExp(`^RETRIEVING GETTING PAGE 2 \\| .+ \\| 1/${PAGE} TOK \\| 21.4 TOK/S$`),
     );
-    expect(plain(status({ name: "limit", page: page(16, 16, 4096), fingerprint: 1, ...shell }, NONE))).toBe(
+    expect(plain(status({ name: "limit", page: page(16, 16, 4096, true), fingerprint: 1, ...shell }, NONE))).toBe(
       "PAGE 16/16 · LIMIT | 4096 TOKENS | 12.3 BITS",
     );
   });

@@ -74,13 +74,13 @@ size, only bigger or smaller. Document text is at most 84 columns wide. Top to b
 
 1. **Header (1 row).** `THE LIKELY LIBRARY` in inverse video, the edition, a clock.
 2. **Address box.** The address after a fixed `0.` (kept on purpose: an address is a point in
-   [0, 1)). It wraps onto up to 3 lines and scrolls inside the box after that. It's editable: typing
+   [0, 1)). It wraps onto up to 2 lines and scrolls inside the box after that. It's editable: typing
    or pasting an address and pressing F2 opens it. It's a textarea that sizes to its text
    (`field-sizing: content`, or `autoSize()` from `crt-layout.js` where that isn't supported).
    **While finding, the find box takes its place:** `FIND A TEXT`, a `>` prompt, the text (also up
-   to 3 lines, wrapping at words; class `prose`). ENTER finds; F2 opens the found address. F4 (FIND)
+   to 2 lines, wrapping at words; class `prose`). ENTER finds; F2 opens the found address. F4 (FIND)
    toggles: pressing it again goes back to the address box, as does ESC.
-3. **Document.** The page text. It scrolls if it doesn't fit (dense pages, or a 3-line address).
+3. **Document.** The page text. It scrolls if it doesn't fit (dense pages, or a 2-line address).
 4. **Status line (1 row).** What's going on and the numbers that matter.
 5. **Function keys (1 row).** `F1 HELP  F2 OPEN  F3 RANDOM  F4 FIND  ← PREV  → NEXT  ESC STOP`.
    They're buttons as well as keys. A key that does nothing in the current state is dimmed; the key
@@ -89,7 +89,7 @@ size, only bigger or smaller. Document text is at most 84 columns wide. Top to b
    with a glow (`snaps/key-hover.png`). On a touch bar with a mouse, the button inverts the same way.
    (Tried and dropped: outlining the cap; a "swap" where the cap went dark inside the lit key.)
 
-With a 3-line address the document gets about 15 rows. That fits most 256-token pages; denser ones
+With a 2-line address the document gets about 16 rows. That fits most 256-token pages; denser ones
 scroll.
 
 ### Surprisal shading
@@ -109,7 +109,7 @@ Each one is in `reference.html#state=<name>`, and in `snaps/state-<name>.png`.
 | `home` | What the library is, and what F2 / F3 / F4 do | `NO DOCUMENT OPEN` | PREV, NEXT, STOP off |
 | `loading` | **Full screen** (boot screen): model, edition and weights hash, engine, coder, download meter, cursor | (none) | (none) |
 | `retrieving` | The page as it arrives, block cursor at the end | `RETRIEVING PAGE n` (`GETTING` on phones), meter, tokens, tok/s | STOP blinks; PREV, NEXT off |
-| `page` | The page | Page n/m, tokens, bits, address length | PREV off on page 1 |
+| `page` | The page | Page n/m (n/? until the end is known), tokens, bits, address length | PREV off on page 1 |
 | `stopped` | The part retrieved, then `── STOPPED · → TO CARRY ON ──` | Where it stopped | NEXT carries on |
 | `end` | Last page, `── END OF TEXT ──`, the shortest address as a link | Page n/n · END, shortest length | NEXT off |
 | `limit` | Last page, `── TOKEN LIMIT ──` and why it stops | Page 16/16 · LIMIT | NEXT off |

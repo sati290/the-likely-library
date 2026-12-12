@@ -19,8 +19,8 @@ the bare app's state machine, which stays as it is.
   `selftest`, with surprisal shading from real per-token bits (the 14-bit ceiling checked on
   random documents: about their 95th percentile).
 - [ ] Layout modes (desktop, stacked, mobile), touch bar.
-- [ ] Scrolling: a dense page or a 3-line address doesn't fit the document area, and an address
-  longer than 3 lines doesn't fit its box; both now scroll with no visible bar, so nothing shows
+- [ ] Scrolling: a dense page or a 2-line address doesn't fit the document area, and an address
+  longer than 2 lines doesn't fit its box; both now scroll with no visible bar, so nothing shows
   there's more. Either make a page always fit, or add a scrollbar in the CRT look; the address box
   must show that it holds more than it shows. What scrolls steps a whole line at a time, not
   smoothly.

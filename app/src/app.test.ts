@@ -97,9 +97,9 @@ async function reading(text = "x".repeat(PAGE), outcome: Outcome = { type: "paus
 }
 
 /** Page `n` of `pages`, its ASCII `text` sent a byte a token, at 1 bit each (`fake().tokens`). */
-const page = (n: number, pages: number, text: string, tokens: number) => {
+const page = (n: number, pages: number, text: string, tokens: number, ended = false) => {
   const pieces = [...text].map((c) => ({ text: c, bits: 1 }));
-  return { address: ADDRESS, page: n, pages, pieces, tokens, bits: tokens };
+  return { address: ADDRESS, page: n, pages, pieces, tokens, bits: tokens, ended };
 };
 
 /** The text of the state's page. */
@@ -216,7 +216,7 @@ describe("App: reading", () => {
 
   it("goes to the end of the text, with the shortest address and the fingerprint", async () => {
     const t = await reading("the end", { type: "ended", end: "eot", tokens: 7, shortest: "ab", fingerprint: 7 });
-    expect(t.app.state).toEqual({ name: "end", cap: CAP, page: page(1, 1, "the end", 7), shortest: "ab", fingerprint: 7 });
+    expect(t.app.state).toEqual({ name: "end", cap: CAP, page: page(1, 1, "the end", 7, true), shortest: "ab", fingerprint: 7 });
   });
 
   it("goes to the token limit", async () => {
@@ -231,7 +231,7 @@ describe("App: reading", () => {
     expect(t.last().jobs[0].job).toEqual({ type: "next", count: PAGE });
     t.last().tokens("y", { type: "ended", end: "eot", tokens: PAGE + 1, shortest: "ab", fingerprint: 0 });
     await next;
-    expect(t.app.state).toMatchObject({ name: "end", page: page(2, 2, "y", PAGE + 1) });
+    expect(t.app.state).toMatchObject({ name: "end", page: page(2, 2, "y", PAGE + 1, true) });
     t.app.prev();
     expect(t.app.state).toMatchObject({ name: "page", page: { page: 1 } });
     await t.app.next();
