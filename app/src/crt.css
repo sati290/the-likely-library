@@ -81,7 +81,7 @@ html:has(> .crt), .crt { margin: 0; height: 100%; }
            box-shadow: 0 0 6px var(--glow); animation: crt-blink 1s steps(1) infinite; }
 @keyframes crt-blink { 50% { opacity: 0 } }
 /* surprisal shading: a token's brightness follows its cost in bits; --s is 0..1 */
-.crt[data-fx~="surprisal"] .tok { opacity: calc(.4 + .6 * var(--s)); }
+.crt[data-fx~="surprisal"] .tok { opacity: calc(.5 + .5 * var(--s)); }
 .crt-meter { letter-spacing: -.05em; white-space: pre; }
 
 /* ---- screen parts, top to bottom: header, address, [find], document, status, keys ---- */

@@ -94,7 +94,7 @@ scroll.
 
 ### Surprisal shading
 
-A token's brightness follows how many bits it cost: `opacity = 0.4 + 0.6 × s`, with
+A token's brightness follows how many bits it cost: `opacity = 0.5 + 0.5 × s`, with
 `s = min(1, bits / 14)` set per token as `--s`. Predictable words are dim and surprising ones glow,
 which shows the library's idea right on the page. The decoder already knows every token's
 probability, so this costs nothing. The 14-bit ceiling is about the 95th percentile of per-token
