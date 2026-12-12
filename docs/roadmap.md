@@ -25,7 +25,6 @@ hosting, end to end, before the CRT look is touched.
 | 5 | App: design | The [ui/](ui/README.md) states on top of the bare app | — | |
 | 6 | Edition freeze | `v1` constants fixed, weights and engine in R2, vectors published | **Freeze** | |
 | 7 | App: the rest | Bands, settings, self-test entry, a11y, swipe | — | |
-| 7.5 | Pre-launch review | Security review, performance check, final name | — | |
 | 8 | Launch | Public site | — | |
 | 9 | Deep links (maybe) | `&p=` links with a loading bar; very low priority | — | |
 | 10 | Rolling context | Documents past 4,096 tokens, every `v1` address unchanged | — | |
@@ -45,14 +44,10 @@ unsupported-edition fallback, vectors and CLI published. Brief: [6-edition-freez
 What [ui/README.md](ui/README.md#not-designed-yet) hasn't designed yet: bands, settings, swipe,
 accessibility, bundled fonts. Brief: [7-app-the-rest.md](roadmap/7-app-the-rest.md).
 
-## 7.5. Pre-launch review
-
-A security review and a performance check of the finished app, and the final name, so launch
-can pick the domain. Brief: [7.5-prelaunch-review.md](roadmap/7.5-prelaunch-review.md).
-
 ## 8. Launch
 
-Domain, offline use, about page, notices, then sharing addresses. Brief: [8-launch.md](roadmap/8-launch.md).
+Security review, performance check and the final name; then domain, offline use, about page,
+notices, then sharing addresses. Brief: [8-launch.md](roadmap/8-launch.md).
 
 ## 9. Deep links (maybe; very low priority)
 
