@@ -11,17 +11,20 @@ import { format, parse, route } from "./url";
 import { controls, view } from "./view";
 
 const load: Load = { edition: edition.name, engine: edition.engine, gguf: edition.gguf };
+/** The GGUF's name, for the boot screen. */
+let model = edition.model;
 // Mode engine only, for e2e/: another GGUF of the edition (the tiny model) and its cap, from the
 // query. Other builds drop this.
 if (import.meta.env.MODE === "engine") {
   const query = new URLSearchParams(location.search);
-  load.gguf = query.get("gguf") ?? load.gguf;
+  const gguf = query.get("gguf");
+  if (gguf) [load.gguf, model] = [gguf, "from the URL"];
   const cap = Number(query.get("cap"));
   if (cap > 0) load.cap = cap;
 }
 
 watchLayout(document.body);
-const draw = view(document, load, edition.model);
+const draw = view(document, load, model);
 /** The state to draw at the next frame: tokens come faster than frames. */
 let pending: State | undefined;
 /** The address of the document last shown, to tell a newly opened one. */

@@ -9,10 +9,14 @@ import { command } from "./keys";
 /** The element `id` of `doc`. */
 const elementOf = (doc: Document) => <T extends HTMLElement>(id: string) => doc.getElementById(id) as T;
 
-/** Fills in what `load` loads, `model` the GGUF's name, and returns a function that draws a state. */
+/** Fills in what `load` loads, `model` naming its GGUF, and returns a function that draws a state. */
 export function view(doc: Document, load: Load, model: string): (state: State) => void {
   const byId = elementOf(doc);
-  const text = (id: string, value: string) => (byId(id).textContent = value);
+  // Unchanged text isn't written again: the boot screen draws every frame while loading.
+  const text = (id: string, value: string) => {
+    const element = byId(id);
+    if (element.textContent !== value) element.textContent = value;
+  };
   const enable = (id: string, on: boolean) => (byId<HTMLButtonElement>(id).disabled = !on);
 
   text("edition", load.edition);
@@ -26,7 +30,6 @@ export function view(doc: Document, load: Load, model: string): (state: State) =
     doc.body.classList.toggle("crt-boot", !reading);
     byId("loading").hidden = state.name !== "loading";
     byId("error").hidden = state.name !== "error";
-    byId("library").hidden = !reading;
     byId("home").hidden = state.name !== "home";
     byId("find").hidden = state.name !== "find";
     byId("selftest").hidden = state.name !== "selftest";

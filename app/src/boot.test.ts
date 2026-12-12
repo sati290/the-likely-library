@@ -23,7 +23,7 @@ describe("megabytes", () => {
 
 describe("failure", () => {
   it("names the load's step, and anything else is the engine stopping", () => {
-    expect(failure("Download")).toMatchObject({ step: "FETCHING WEIGHTS", advice: expect.stringMatching(/connection/) });
+    expect(failure("Download")).toMatchObject({ step: "DOWNLOADING", advice: expect.stringMatching(/connection/) });
     expect(failure("File").step).toBe("CHECKING WEIGHTS");
     expect(failure("Memory").step).toBe("STARTING ENGINE");
     expect(failure("Trap")).toMatchObject({ headline: "THE ENGINE STOPPED", advice: "Retry starts it again." });
