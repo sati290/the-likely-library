@@ -4,8 +4,8 @@ Status: accepted (2026-12-12) · Topic: hosting · Supersedes: — · Superseded
 
 **Decision:** a page that doesn't fit the document area, and an address or find text past its box's
 2 lines, scroll a whole row at a time (a wheel click, an arrow, a key), with a scrollbar drawn as
-a TUI one: one column wide, a ▲, a track with a lit block and a ▼, in whole rows
-([ui/reference.html](../ui/reference.html)'s `dense` state).
+a TUI one: one column wide, a ▲, a track with a lit block and a ▼, in whole rows. The look and the
+rules are in [ui/README.md](../ui/README.md#scrolling).
 
 **Why:**
 - A 256-token page can't always fit: a phone's screen holds about 38 columns by 25 rows, roughly
