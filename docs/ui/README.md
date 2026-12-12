@@ -81,7 +81,8 @@ size, only bigger or smaller. Document text is at most 84 columns wide. Top to b
    or pasting an address and pressing F2 opens it. It's a textarea that sizes to its text
    (`field-sizing: content`, or `autoSize()` from `crt-layout.js` where that isn't supported).
    **While finding, the find box takes its place:** `FIND A TEXT`, a `>` prompt, the text (also up
-   to 2 lines, wrapping at words; class `prose`). ENTER finds; F2 opens the found address. F4 (FIND)
+   to 2 lines, wrapping at words; class `prose`). ENTER or F2 finds; once found, F2
+   opens the found address, and changing the text clears the result, so F2 finds again. F4 (FIND)
    toggles: pressing it again goes back to the address box, as does ESC.
 3. **Document.** The page text. It [scrolls](#scrolling) if it doesn't fit (dense pages, or a 2-line address).
 4. **Status line (1 row).** What's going on and the numbers that matter.
