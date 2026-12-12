@@ -35,10 +35,11 @@
   <span class="dim only-d">EDITION <span id="hdr-edition"></span></span>
   <span class="dim only-d" id="clock"></span>
 </div>
+<!-- Password managers skip the boxes: 1Password, LastPass, Bitwarden, Dashlane. -->
 <label class="crt-box multi" id="address-box"><span class="ttl">ADDRESS</span><span class="dim">0.</span>
-  <textarea id="address" rows="1" spellcheck="false" autocomplete="off" placeholder="type or paste an address, or press F3"></textarea></label>
+  <textarea id="address" rows="1" spellcheck="false" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other" placeholder="type or paste an address, or press F3"></textarea></label>
 <label class="crt-box multi on" id="find-box" hidden><span class="ttl">FIND A TEXT</span><span class="dim">&gt;</span>
-  <textarea id="find-text" class="prose" rows="1" spellcheck="false" autocomplete="off" placeholder="type any text, ENTER to find its address"></textarea></label>
+  <textarea id="find-text" class="prose" rows="1" spellcheck="false" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other" placeholder="type any text, ENTER to find its address"></textarea></label>
 <div class="crt-doc" id="doc"><div class="measure" id="home" hidden><span class="dim">EVERY TEXT HAS AN ADDRESS.
 THE LIKELIER THE TEXT, THE SHORTER ITS ADDRESS.</span>
 
