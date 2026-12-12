@@ -1,6 +1,7 @@
 // The built site in a real browser, served by `vite preview`: the Worker and the local R2 in
 // workerd, where tools/engine.py put the dev engine and e2e/setup.ts the tiny test model. The same
-// golden fingerprints in each browser (docs/architecture.md#validation).
+// golden fingerprints in each browser (docs/architecture.md#validation). Playwright's WebKit isn't
+// Safari, which is checked by hand.
 import { defineConfig, devices } from "@playwright/test";
 
 const PORT = 4173;
