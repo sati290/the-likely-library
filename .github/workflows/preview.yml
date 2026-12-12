@@ -5,13 +5,10 @@
 # tests run in app.yml.
 name: preview
 
+# Every pull request starts it, so that the `preview` job (the one to require in branch protection)
+# always reports, passing when nothing needed to run (as in engine.yml).
 on:
   pull_request:
-    paths:
-      - "app/**"
-      - "!app/**/*.md"
-      - "editions/**"
-      - ".github/workflows/preview.yml"
 
 permissions:
   contents: read
@@ -25,9 +22,30 @@ defaults:
     working-directory: app
 
 jobs:
-  preview:
+  # Whether app/ (but its Markdown), editions/ or this workflow changed. The checkout is the PR
+  # merged into its base, so its first parent is the base.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      preview: ${{ steps.diff.outputs.preview }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - id: diff
+        working-directory: .
+        run: |
+          files=$(git diff --name-only HEAD^1 HEAD)
+          if grep -vE '^app/.*\.md$' <<< "$files" | grep -qE '^(app/|editions/|\.github/workflows/preview\.yml$)'; then
+            echo preview=true >> "$GITHUB_OUTPUT"
+          else
+            echo preview=false >> "$GITHUB_OUTPUT"
+          fi
+
+  check:
+    needs: changes
     # A fork's pull request gets no secrets, so it can't upload: its app.yml checks still run.
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    if: needs.changes.outputs.preview == 'true' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     environment:
       name: preview
@@ -87,3 +105,17 @@ jobs:
           name: preview-e2e-results
           path: app/test-results/
           retention-days: 7
+
+  # The check to require: passes when `check` passed or was skipped (nothing the preview serves
+  # changed, or a fork's pull request), fails otherwise. Branch protection can't require `check`
+  # itself, since a skipped job never passes.
+  preview:
+    needs: [changes, check]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - working-directory: .
+        run: |
+          echo "changes: ${{ needs.changes.result }}, check: ${{ needs.check.result }}"
+          test "${{ needs.changes.result }}" = success
+          case "${{ needs.check.result }}" in success|skipped) ;; *) exit 1 ;; esac

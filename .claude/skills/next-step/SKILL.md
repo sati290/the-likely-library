@@ -9,4 +9,4 @@ disable-model-invocation: true
 3. Implement only once the plan is explicitly approved.
 4. When done, run `/simplify`, then `/code-review high --fix --include-nits`.
 5. Push once at the end, then open a PR.
-6. Write the summary for the user, then always watch the PR's checks. If one fails, fix it, push, and watch again.
+6. If the PR has a preview deploy, wait for it, then write the summary for the user with the preview's URL. Otherwise write it straight away. Then always watch the PR's checks. If one fails, fix it, push, and watch again.
