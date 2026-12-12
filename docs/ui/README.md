@@ -109,10 +109,10 @@ Each one is in `reference.html#state=<name>`, and in `snaps/state-<name>.png`.
 | `home` | What the library is, and what F2 / F3 / F4 do | `NO DOCUMENT OPEN` | PREV, NEXT, STOP off |
 | `loading` | **Full screen** (boot screen): model, edition and weights hash, engine, coder, download meter, cursor | (none) | (none) |
 | `retrieving` | The page as it arrives, block cursor at the end | `RETRIEVING PAGE n` (`GETTING` on phones), meter, tokens, tok/s | STOP blinks; PREV, NEXT off |
-| `page` | The page | Page n/m (n/? until the end is known), tokens, bits, address length | PREV off on page 1 |
+| `page` | The page | Page n/m (n/? until the text ends; still n/? at the token limit), tokens, bits, address length | PREV off on page 1 |
 | `stopped` | The part retrieved, then `── STOPPED · → TO CARRY ON ──` | Where it stopped | NEXT carries on |
 | `end` | Last page, `── END OF TEXT ──`, the shortest address as a link | Page n/n · END, shortest length | NEXT off |
-| `limit` | Last page, `── TOKEN LIMIT ──` and why it stops | Page 16/16 · LIMIT | NEXT off |
+| `limit` | Last page, `── TOKEN LIMIT ──` and why it stops | Page 16/? · LIMIT | NEXT off |
 | `find` | Find box in the address box's place; the text, and its address as a link | Found, tokens, length | FIND lit; FIND again or ESC goes back |
 | `help` | Panel over the page: one-paragraph idea, the keys, `T SELF-TEST` | (unchanged) | HELP lit; ESC, F1 (or a tap) closes; T runs the self-test |
 | `selftest` | Panel: pass/fail for round trip and shortest address, address, bits, fingerprint, edition, the commit built (6 characters) | `SELF-TEST` | ESC (or a tap) closes |

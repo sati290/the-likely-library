@@ -56,8 +56,8 @@ describe("status", () => {
     expect(plain(status({ name: "retrieving", page: page(2, 2, 257), ...shell }, NONE, 21.43))).toMatch(
       new RegExp(`^RETRIEVING GETTING PAGE 2 \\| .+ \\| 1/${PAGE} TOK \\| 21.4 TOK/S$`),
     );
-    expect(plain(status({ name: "limit", page: page(16, 16, 4096, true), fingerprint: 1, ...shell }, NONE))).toBe(
-      "PAGE 16/16 · LIMIT | 4096 TOKENS | 12.3 BITS",
+    expect(plain(status({ name: "limit", page: page(16, 16, 4096), fingerprint: 1, ...shell }, NONE))).toBe(
+      "PAGE 16/? · LIMIT | 4096 TOKENS | 12.3 BITS",
     );
   });
 

@@ -26,8 +26,8 @@ export type Shell = { cap: number; notice?: string; findOff?: string };
 export type Piece = { text: string; bits: number };
 
 /** A page of the open document: page `page` of the `pages` retrieved so far (from 1), its tokens as
- * `pieces`, the document's `tokens` and `bits` so far, and whether its end is known (`pages` is then
- * all of them). */
+ * `pieces`, the document's `tokens` and `bits` so far, and whether it ended at its end of text
+ * (`pages` is then all of them; at the token limit it would have gone on). */
 export type Page = { address: string; page: number; pages: number; pieces: Piece[]; tokens: number; bits: number; ended: boolean };
 
 /** What the self-test found: whether `text` and `shortest` came back as `SAMPLE` and `address`,
@@ -194,7 +194,7 @@ export class App {
   #page(doc: Doc): Page {
     const n = doc.page;
     // A copy: a state is a snapshot, and the page grows.
-    return { address: doc.address, page: n, pages: doc.pages.length, pieces: doc.pages[n - 1].slice(), tokens: doc.tokens, bits: doc.bits, ended: Boolean(doc.ended) };
+    return { address: doc.address, page: n, pages: doc.pages.length, pieces: doc.pages[n - 1].slice(), tokens: doc.tokens, bits: doc.bits, ended: doc.ended?.end === "eot" };
   }
 
   /** The open document's page shown, or home: what the reader is on outside find. */

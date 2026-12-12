@@ -221,7 +221,8 @@ describe("App: reading", () => {
 
   it("goes to the token limit", async () => {
     const t = await reading("x".repeat(PAGE), { type: "ended", end: "cap", tokens: PAGE, shortest: "ab", fingerprint: 3 });
-    expect(t.app.state).toMatchObject({ name: "limit", fingerprint: 3 });
+    // It would have gone on: how many pages it has isn't known.
+    expect(t.app.state).toMatchObject({ name: "limit", fingerprint: 3, page: { ended: false } });
   });
 
   it("retrieves the next page, and shows retrieved ones with Prev and Next", async () => {

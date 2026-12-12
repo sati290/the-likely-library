@@ -94,7 +94,7 @@ export function status(state: State, overlay: Overlay, rate?: number): string[] 
   const { page } = state;
   const tokens = `${b(page.tokens)} TOK${d("ENS")}`;
   const bits = `${b(page.bits.toFixed(1))} BITS`;
-  // How many pages there are is known only once the end is.
+  // How many pages there are is known only once the text has ended, not at the token limit.
   const where = `PAGE ${page.page}/${page.ended ? page.pages : "?"}`;
   switch (state.name) {
     case "retrieving":
