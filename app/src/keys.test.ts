@@ -1,6 +1,6 @@
 // The keys (./keys.ts).
 import { describe, expect, it } from "vitest";
-import { command } from "./keys";
+import { command, scroll } from "./keys";
 
 describe("command", () => {
   it("does nothing on the boot screen", () => {
@@ -41,5 +41,35 @@ describe("command", () => {
     expect(command("t", "page", true, true)).toBeUndefined();
     expect(command("t", "page", false)).toBeUndefined();
     expect(command("F3", "page", false, true)).toBe("random");
+  });
+});
+
+describe("scroll", () => {
+  it("scrolls a row by the arrows, a screen by the page keys and space, to the ends by Home and End", () => {
+    expect(["ArrowUp", "ArrowDown", "PageUp", "PageDown", " ", "Home", "End"].map((key) => scroll(key, "page", false))).toEqual([
+      { by: "row", dir: -1 },
+      { by: "row", dir: 1 },
+      { by: "screen", dir: -1 },
+      { by: "screen", dir: 1 },
+      { by: "screen", dir: 1 },
+      { by: "end", dir: -1 },
+      { by: "end", dir: 1 },
+    ]);
+  });
+
+  it("scrolls find's result and home too", () => {
+    expect(scroll("ArrowDown", "find", false)).toEqual({ by: "row", dir: 1 });
+    expect(scroll("End", "home", false)).toEqual({ by: "end", dir: 1 });
+  });
+
+  it("leaves the keys to a box being typed in, and does nothing under help, the self-test or the boot screen", () => {
+    expect(scroll("ArrowDown", "page", true)).toBeUndefined();
+    expect(scroll("ArrowDown", "page", false, true)).toBeUndefined();
+    for (const state of ["selftest", "loading", "error"] as const) expect(scroll("ArrowDown", state, false)).toBeUndefined();
+  });
+
+  it("leaves ← and → to turn the page", () => {
+    expect(scroll("ArrowLeft", "page", false)).toBeUndefined();
+    expect(command("ArrowLeft", "page", false)).toBe("prev");
   });
 });

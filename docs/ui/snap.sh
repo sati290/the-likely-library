@@ -21,7 +21,7 @@ shot() { # shot <WxH> <file> <url>
 }
 rm -rf snaps && mkdir -p snaps
 # every state on a laptop-sized desktop window
-for s in home loading retrieving page stopped end limit find help selftest error; do
+for s in home loading retrieving page dense stopped end limit find help selftest error; do
   shot 1536x730 "state-$s" "$BASE/reference.html#state=$s&clean"
 done
 # the page layout at other window sizes
@@ -32,6 +32,6 @@ shot 1536x730 "look-plex" "$BASE/reference.html#state=page&font=plex&clean"
 shot 1536x730 "key-hover" "$BASE/reference.html#state=page&hoverkey=RANDOM&clean"
 shot 1536x730 "look-bare" "$BASE/reference.html#state=page&fx=&clean"
 # phones and a tablet
-for s in page retrieving home find; do shot 2620x2140 "devices-$s" "$BASE/devices.html?hash=state=$s%26clean"; done
+for s in page dense retrieving home find; do shot 2620x2140 "devices-$s" "$BASE/devices.html?hash=state=$s%26clean"; done
 shot 1700x940 "devices-sheet" "$BASE/devices.html?hash=state=page%26clean%26sheet"
 rm -rf "$PROFILE"

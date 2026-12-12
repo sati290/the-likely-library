@@ -75,3 +75,4 @@ the topic you're changing; architecture.md and the code link the ones that shape
 | [0060](0060-self-test-in-the-open-documents-decoder.md) | The self-test decodes in the open document's decoder | hosting | accepted |
 | [0061](0061-fonts-bundled-from-fontsource.md) | Fonts bundled from Fontsource, served with the app | hosting | accepted |
 | [0062](0062-pr-previews-on-the-deployed-edition.md) | PR previews on the deployed edition; dev stays local | hosting | accepted |
+| [0063](0063-scroll-by-rows-with-a-tui-scrollbar.md) | What doesn't fit scrolls by whole rows, with a TUI scrollbar | hosting | accepted |

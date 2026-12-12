@@ -31,3 +31,27 @@ export function command(key: string, state: State["name"], typing: boolean, help
       return key === "ArrowLeft" ? "prev" : "next";
   }
 }
+
+/** A scroll of the document area: a row, a screen or to an end, up (-1) or down (1). */
+export type Scroll = { by: "row" | "screen" | "end"; dir: -1 | 1 };
+
+/** How a key scrolls the document area (docs/ui/README.md#scrolling), where it's shown and nothing
+ * is typed: not while loading, nor under help or the self-test. ← and → turn the page instead. */
+export function scroll(key: string, state: State["name"], typing: boolean, help = false): Scroll | undefined {
+  if (typing || help || state === "loading" || state === "error" || state === "selftest") return;
+  switch (key) {
+    case "ArrowUp":
+      return { by: "row", dir: -1 };
+    case "ArrowDown":
+      return { by: "row", dir: 1 };
+    case "PageUp":
+      return { by: "screen", dir: -1 };
+    case "PageDown":
+    case " ":
+      return { by: "screen", dir: 1 };
+    case "Home":
+      return { by: "end", dir: -1 };
+    case "End":
+      return { by: "end", dir: 1 };
+  }
+}
