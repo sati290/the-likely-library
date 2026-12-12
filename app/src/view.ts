@@ -1,11 +1,11 @@
 // The app's view: index.html's screen (docs/ui/README.md#the-screen) per state of ./app.ts, its
 // text from ./boot.ts and ./screen.ts. Help, and find's box before a find, are the view's own: they
 // change nothing in the engine, so a page being retrieved goes on under them.
-import { type App, type Load, type State } from "./app";
+import { isPanel, type App, type Load, type State } from "./app";
 import { failure, megabytes, meter } from "./boot";
 import { command } from "./keys";
 import { autoSize } from "./layout";
-import { ending, esc, finding, KEYS, keys, selfTest, shade, status, type Overlay } from "./screen";
+import { ending, finding, KEYS, keys, selfTest, shade, showsFind, status, type Key, type Overlay } from "./screen";
 
 /** The element `id` of `doc`. */
 const elementOf = (doc: Document) => <T extends HTMLElement>(id: string) => doc.getElementById(id) as T;
@@ -26,8 +26,10 @@ export class View {
   #address: string | undefined;
   /** The page being retrieved: when, and at how many tokens, it was first drawn, for its rate. */
   #retrieving: (Shown & { since: number; from: number }) | undefined;
-  /** Refits the address boxes where `field-sizing` isn't supported. */
-  #refit: (() => void)[] = [];
+  /** The HTML last written to each element by `#html`. */
+  readonly #written = new Map<string, string>();
+  /** Refits a box to the value set, where `field-sizing` isn't supported. */
+  readonly #refit = new Map<string, () => void>();
 
   /** Fills in what `load` loads, `model` naming its GGUF. */
   constructor(doc: Document, load: Load, model: string) {
@@ -40,11 +42,11 @@ export class View {
     this.#text("gguf", load.gguf.slice(0, 8));
     this.#text("engine", load.engine ? `WASM, 1 THREAD, ${load.engine.slice(0, 8)}` : "NOT BUILT: python tools/engine.py build");
     this.#byId("keys").innerHTML = KEYS.map(
-      ([id, cap, label]) => `<button class="crt-key" id="key-${id}"><span class="inv">${esc(cap)}</span> ${label}</button>`,
+      ([id, cap, label]) => `<button class="crt-key" id="key-${id}"><span class="inv">${cap}</span> ${label}</button>`,
     ).join("");
     for (const id of ["address", "find-text"]) {
       const refit = autoSize(this.#byId<HTMLTextAreaElement>(id));
-      if (refit) this.#refit.push(refit);
+      if (refit) this.#refit.set(id, refit);
     }
     const clock = () => this.#text("clock", new Date().toTimeString().slice(0, 8));
     clock();
@@ -58,8 +60,15 @@ export class View {
   }
 
   #html(id: string, value: string) {
-    const element = this.#byId(id);
-    if (element.innerHTML !== value) element.innerHTML = value;
+    if (this.#written.get(id) === value) return;
+    this.#written.set(id, value);
+    this.#byId(id).innerHTML = value;
+  }
+
+  /** Sets a box's value, as the app changes it rather than the reader. */
+  #value(id: string, value: string) {
+    this.#byId<HTMLTextAreaElement>(id).value = value;
+    this.#refit.get(id)?.();
   }
 
   /** Draws `state`, or the last state again after the overlay changed. */
@@ -70,7 +79,7 @@ export class View {
     // Find's box closes when find does.
     if (previous?.name === "find" && state.name !== "find") this.overlay.finder = false;
     const { overlay } = this;
-    const finder = overlay.finder || state.name === "find";
+    const finder = showsFind(state, overlay);
     const byId = this.#byId;
     const reading = state.name !== "loading" && state.name !== "error";
     this.#doc.body.classList.toggle("crt-boot", !reading);
@@ -110,7 +119,7 @@ export class View {
     if (finder) this.#html("finder", finding(state, this.#edition));
     if (state.name === "find") {
       const field = byId<HTMLTextAreaElement>("find-text");
-      if (field.value !== state.text && this.#doc.activeElement !== field) field.value = state.text;
+      if (field.value !== state.text && this.#doc.activeElement !== field) this.#value("find-text", state.text);
     }
     if (state.name === "selftest") this.#html("selftest-body", selfTest(state, this.#edition));
 
@@ -118,10 +127,10 @@ export class View {
     const address = state.name === "home" ? undefined : "page" in state ? state.page.address : this.#address;
     if (address !== this.#address) {
       this.#address = address;
-      byId<HTMLTextAreaElement>("address").value = address ?? "";
+      this.#value("address", address ?? "");
     }
     if ("page" in state) this.#page(state);
-    this.#html("status", status(state, overlay.finder, this.#rate(state)).map((part) => `<span>${part}</span>`).join(""));
+    this.#html("status", status(state, overlay, this.#rate(state)).map((part) => `<span>${part}</span>`).join(""));
 
     const { off, hot } = keys(state, overlay);
     for (const [id] of KEYS) {
@@ -129,7 +138,6 @@ export class View {
       key.disabled = off.includes(id);
       key.classList.toggle("hot", hot === id);
     }
-    for (const refit of this.#refit) refit();
   }
 
   /** The page's tokens, a span each shaded by its bits, and what follows them. */
@@ -147,7 +155,8 @@ export class View {
     const following = state.name === "retrieving" && area.scrollTop + area.clientHeight >= area.scrollHeight - 1;
     // The last token shown may have grown: a character completed at the document's end.
     const last = text.lastElementChild;
-    if (last) last.textContent = page.pieces[text.childElementCount - 1].text;
+    const grown = page.pieces[text.childElementCount - 1]?.text;
+    if (last && last.textContent !== grown) last.textContent = grown;
     for (const { text: piece, bits } of page.pieces.slice(text.childElementCount)) {
       const span = this.#doc.createElement("span");
       span.className = "tok";
@@ -157,7 +166,8 @@ export class View {
       text.append(span);
     }
     this.#html("ending", ending(state, this.#edition));
-    if (following) area.scrollTop = area.scrollHeight;
+    // Clamped to the end, without measuring again.
+    if (following) area.scrollTop = Number.MAX_SAFE_INTEGER;
   }
 
   /** Tokens a second while a page is retrieved, once there's a second to go on. */
@@ -197,7 +207,10 @@ export function controls(doc: Document, app: App, view: View): void {
       if (typed) void app.open(typed);
       else address.focus();
     },
-    random: () => void app.random(),
+    random() {
+      overlay.finder = false;
+      void app.random();
+    },
     find() {
       // FIND again leaves it, as F4 does.
       if (overlay.finder || app.state.name === "find") return actions.back();
@@ -209,7 +222,7 @@ export function controls(doc: Document, app: App, view: View): void {
     next: () => void app.next(),
     stop: () => app.stop(),
     back() {
-      if (app.state.name === "find" || app.state.name === "selftest") app.back();
+      if (isPanel(app.state.name)) app.back();
       overlay.finder = false;
       redraw();
       (doc.activeElement as HTMLElement | null)?.blur();
@@ -239,6 +252,7 @@ export function controls(doc: Document, app: App, view: View): void {
     const a = (event.target as Element).closest<HTMLAnchorElement>("a[data-open]");
     if (!a || event.ctrlKey || event.metaKey || event.shiftKey) return;
     event.preventDefault();
+    overlay.finder = false;
     void app.open(a.dataset.open!);
   });
   // Enter in a box: opens the address, or finds the text.
@@ -256,15 +270,14 @@ export function controls(doc: Document, app: App, view: View): void {
   doc.addEventListener("keydown", (event) => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const typing = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement;
-    const name = overlay.finder && app.state.name !== "selftest" ? "find" : app.state.name;
-    const action = command(event.key, name, typing, overlay.help);
+    const state = app.state;
+    const action = command(event.key, showsFind(state, overlay) ? "find" : state.name, typing, overlay.help);
     if (!action) return;
     event.preventDefault();
     // Held, only the arrows repeat: a held F3 would open a document, and push a history entry, per repeat.
     if (event.repeat && action !== "prev" && action !== "next") return;
     // A key presses its button, so it does nothing where the button is off.
-    const key = byId<HTMLButtonElement>(`key-${action}`);
-    if (key?.disabled) return;
+    if (keys(state, overlay).off.includes(action as Key)) return;
     run(action);
   });
 }

@@ -13,6 +13,7 @@ const page = (n: number, pages: number, tokens: number): Page => ({
 });
 const shell = { cap: 4096 };
 const NONE = { help: false, finder: false };
+const FINDER = { help: false, finder: true };
 /** The status line as its text, parts apart. */
 const plain = (parts: string[]) => parts.map((part) => part.replace(/<[^>]+>/g, "")).join(" | ");
 
@@ -40,35 +41,36 @@ describe("keys", () => {
     expect(keys({ ...find, finding: false }, NONE).off).toEqual(["prev", "next", "stop"]);
     expect(keys({ name: "home", ...shell }, { help: false, finder: true }).hot).toBe("find");
     expect(keys({ name: "retrieving", page: page(1, 1, 1), ...shell }, { help: true, finder: false }).hot).toBe("help");
+    expect(keys({ name: "home", findOff: "out of memory", ...shell }, NONE).off).toContain("find");
   });
 });
 
 describe("status", () => {
   it("says where the reader is, and the numbers that matter", () => {
-    expect(plain(status({ name: "home", ...shell }, false))).toBe("NO DOCUMENT OPEN");
-    expect(plain(status({ name: "page", page: page(1, 2, 256), ...shell }, false))).toBe(
+    expect(plain(status({ name: "home", ...shell }, NONE))).toBe("NO DOCUMENT OPEN");
+    expect(plain(status({ name: "page", page: page(1, 2, 256), ...shell }, NONE))).toBe(
       "PAGE 1/2 | 256 TOKENS | 12.3 BITS | ADDRESS 3 CHARS",
     );
-    expect(plain(status({ name: "retrieving", page: page(2, 2, 257), ...shell }, false, 21.43))).toMatch(
+    expect(plain(status({ name: "retrieving", page: page(2, 2, 257), ...shell }, NONE, 21.43))).toMatch(
       new RegExp(`^RETRIEVING GETTING PAGE 2 \\| .+ \\| 1/${PAGE} TOK \\| 21.4 TOK/S$`),
     );
-    expect(plain(status({ name: "limit", page: page(16, 16, 4096), fingerprint: 1, ...shell }, false))).toBe(
+    expect(plain(status({ name: "limit", page: page(16, 16, 4096), fingerprint: 1, ...shell }, NONE))).toBe(
       "PAGE 16/16 · LIMIT | 4096 TOKENS | 12.3 BITS",
     );
   });
 
   it("gives the whole line to a notice, escaped", () => {
-    expect(status({ name: "home", notice: "a <b>", ...shell }, false)).toEqual([
+    expect(status({ name: "home", notice: "a <b>", ...shell }, NONE)).toEqual([
       `<span class="err" id="notice" title="a &lt;b>">a &lt;b></span>`,
     ]);
   });
 
   it("follows find", () => {
     const find: State = { name: "find", text: "t", finding: true, done: 2, total: 5, ...shell };
-    expect(plain(status(find, true))).toMatch(/^FINDING \| .+ \| 2\/5$/);
+    expect(plain(status(find, FINDER))).toMatch(/^FINDING \| .+ \| 2\/5$/);
     const found = { ...find, finding: false, found: { address: "abcd", tokens: 3, dropped: false } };
-    expect(plain(status(found, true))).toBe("FOUND | 3 TOK | 4 CHARS");
-    expect(plain(status({ name: "home", ...shell }, true))).toBe("FIND A TEXT, ENTER FINDS");
+    expect(plain(status(found, FINDER))).toBe("FOUND | 3 TOK | 4 CHARS");
+    expect(plain(status({ name: "home", ...shell }, FINDER))).toBe("FIND A TEXT, ENTER FINDS");
   });
 });
 

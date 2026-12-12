@@ -9,7 +9,7 @@ import { format } from "./url";
 /** Where surprisal shading saturates, in bits: about the 95th percentile of per-token bits in
  * random documents on the `v1` model (median 4.9, 99th percentile 17.9), so only outliers glow
  * fully (docs/ui/README.md#surprisal-shading). */
-export const CEILING = 14;
+const CEILING = 14;
 
 /** A token's shade, 0 to 1, from its bits: crt.css's `--s`. */
 export const shade = (bits: number): number => Math.min(1, bits / CEILING);
@@ -26,21 +26,36 @@ export const KEYS = [
 ] as const;
 export type Key = (typeof KEYS)[number][0];
 
-/** What the view shows over the state: help, and find's box opened before anything is found. */
+/** What the view shows over the state: help, and find's box opened before anything is found. They
+ * change nothing in the engine, so a page being retrieved goes on under them; entering find in the
+ * app would stop it. */
 export type Overlay = { help: boolean; finder: boolean };
 
+/** Whether find's box is up: in find, or opened over the reader (the self-test's panel is over it). */
+export const showsFind = (state: State, { finder }: Overlay): boolean =>
+  state.name === "find" || (finder && state.name !== "selftest");
+
 /** The keys that do nothing, and the one in progress (blinking). */
-export function keys(state: State, { help, finder }: Overlay): { off: Key[]; hot?: Key } {
-  const hot = help ? "help" : undefined;
+export function keys(state: State, overlay: Overlay): { off: Key[]; hot?: Key } {
+  const hot = overlay.help ? "help" : undefined;
   if (state.name === "loading" || state.name === "error") return { off: [] };
-  if (state.name === "find" || finder) return { off: ["prev", "next", ...(state.name === "find" && state.finding ? [] : ["stop" as const])], hot: hot ?? "find" };
+  // `state.name` again: TypeScript narrows on it.
+  if (state.name === "find" || showsFind(state, overlay))
+    return { off: ["prev", "next", ...(state.name === "find" && state.finding ? [] : ["stop" as const])], hot: hot ?? "find" };
+  const { off, hot: busy } = reading(state);
+  // Find off for the session: it says so when it goes off (app.ts).
+  return { off: state.findOff ? [...off, "find"] : off, hot: hot ?? busy };
+}
+
+/** The keys outside find. */
+function reading(state: Exclude<State, { name: "loading" | "error" | "find" }>): { off: Key[]; hot?: Key } {
   switch (state.name) {
     case "home":
-      return { off: ["prev", "next", "stop"], hot };
+      return { off: ["prev", "next", "stop"] };
     case "retrieving":
-      return { off: ["prev", "next"], hot: hot ?? "stop" };
+      return { off: ["prev", "next"], hot: "stop" };
     case "selftest":
-      return { off: ["prev", "next", ...(state.running ? [] : ["stop" as const])], hot };
+      return { off: ["prev", "next", ...(state.running ? [] : ["stop" as const])] };
     default:
       return {
         off: [
@@ -49,13 +64,12 @@ export function keys(state: State, { help, finder }: Overlay): { off: Key[]; hot
           ...(state.name === "end" || state.name === "limit" ? ["next" as const] : []),
           "stop",
         ],
-        hot,
       };
   }
 }
 
 /** `text` safe in HTML. */
-export const esc = (text: string): string => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+const esc = (text: string): string => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 const b = (value: string | number) => `<b>${value}</b>`;
 const d = (html: string) => `<span class="only-d">${html}</span>`;
 const m = (html: string) => `<span class="only-m">${html}</span>`;
@@ -66,7 +80,7 @@ const meters = (done: number, total: number, desktop: number, mobile: number) =>
 
 /** The status line's parts, as HTML: what's going on and the numbers that matter. A notice (what
  * couldn't be done) takes the whole line. `rate` is the tokens a second while retrieving. */
-export function status(state: State, finder: boolean, rate?: number): string[] {
+export function status(state: State, overlay: Overlay, rate?: number): string[] {
   if (state.name === "loading" || state.name === "error") return [];
   if (state.notice) return [`<span class="err" id="notice" title="${esc(state.notice)}">${esc(state.notice)}</span>`];
   if (state.name === "find") {
@@ -74,7 +88,7 @@ export function status(state: State, finder: boolean, rate?: number): string[] {
     if (state.finding) return ["FINDING", meters(state.done, state.total, 20, 8), ...(state.total ? [`${b(state.done)}/${state.total}`] : [])];
     if (found) return ["FOUND", `${b(found.tokens)} TOK`, `${b(found.address.length)} CHARS`];
   }
-  if (state.name === "find" || finder) return [`FIND A TEXT${d(", ENTER FINDS")}`];
+  if (state.name === "find" || showsFind(state, overlay)) return [`FIND A TEXT${d(", ENTER FINDS")}`];
   if (state.name === "home") return ["NO DOCUMENT OPEN"];
   if (state.name === "selftest") return [`SELF-TEST${state.running ? " RUNNING" : ""}`];
   const { page } = state;
