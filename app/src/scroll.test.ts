@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { block, clicks, rowsFor } from "./scroll";
+import { block, clicks } from "./scroll";
 
 describe("block", () => {
   it("sizes the lit block by the share shown, in whole rows", () => {
@@ -29,21 +29,5 @@ describe("clicks", () => {
 
   it("leaves a trackpad's small movement a part of a click", () => {
     expect(clicks(4, 0, 15)).toBeCloseTo(0.04);
-  });
-});
-
-describe("rowsFor", () => {
-  it("scrolls a row by the arrows, a screen by the page keys and space", () => {
-    expect([rowsFor("ArrowUp", 15), rowsFor("ArrowDown", 15)]).toEqual([-1, 1]);
-    expect([rowsFor("PageUp", 15), rowsFor("PageDown", 15), rowsFor(" ", 15)]).toEqual([-15, 15, 15]);
-  });
-
-  it("goes to the ends by Home and End", () => {
-    expect([rowsFor("Home", 15), rowsFor("End", 15)]).toEqual([-Infinity, Infinity]);
-  });
-
-  it("leaves the other keys alone: ← and → turn the page", () => {
-    expect(rowsFor("ArrowLeft", 15)).toBeUndefined();
-    expect(rowsFor("a", 15)).toBeUndefined();
   });
 });

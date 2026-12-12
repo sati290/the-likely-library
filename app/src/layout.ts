@@ -38,8 +38,9 @@ export function watchLayout(root: HTMLElement): void {
 }
 
 /** Keeps `textarea` sized to its text, up to crt.css's max-height, where `field-sizing: content`
- * isn't supported (docs/ui/crt-layout.js); returns the refit to call after setting its value. */
-export function autoSize(textarea: HTMLTextAreaElement): (() => void) | undefined {
+ * isn't supported (docs/ui/crt-layout.js): at each input event, which the view sends after setting
+ * its value too. */
+export function autoSize(textarea: HTMLTextAreaElement): void {
   if (CSS.supports("field-sizing", "content")) return;
   const fit = () => {
     // Hidden, it measures 0: left as it was, and refit when shown.
@@ -50,5 +51,4 @@ export function autoSize(textarea: HTMLTextAreaElement): (() => void) | undefine
   textarea.addEventListener("input", fit);
   addEventListener("resize", fit);
   fit();
-  return fit;
 }

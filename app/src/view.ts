@@ -3,9 +3,9 @@
 // change nothing in the engine, so a page being retrieved goes on under them.
 import { isPanel, type App, type Load, type State } from "./app";
 import { failure, megabytes, meter } from "./boot";
-import { command } from "./keys";
+import { command, scroll, type Scroll } from "./keys";
 import { autoSize } from "./layout";
-import { rowsFor, scrollbar, type Scrollbar } from "./scroll";
+import { scrollbar } from "./scroll";
 import { ending, finding, KEYS, keys, selfTest, shade, showsFind, status, touch, TOUCH, type Key, type Overlay } from "./screen";
 
 /** The element `id` of `doc`. */
@@ -29,12 +29,8 @@ export class View {
   #retrieving: (Shown & { since: number; from: number }) | undefined;
   /** The HTML last written to each element by `#html`. */
   readonly #written = new Map<string, string>();
-  /** Refits a box to the value set, where `field-sizing` isn't supported. */
-  readonly #refit = new Map<string, () => void>();
-  /** The boxes' scrollbars, by their field's id. */
-  readonly #bars = new Map<string, Scrollbar>();
-  /** The document area's scrollbar, which the keys scroll too. */
-  readonly reading: Scrollbar;
+  /** Scrolls the document area, as the keys do. */
+  readonly scroll: (step: Scroll) => void;
 
   /** Fills in what `load` loads, `model` naming its GGUF. */
   constructor(doc: Document, load: Load, model: string) {
@@ -52,11 +48,10 @@ export class View {
     // The touch bar's buttons, their labels and actions set as they're drawn.
     this.#byId("touch").replaceChildren(...TOUCH.map(() => doc.createElement("button")));
     for (const id of ["address", "find-text"]) {
-      const refit = autoSize(this.#byId<HTMLTextAreaElement>(id));
-      if (refit) this.#refit.set(id, refit);
-      this.#bars.set(id, scrollbar(this.#byId(id), this.#byId(`${id}-sb`), false));
+      autoSize(this.#byId<HTMLTextAreaElement>(id));
+      scrollbar(this.#byId(id), this.#byId(`${id}-sb`), false);
     }
-    this.reading = scrollbar(this.#byId("doc"), this.#byId("doc-sb"), true);
+    this.scroll = scrollbar(this.#byId("doc"), this.#byId("doc-sb"), true);
     const clock = () => this.#text("clock", new Date().toTimeString().slice(0, 8));
     clock();
     setInterval(clock, 1000);
@@ -77,9 +72,13 @@ export class View {
   /** Sets a box's value, as the app changes it rather than the reader. */
   #value(id: string, value: string) {
     this.#byId<HTMLTextAreaElement>(id).value = value;
-    this.#refit.get(id)?.();
-    // A value the reader didn't type isn't an input event.
-    this.#bars.get(id)?.update();
+    this.#changed(id);
+  }
+
+  /** Tells what follows box `id` (its fit where `field-sizing` isn't supported, layout.ts's
+   * autoSize, and its scrollbar) that it changed in a way the reader didn't type. */
+  #changed(id: string) {
+    this.#byId(id).dispatchEvent(new Event("input"));
   }
 
   /** Draws `state`, or the last state again after the overlay changed. */
@@ -128,7 +127,7 @@ export class View {
         // Refit as it's shown: hidden, a box can't be measured (layout.ts's autoSize).
         if (element.hidden && shown) {
           element.hidden = false;
-          this.#refit.get(field)?.();
+          this.#changed(field);
         } else element.hidden = !shown;
       }
       byId("home").hidden = finder || state.name !== "home";
@@ -312,24 +311,19 @@ export function controls(doc: Document, app: App, view: View): void {
     if (findText.value.trim()) void app.find(findText.value);
   });
 
-  /** The keys that scroll the document area, where it's shown and nothing is typed. Space on a
-   * button presses it. */
-  const scroll = (event: KeyboardEvent, typing: boolean) => {
-    const { name } = app.state;
-    if (typing || overlay.help || name === "selftest" || name === "loading" || name === "error") return;
-    if (event.key === " " && event.target instanceof HTMLButtonElement) return;
-    const rows = rowsFor(event.key, view.reading.screen());
-    if (rows === undefined) return;
-    event.preventDefault();
-    view.reading.by(rows);
-  };
-
   doc.addEventListener("keydown", (event) => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const typing = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement;
     const state = app.state;
-    const action = command(event.key, showsFind(state, overlay) ? "find" : state.name, typing, overlay.help);
-    if (!action) return scroll(event, typing);
+    const name = showsFind(state, overlay) ? "find" : state.name;
+    const action = command(event.key, name, typing, overlay.help);
+    if (!action) {
+      const step = scroll(event.key, name, typing, overlay.help);
+      // Space on a button presses it.
+      if (!step || (event.key === " " && event.target instanceof HTMLButtonElement)) return;
+      event.preventDefault();
+      return view.scroll(step);
+    }
     event.preventDefault();
     // Held, only the arrows repeat: a held F3 would open a document, and push a history entry, per repeat.
     if (event.repeat && action !== "prev" && action !== "next") return;

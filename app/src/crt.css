@@ -114,13 +114,13 @@ html:has(> .crt), .crt { margin: 0; height: 100%; }
    right under it, in a column kept free for it. */
 .crt-sb { position: absolute; top: 0; right: 0; width: 1ch; display: grid; grid-template-rows: var(--row) 1fr var(--row);
           touch-action: none; cursor: pointer; }
-.crt-sb[hidden] { display: none; }
-.crt-sb > b { position: relative; }
+/* hidden, it keeps its room: a box's text doesn't reflow when it shows */
+.crt-sb[hidden] { visibility: hidden; }
+.crt-sb > * { position: relative; }
 .crt-sb > b::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; translate: 0 -50%; aspect-ratio: 1;
                       background: var(--fg); box-shadow: 0 0 6px var(--glow); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 .crt-sb > b.dn::before { clip-path: polygon(0 0, 100% 0, 50% 100%); }
 .crt-sb > b.off::before { background: var(--dim); }
-.crt-sb > i { position: relative; }
 .crt-sb > i::before { content: ''; position: absolute; inset: 0 auto; left: calc(50% - 1px); width: 2px; background: var(--dim); }
 .crt-sb > i > i { position: absolute; left: 0; right: 0; background: var(--fg); box-shadow: 0 0 6px var(--glow); }
 .crt-sb.short { grid-template-rows: 1fr 1fr; }
@@ -128,8 +128,7 @@ html:has(> .crt), .crt { margin: 0; height: 100%; }
 .crt-doc > .crt-sb { right: calc(1ch + 2px); } /* under the box's, which is inside its border and padding */
 .crt-box > .crt-sb { position: relative; flex: none; }
 /* the box's `0.` or `>` is on its first line: scrolled past it, it goes (its room stays) */
-.crt-box.scrolled > .pre { visibility: hidden; }
-.crt-box > .crt-sb[hidden] { display: grid; visibility: hidden; }
+.crt-box:has(> .scrolled) > .pre { visibility: hidden; }
 .crt-rule { display: flex; gap: 1ch; color: var(--dim); white-space: nowrap; }
 .crt-rule::before, .crt-rule::after { content: ''; flex: 1; border-top: 2px solid var(--dim); margin-top: calc(var(--row) / 2); }
 .crt-rule::before { flex: 0 0 2ch; }
