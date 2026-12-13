@@ -21,7 +21,7 @@ shot() { # shot <WxH> <file> <url>
 }
 rm -rf snaps && mkdir -p snaps
 # every state on a laptop-sized desktop window
-for s in home loading retrieving page dense stopped end limit find help selftest failed restarting error; do
+for s in home warning loading retrieving page dense stopped end limit find help selftest failed restarting error; do
   shot 1536x730 "state-$s" "$BASE/reference.html#state=$s&clean"
 done
 # the page layout at other window sizes

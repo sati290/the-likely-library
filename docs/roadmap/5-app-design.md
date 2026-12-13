@@ -24,8 +24,7 @@ the bare app's state machine, which stays as it is.
   ([0063](../decisions/0063-scroll-by-rows-with-a-tui-scrollbar.md)).
 - [x] Error popup inside the normal UI (the engine stopping after the load)
   ([0064](../decisions/0064-error-popup-after-the-load.md)).
-- [ ] Unsupported-edition warning: needs a small design pass (likely the status line or a line
-  above the page).
+- [x] Unsupported-edition warning: a line at the top of home ([ui/](../ui/README.md#states)).
 - [ ] Find and the address box, from play-testing: on phones FIND is clearly lit while find mode
   is on, since it's a toggle; the find box is bigger, or grows with its text past 2 lines; F2
   finds, then opens the result ([ui/](../ui/README.md#the-screen)); the address box takes only

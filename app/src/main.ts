@@ -53,8 +53,8 @@ controls(document, app, view);
 /** Opens the URL's address, or goes home: at start, after a link is pasted, and on back/forward. */
 const follow = () => {
   const to = route(parse(location.hash), load.edition);
-  if ("open" in to) void app.open(to.open);
-  else app.close(to.notice);
+  if ("open" in to) void app.open(to.open, true);
+  else app.close(to.foreign);
 };
 addEventListener("hashchange", follow);
 void app.load();

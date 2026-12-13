@@ -125,7 +125,7 @@ Each one is in `reference.html#state=<name>`, and in `snaps/state-<name>.png`.
 
 | State | Document area | Status line | Keys |
 |---|---|---|---|
-| `home` | What the library is, and what F2 / F3 / F4 do | `NO DOCUMENT OPEN` | PREV, NEXT, STOP off |
+| `home` | What the library is, and what F2 / F3 / F4 do; above it, after a link for another edition, the [warning](#states) | `NO DOCUMENT OPEN` | PREV, NEXT, STOP off |
 | `loading` | **Full screen** (boot screen): model, edition and weights hash, engine, coder, download meter, cursor | (none) | (none) |
 | `retrieving` | The page as it arrives, block cursor at the end | `RETRIEVING PAGE n` (`GETTING` on phones), meter, tokens, tok/s | STOP blinks; PREV, NEXT off |
 | `page` | The page | Page n/m (n/? until the text ends; still n/? at the token limit), tokens, bits, address length | PREV off on page 1 |
@@ -147,6 +147,12 @@ nothing jumps when the UI appears). Set `.crt-boot` on the root; the boot screen
 title, the edition's parts, a meter, a blinking cursor. Errors here are load errors, a retry's load
 included, whose retry then does again what failed. Errors the engine survives (a malformed
 address, a text find can't take) take the status line, in inverse video.
+
+**Edition warning.** A link for another edition, or naming none, goes home and opens nothing
+([0058](../decisions/0058-url-fragment-edition-address.md)). Home then starts with an inverse
+`WARNING` and why, wrapping, never cut: `THAT LINK IS FOR EDITION V0. THIS SITE HAS V1, WHERE ITS
+ADDRESS IS ANOTHER DOCUMENT.` (or `THAT LINK NAMES NO EDITION. THIS SITE HAS V1.`). It stays through
+help, find and the self-test, until a document opens or another link is followed (`#state=warning`).
 
 **Error popup (`failed`).** When the engine stops after the load, a small panel (`.crt-panel.crt-alert`)
 goes in the middle of the screen, over the state shown, which stays: `ERROR` on its border, `COULD NOT RETRIEVE PAGE 3` (or

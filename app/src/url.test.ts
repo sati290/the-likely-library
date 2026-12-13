@@ -19,7 +19,7 @@ describe("url", () => {
     expect(route({ edition: "v1", address: "1" }, "v1")).toEqual({ open: "1" });
     expect(route({ edition: "v1" }, "v1")).toEqual({});
     expect(route({}, "v1")).toEqual({});
-    expect(route({ edition: "v2", address: "1" }, "v1")).toEqual({ notice: expect.stringMatching(/edition v2.*serves v1/) });
-    expect(route({ address: "1" }, "v1")).toEqual({ notice: expect.stringMatching(/no edition/) });
+    expect(route({ edition: "v2", address: "1" }, "v1")).toEqual({ foreign: { edition: "v2" } });
+    expect(route({ address: "1" }, "v1")).toEqual({ foreign: {} });
   });
 });

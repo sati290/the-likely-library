@@ -149,6 +149,12 @@ FIND finds the address of a text you type.</span>`);
     stat('NO DOCUMENT OPEN');
     keys({ off: ['PREV', 'NEXT', 'STOP'] });
   },
+  warning: () => {
+    STATES.home();
+    $('doc').firstChild.insertAdjacentHTML('afterbegin', `<span class="inv">WARNING</span> THAT LINK IS FOR EDITION V0. THIS SITE HAS V1, WHERE ITS ADDRESS IS ANOTHER DOCUMENT.
+
+`);
+  },
   loading: () => {
     body.classList.add('crt-boot');
     $('boot').innerHTML = `<span class="inv">THE LIKELY LIBRARY</span>  <span class="dim">EDITION V1-POC</span>
