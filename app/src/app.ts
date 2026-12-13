@@ -29,9 +29,9 @@ export type Failure = Omit<Extract<Outcome, { type: "failed" }>, "type">;
 export type Action = "open" | "random" | "retrieve" | "find" | "selftest";
 
 /** The error popup, over the state shown when the engine stopped after the load, doing `action`
- * (page `number`, retrieving). Its retry closes it, which leaves that state, the action's progress,
- * then loads a new worker and does the action again. */
-export type Stopped = { action: Action; number?: number; error: Failure };
+ * (page `number`, retrieving). Its retry loads a new worker, `restart` its progress in bytes (`total`
+ * 0 until known), then closes the popup, which leaves that state, and does the action again. */
+export type Stopped = { action: Action; number?: number; error: Failure; restart?: { done: number; total: number } };
 
 /** Whether the error popup is up. */
 export const stopped = (state: State): boolean => "failure" in state && !!state.failure;
@@ -147,8 +147,8 @@ export class App {
   }
 
   /** Loads the edition in a new worker, the last one terminated: at start, and the error screen's
-   * retry, which then does again what failed. `quiet`, the error popup's retry, shows no boot
-   * screen while it loads. */
+   * retry, which then does again what failed. `quiet`, the error popup's retry, shows its progress
+   * in the popup rather than on the boot screen, and closes the popup once loaded. */
   async load(quiet = false): Promise<void> {
     this.#client?.terminate();
     this.#loaded = false;
@@ -164,7 +164,7 @@ export class App {
     if (!quiet) this.#set(LOADING);
     try {
       const loaded = await client.load(this.#load, (done, total) => {
-        if (current() && !quiet) this.#set({ name: "loading", done, total });
+        if (current()) this.#set(quiet ? this.#restarting(done, total) : { name: "loading", done, total });
       });
       if (!current()) return;
       // Nothing stops a load but a new one, which `current` has dropped.
@@ -176,6 +176,8 @@ export class App {
     }
     this.#loaded = true;
     if (this.#doc) this.#doc.open = false;
+    // The popup closes, over what the action shows as it runs again.
+    if (quiet && stopped(this.#state)) this.#set({ ...this.#state, failure: undefined } as State);
     const redo = this.#redo;
     this.#redo = undefined;
     if (redo) await redo();
@@ -195,13 +197,19 @@ export class App {
     this.#set({ ...state, failure: { ...action, error: failure } });
   }
 
-  /** The error popup's retry: the popup goes, leaving the action's progress as if it hadn't
-   * failed, and once a new worker has loaded, the action is done again. */
+  /** The error popup's retry: a new worker loads, its progress in the popup, nothing else working;
+   * then the popup goes, and the action is done again, its progress shown as if it hadn't failed. */
   retry(): Promise<void> {
     const state = this.#state;
-    if (!stopped(state)) return Promise.resolve();
-    this.#set({ ...state, failure: undefined } as State);
+    if (!stopped(state) || (state as Shell).failure?.restart) return Promise.resolve();
+    this.#set(this.#restarting(0, 0));
     return this.load(true);
+  }
+
+  /** The error popup's state, its retry's load at `done` of `total` bytes. */
+  #restarting(done: number, total: number): State {
+    const state = this.#state as Exclude<State, { name: "loading" | "error" }>;
+    return { ...state, failure: { ...state.failure!, restart: { done, total } } };
   }
 
   #shell(notice?: string): Shell {

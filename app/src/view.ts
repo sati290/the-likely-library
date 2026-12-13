@@ -127,8 +127,17 @@ export class View {
     if (popup) {
       this.#text("failed-action", failedAction(popup));
       this.#text("failed-code", failureCode(popup.error));
+      const { restart } = popup;
+      // The retry, until it's pressed; then its load.
+      byId("failed-retry").hidden = !!restart;
+      byId("failed-restart").hidden = !restart;
+      if (restart) {
+        // Shorter on phones, so it fits beside RESTARTING on the narrowest.
+        this.#text("failed-meter", meter(restart.done, restart.total, 16));
+        this.#text("failed-meter-m", meter(restart.done, restart.total, 10));
+      }
       // Enter retries.
-      if (!previous || !stopped(previous)) byId("failed-retry").focus();
+      else if (!previous || !stopped(previous)) byId("failed-retry").focus();
     }
     // The self-test's panel is over what was shown: the document area stays as it was.
     if (state.name !== "selftest") {

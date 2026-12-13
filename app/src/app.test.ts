@@ -368,15 +368,26 @@ describe("App: a failure while reading", () => {
     // Over what was shown.
     expect(t.app.state).toEqual({ name: "home", cap: CAP, failure: { action: "open", error: { name, message: `${name} failed` } } });
     const retry = t.app.retry();
-    // No boot screen: what was shown, the popup gone.
-    expect(t.app.state).toEqual({ name: "home", cap: CAP });
+    // No boot screen: the popup stays up, its retry's load in it, and a second retry does nothing.
+    const error = { name, message: `${name} failed` };
+    const restarting = (done: number, total: number) => ({ name: "home", cap: CAP, failure: { action: "open", error, restart: { done, total } } });
+    expect(t.app.state).toEqual(restarting(0, 0));
+    await t.app.retry();
+    expect(t.clients).toHaveLength(2);
+    t.last().jobs[0].onProgress!(5, 10);
+    expect(t.app.state).toEqual(restarting(5, 10));
+    // Nothing else works while it loads.
+    await t.app.find("x");
+    t.app.stop();
+    expect(t.last().jobs.map((j) => j.job.type)).toEqual(["load"]);
     t.last().end("load", { type: "loaded", sha256: LOAD.gguf, cap: CAP });
     await settle();
+    // Loaded, the popup closes over what was shown, and the open runs again.
+    expect(t.app.state).toEqual({ name: "home", cap: CAP });
     t.last().end("open", { type: "opened", address: ADDRESS });
     await settle();
     t.last().tokens("a", { type: "paused", tokens: 1 });
     await retry;
-    expect(t.clients).toHaveLength(2);
     expect(t.app.state).toMatchObject({ name: "stopped", page: page(1, 1, "a", 1) });
   });
 
