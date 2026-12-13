@@ -30,6 +30,9 @@ let pending: State | undefined;
 /** The address of the document last shown, to tell a newly opened one. */
 let shown: string | undefined;
 const app = new App(load, EngineClient.spawn, (state) => {
+  // The raw error, for a report: the error popup shows only its name for it.
+  const error = state.name === "error" ? state.error : "failure" in state ? state.failure?.error : undefined;
+  if (error) console.error(`${error.name}: ${error.message}`);
   // A document opened by the reader gets a history entry; one opened from the URL is in it already.
   if (state.name === "home") shown = undefined;
   else if ("page" in state && state.page.address !== shown) {

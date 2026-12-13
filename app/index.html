@@ -58,6 +58,10 @@ FIND finds the address of a text you type.</span>
 <div class="crt-keys" id="keys"></div>
 <div class="crt-touch" id="touch"></div>
 <!-- Over the screen, below the address; help last, so it's over the self-test's panel. -->
+<div class="crt-panel crt-alert" id="failed" role="alertdialog" aria-labelledby="failed-title" hidden><span class="ttl" id="failed-title">ERROR</span><span id="failed-action"></span>
+<span class="dim">DETAIL  </span><span id="failed-code"></span>
+
+<button class="crt-key" id="failed-retry"><span class="only-d"><span class="inv">ENTER</span> </span><span class="only-m inv">RETRY</span><span class="only-d">RETRY</span></button><span id="failed-restart" hidden><span class="dim">RESTARTING </span><span class="crt-meter only-d" id="failed-meter"></span><span class="crt-meter only-m" id="failed-meter-m"></span></span></div>
 <div class="crt-panel" id="selftest" hidden><span class="ttl">SELF-TEST</span>  <span class="dim"><span class="only-d">ESC CLOSES</span><span class="only-m">TAP TO CLOSE</span></span>
 <span id="selftest-body"></span></div>
 <div class="crt-panel" id="help" hidden><span class="ttl">HELP</span>  <span class="dim"><span class="only-d">ESC CLOSES</span><span class="only-m">TAP TO CLOSE</span></span>

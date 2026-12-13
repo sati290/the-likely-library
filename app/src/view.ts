@@ -1,12 +1,12 @@
 // The app's view: index.html's screen (docs/ui/README.md#the-screen) per state of ./app.ts, its
 // text from ./boot.ts and ./screen.ts. Help, and find's box before a find, are the view's own: they
 // change nothing in the engine, so a page being retrieved goes on under them.
-import { isPanel, type App, type Load, type State } from "./app";
+import { isPanel, stopped, type App, type Load, type State } from "./app";
 import { failure, megabytes, meter } from "./boot";
 import { command, scroll, type Scroll } from "./keys";
 import { autoSize } from "./layout";
 import { scrollbar } from "./scroll";
-import { ending, finding, KEYS, keys, selfTest, shade, showsFind, status, touch, TOUCH, type Key, type Overlay } from "./screen";
+import { ending, failedAction, failureCode, finding, KEYS, keys, selfTest, shade, showsFind, status, touch, TOUCH, type Key, type Overlay } from "./screen";
 
 /** The element `id` of `doc`. */
 const elementOf = (doc: Document) => <T extends HTMLElement>(id: string) => doc.getElementById(id) as T;
@@ -88,6 +88,8 @@ export class View {
     this.#state = state;
     // Find's box closes when find does.
     if (previous?.name === "find" && state.name !== "find") this.overlay.finder = false;
+    // Nothing but the error popup's retry is open to the reader.
+    if (stopped(state)) this.overlay.help = false;
     // And with find off: a find that went off may never have been drawn.
     if ("findOff" in state && state.findOff) this.overlay.finder = false;
     const { overlay } = this;
@@ -120,6 +122,23 @@ export class View {
     this.#text("cap", state.cap.toLocaleString("en"));
     byId("help").hidden = !overlay.help;
     byId("selftest").hidden = state.name !== "selftest";
+    const popup = state.failure;
+    byId("failed").hidden = !popup;
+    if (popup) {
+      this.#text("failed-action", failedAction(popup));
+      this.#text("failed-code", failureCode(popup.error));
+      const { restart } = popup;
+      // The retry, until it's pressed; then its load.
+      byId("failed-retry").hidden = !!restart;
+      byId("failed-restart").hidden = !restart;
+      if (restart) {
+        // Shorter on phones, so it fits beside RESTARTING on the narrowest.
+        this.#text("failed-meter", meter(restart.done, restart.total, 16));
+        this.#text("failed-meter-m", meter(restart.done, restart.total, 10));
+      }
+      // Enter retries.
+      else if (!previous || !stopped(previous)) byId("failed-retry").focus();
+    }
     // The self-test's panel is over what was shown: the document area stays as it was.
     if (state.name !== "selftest") {
       for (const [box, field, shown] of [["address-box", "address", !finder], ["find-box", "find-text", finder]] as const) {
@@ -266,9 +285,11 @@ export function controls(doc: Document, app: App, view: View): void {
       overlay.finder = false;
       void app.selfTest();
     },
+    retry: () => void app.retry(),
   };
-  /** Runs `action`: any but help closes help. */
+  /** Runs `action`: any but help closes help. Under the error popup, only its retry runs. */
   const run = (action: keyof typeof actions) => {
+    if (stopped(app.state) && action !== "retry") return;
     if (action !== "help" && overlay.help) {
       overlay.help = false;
       redraw();
@@ -287,6 +308,7 @@ export function controls(doc: Document, app: App, view: View): void {
   });
   byId("menu").addEventListener("click", () => run("help"));
   byId("retry").addEventListener("click", () => void app.load());
+  byId("failed-retry").addEventListener("click", () => run("retry"));
   byId("selftest-run").addEventListener("click", () => run("selftest"));
   // A tap on a panel closes it, but not on a button or link in it.
   byId("help").addEventListener("click", (event) => !(event.target as Element).closest("button, a") && run("help"));
@@ -296,6 +318,8 @@ export function controls(doc: Document, app: App, view: View): void {
     const a = (event.target as Element).closest<HTMLAnchorElement>("a[data-open]");
     if (!a || event.ctrlKey || event.metaKey || event.shiftKey) return;
     event.preventDefault();
+    // Under the error popup, only its retry runs.
+    if (stopped(app.state)) return;
     overlay.finder = false;
     void app.open(a.dataset.open!);
   });
@@ -315,6 +339,14 @@ export function controls(doc: Document, app: App, view: View): void {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const typing = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement;
     const state = app.state;
+    // Under the error popup, only Enter does anything: it retries.
+    if (stopped(state)) {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        run("retry");
+      }
+      return;
+    }
     const name = showsFind(state, overlay) ? "find" : state.name;
     const action = command(event.key, name, typing, overlay.help);
     if (!action) {

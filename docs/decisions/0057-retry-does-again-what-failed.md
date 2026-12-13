@@ -1,6 +1,6 @@
 # 0057. The error screen's retry does again what failed
 
-Status: accepted (2026-12-11) · Topic: hosting · Supersedes: — · Superseded by: —
+Status: superseded by [0064](0064-error-popup-after-the-load.md) · Topic: hosting · Supersedes: — · Superseded by: [0064](0064-error-popup-after-the-load.md)
 
 **Decision:** when a job fails in a way that kills the worker (a `Trap`, or the worker gone), the
 app goes to the error screen, whose retry loads in a new worker

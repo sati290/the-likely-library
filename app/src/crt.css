@@ -151,6 +151,12 @@ html:has(> .crt), .crt { margin: 0; height: 100%; }
 .crt-panel > .ttl { display: inline-block; margin-bottom: calc(var(--row) * .5); background: var(--fg); color: var(--bg);
                     text-shadow: none; padding: 0 1ch; }
 .crt-panel .k { display: inline-block; min-width: 13ch; }
+/* the error popup: a small panel in the middle of the screen, over everything; only its retry works */
+.crt-panel.crt-alert, .crt-mobile .crt-panel.crt-alert { z-index: 2; inset: auto; top: 45%; left: 50%; translate: -50% -50%;
+  width: max-content; max-width: calc(100% - 4ch); padding: var(--row) 4ch; overflow: visible; }
+/* its title on the top border, as a box's (.crt-box > .ttl) */
+.crt-panel.crt-alert > .ttl { position: absolute; top: calc(var(--row) * -.5); left: 1.5ch; margin: 0; padding: 0 1ch;
+  background: var(--bg); color: var(--fg); text-shadow: inherit; line-height: var(--row); }
 
 /* boot screen: while the model loads (or fails to), it replaces the whole UI.
    Set .crt-boot on the root; .crt-boot-screen is the first child of .crt-tty. */

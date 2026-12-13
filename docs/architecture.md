@@ -56,7 +56,7 @@ flowchart LR
   ([0051](decisions/0051-worker-protocol.md)). Only a find short of memory leaves a worker usable
   after a failure; otherwise a new worker does again what failed
   ([0052](decisions/0052-only-find-slot-fallible.md),
-  [0057](decisions/0057-retry-does-again-what-failed.md)).
+  [0064](decisions/0064-error-popup-after-the-load.md)).
 - **URL:** `#e=<edition>&a=<address>`, in the fragment
   ([0058](decisions/0058-url-fragment-edition-address.md)).
 - **Edition record** (`editions/<edition>.toml`): what an edition's weights are built from, their

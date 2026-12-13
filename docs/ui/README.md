@@ -135,6 +135,7 @@ Each one is in `reference.html#state=<name>`, and in `snaps/state-<name>.png`.
 | `find` | Find box in the address box's place; the text, and its address as a link | Found, tokens, length | FIND lit; FIND again or ESC goes back |
 | `help` | Panel over the page: one-paragraph idea, the keys, `T SELF-TEST` | (unchanged) | HELP lit; ESC, F1 (or a tap) closes; T runs the self-test |
 | `selftest` | Panel: pass/fail for round trip and shortest address, address, bits, fingerprint, edition, the commit built (6 characters, and its branch unless it's main) | `SELF-TEST` | ESC (or a tap) closes |
+| `failed` | Popup over any state above, as it was: `ERROR` on its border, `COULD NOT <action>`, `DETAIL` and the error's name, RETRY; once pressed, `RESTARTING` and a meter (`#state=restarting`) | `ERROR` | all off; ENTER or RETRY retries, nothing dismisses it |
 | `error` | **Full screen** (boot screen): what failed, the raw error, what to do | (none) | (none) |
 
 The self-test is reached from help: `T`, or its line there, which is a button.
@@ -143,10 +144,18 @@ The self-test is reached from help: `T`, or its line there, which is a button.
 header, address, status line and keys are gone, and the bands are hidden (they keep their space, so
 nothing jumps when the UI appears). Set `.crt-boot` on the root; the boot screen is the
 `.crt-boot-screen` element at the top of `.crt-tty`. It reads like a terminal starting up: the
-title, the edition's parts, a meter, a blinking cursor. Errors here are load errors, and failures
-that stop the engine while reading, whose retry does again what failed
-([0057](../decisions/0057-retry-does-again-what-failed.md)); errors the engine survives (a malformed
-address, a text find can't take) would show in the normal UI, which isn't designed yet.
+title, the edition's parts, a meter, a blinking cursor. Errors here are load errors, a retry's load
+included, whose retry then does again what failed. Errors the engine survives (a malformed
+address, a text find can't take) take the status line, in inverse video.
+
+**Error popup (`failed`).** When the engine stops after the load, a small panel (`.crt-panel.crt-alert`)
+goes in the middle of the screen, over the state shown, which stays: `ERROR` on its border, `COULD NOT RETRIEVE PAGE 3` (or
+`OPEN THE ADDRESS`, `OPEN A RANDOM ADDRESS`, `FIND THE TEXT`, `RUN THE SELF-TEST`), `DETAIL` and the error's
+name in the screen's voice (`ENGINE PANIC`, `STACK OVERFLOW`, `MEMORY FAULT`, `ENGINE FAULT`,
+`COMMUNICATION ERROR`, `PROTOCOL ERROR`, `MEMORY ERROR`; the raw error goes to the console) and RETRY. Retry
+restarts the engine, RETRY giving way to `RESTARTING` and the load's meter, the popup staying up;
+then it closes and the action shows its progress as if it hadn't failed
+([0064](../decisions/0064-error-popup-after-the-load.md)).
 
 ## Not designed yet
 

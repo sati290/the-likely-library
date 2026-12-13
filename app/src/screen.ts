@@ -1,7 +1,7 @@
 // The reading screen's text (docs/ui/README.md#states), apart from the DOM: the status line, the
 // keys on and off, the document area's endings, find's and the self-test's text, as HTML that
 // ./view.ts puts in place. `only-d` and `only-m` are the desktop and mobile wordings (crt.css).
-import { PAGE, SAMPLE, type State } from "./app";
+import { PAGE, SAMPLE, stopped, type Failure, type State, type Stopped } from "./app";
 import { meter } from "./boot";
 import { hex8 } from "./engine/protocol";
 import { format } from "./url";
@@ -39,6 +39,8 @@ export const showsFind = (state: State, { finder }: Overlay): boolean =>
 export function keys(state: State, overlay: Overlay): { off: Key[]; hot?: Key } {
   const hot = overlay.help ? "help" : undefined;
   if (state.name === "loading" || state.name === "error") return { off: [] };
+  // The error popup: only its retry.
+  if (stopped(state)) return { off: KEYS.map(([id]) => id) };
   // `state.name` again: TypeScript narrows on it.
   if (state.name === "find" || showsFind(state, overlay))
     return { off: ["prev", "next", ...(state.name === "find" && state.finding ? [] : ["stop" as const])], hot: hot ?? "find" };
@@ -61,7 +63,7 @@ export function touch(state: State, overlay: Overlay, { off, hot } = keys(state,
   const slot = showsFind(state, overlay) ? "back" : state.name === "retrieving" ? "stop" : "random";
   return TOUCH.map((key, i) => {
     const action = i === 1 ? slot : key;
-    if (action === "back") return { action, name: "BACK", label: "BACK", off: false, hot: false };
+    if (action === "back") return { action, name: "BACK", label: "BACK", off: stopped(state), hot: false };
     const name = LABELS[action];
     return { action, name, label: GLYPHS[action] ?? name, off: off.includes(action), hot: hot === action };
   });
@@ -102,6 +104,7 @@ const meters = (done: number, total: number, desktop: number, mobile: number) =>
  * couldn't be done) takes the whole line. `rate` is the tokens a second while retrieving. */
 export function status(state: State, overlay: Overlay, rate?: number): string[] {
   if (state.name === "loading" || state.name === "error") return [];
+  if (state.failure) return [`<span class="err">ERROR</span>`];
   if (state.notice) return [`<span class="err" id="notice" title="${esc(state.notice)}">${esc(state.notice)}</span>`];
   if (state.name === "find") {
     const { found } = state;
@@ -144,7 +147,8 @@ export function ending(state: State, edition: string): string {
   const fingerprint = (f: number) => dim(`Fingerprint ${hex8(f)}.`);
   switch (state.name) {
     case "retrieving":
-      return `<span class="crt-cur"></span>`;
+      // Not under the error popup: the engine has stopped.
+      return stopped(state) ? "" : `<span class="crt-cur"></span>`;
     case "stopped":
       return `\n\n<span class="crt-rule">STOPPED · → TO CARRY ON</span>`;
     case "end":
@@ -166,7 +170,7 @@ export function finding(state: State, edition: string): string {
   const keys = `${d("F2 opens it; F4 or ESC goes back.")}${m("OPEN opens it; BACK goes back.")}`;
   if (state.name !== "find" || (!state.finding && !state.found))
     return dim(`Type any text in the box above, and ENTER finds its address.\n${d("F4 or ESC goes back.")}${m("BACK goes back.")}`);
-  if (state.finding) return `${dim("FINDING")}\n\n${esc(state.text)}<span class="crt-cur"></span>`;
+  if (state.finding) return `${dim("FINDING")}\n\n${esc(state.text)}${stopped(state) ? "" : `<span class="crt-cur"></span>`}`;
   const found = state.found!;
   const dropped = found.dropped ? " Some bytes it can't hold were dropped." : "";
   return `${dim("FOUND")}
@@ -203,4 +207,43 @@ export function selfTest(state: Extract<State, { name: "selftest" }>, edition: s
         : dim("Run it in another browser: the fingerprint must match."),
   ];
   return lines.join("\n");
+}
+
+/** What the error popup says was being done (docs/ui/README.md#states). */
+export function failedAction(failure: Stopped): string {
+  switch (failure.action) {
+    case "open":
+      return "COULD NOT OPEN THE ADDRESS";
+    case "random":
+      return "COULD NOT OPEN A RANDOM ADDRESS";
+    case "retrieve":
+      return `COULD NOT RETRIEVE PAGE ${failure.number}`;
+    case "find":
+      return "COULD NOT FIND THE TEXT";
+    case "selftest":
+      return "COULD NOT RUN THE SELF-TEST";
+  }
+}
+
+/** Names for failures after the load, by the worker protocol's error name; a trap is named by its
+ * message. The load's own failures are the boot screen's (./boot.ts). */
+const CODES: Record<string, string> = {
+  Worker: "COMMUNICATION ERROR",
+  State: "PROTOCOL ERROR",
+  Memory: "MEMORY ERROR",
+};
+
+/** The error popup's name for a failure: in the screen's voice, but one per cause, so a report
+ * says which it was. The raw error is in the console (main.ts). */
+export function failureCode({ name, message }: Failure): string {
+  if (name === "Trap") {
+    // A stack overflow (Firefox's says recursion): not every RangeError is one (serve.ts).
+    if (/Maximum call stack|too much recursion/i.test(message)) return "STACK OVERFLOW";
+    // A Rust panic, which aborts.
+    if (/unreachable/i.test(message)) return "ENGINE PANIC";
+    if (/out of bounds/i.test(message)) return "MEMORY FAULT";
+    return "ENGINE FAULT";
+  }
+  if (Object.hasOwn(CODES, name)) return CODES[name];
+  return `${name.replace(/Error$/, "").toUpperCase() || "UNKNOWN"} ERROR`;
 }

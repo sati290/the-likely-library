@@ -22,9 +22,8 @@ the bare app's state machine, which stays as it is.
   bands have content.
 - [x] Scrolling by whole rows, with a TUI scrollbar in the document area and the boxes
   ([0063](../decisions/0063-scroll-by-rows-with-a-tui-scrollbar.md)).
-- [ ] Error state inside the normal UI (a decode failing after load): needs a small design pass.
-  Until then, what couldn't be done (a malformed address, a text find can't take) takes the
-  status line, in inverse video.
+- [x] Error popup inside the normal UI (the engine stopping after the load)
+  ([0064](../decisions/0064-error-popup-after-the-load.md)).
 - [ ] Unsupported-edition warning: needs a small design pass (likely the status line or a line
   above the page).
 - [ ] Find and the address box, from play-testing: on phones FIND is clearly lit while find mode
