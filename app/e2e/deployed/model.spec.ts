@@ -64,9 +64,13 @@ test("reads on the real model: load, find, self-test, the URL", async ({ page, c
   await expect(page.locator("#ending")).toHaveText(/END OF TEXT/, { timeout: LOAD });
   await expect(page.locator("#text")).toHaveText(TEXT);
 
-  // A link for another edition goes home, told why.
+  // A link for another edition goes home, warned why, and the warning stays through help.
   const other = await context.newPage();
   await other.goto("/" + format("v0", address));
   await expect(other.locator("#home")).toBeVisible({ timeout: LOAD });
-  await expect(other.locator("#notice")).toHaveText(new RegExp(`edition v0; this site serves ${edition.name}`));
+  const warning = `EDITION V0. THIS SITE HAS ${edition.name.toUpperCase()},`;
+  await expect(other.locator("#warning")).toContainText(warning);
+  await other.keyboard.press("F1");
+  await other.keyboard.press("Escape");
+  await expect(other.locator("#warning")).toContainText(warning);
 });

@@ -6,7 +6,7 @@ import { failure, megabytes, meter } from "./boot";
 import { command, scroll, type Scroll } from "./keys";
 import { autoSize } from "./layout";
 import { scrollbar } from "./scroll";
-import { ending, failedAction, failureCode, finding, KEYS, keys, selfTest, shade, showsFind, status, touch, TOUCH, type Key, type Overlay } from "./screen";
+import { ending, failedAction, failureCode, finding, KEYS, keys, selfTest, shade, showsFind, status, touch, TOUCH, warning, type Key, type Overlay } from "./screen";
 
 /** The element `id` of `doc`. */
 const elementOf = (doc: Document) => <T extends HTMLElement>(id: string) => doc.getElementById(id) as T;
@@ -88,6 +88,9 @@ export class View {
     this.#state = state;
     // Find's box closes when find does.
     if (previous?.name === "find" && state.name !== "find") this.overlay.finder = false;
+    // And for a new link this edition can't open, so home's warning shows.
+    const foreign = (s?: State) => (s && "foreign" in s ? s.foreign : undefined);
+    if (foreign(state) && foreign(state) !== foreign(previous)) this.overlay.finder = false;
     // Nothing but the error popup's retry is open to the reader.
     if (stopped(state)) this.overlay.help = false;
     // And with find off: a find that went off may never have been drawn.
@@ -152,6 +155,7 @@ export class View {
       byId("home").hidden = finder || state.name !== "home";
       byId("reader").hidden = finder || state.name === "home";
       byId("finder").hidden = !finder;
+      this.#html("warning", warning(state, this.#edition));
     }
     if (finder) this.#html("finder", finding(state, this.#edition));
     if (state.name === "find") {

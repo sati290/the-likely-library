@@ -508,14 +508,41 @@ describe("App: links", () => {
     expect(t.app.state).toMatchObject({ name: "stopped", page: { address: "other" } });
   });
 
-  it("closes the document, stopping its retrieval, and goes home told why", async () => {
+  it("closes the document, stopping its retrieval, and goes home with the link it can't open", async () => {
     const t = await reading();
     void t.app.next();
-    t.app.close("why");
+    t.app.close({ edition: "v0" });
     await settle();
-    expect(t.app.state).toEqual({ name: "home", cap: CAP, notice: "why" });
+    expect(t.app.state).toEqual({ name: "home", cap: CAP, foreign: { edition: "v0" } });
     await t.app.next();
     expect(t.last().jobs).toEqual([]);
+  });
+
+  it("keeps the link it can't open until a document opens, or another link goes home", async () => {
+    const t = await reading();
+    t.app.close({});
+    await settle();
+    t.app.close({ edition: "v0" });
+    await settle();
+    expect(t.app.state).toMatchObject({ foreign: { edition: "v0" } });
+    void t.app.open("other");
+    await settle();
+    t.last().end("open", { type: "opened", address: "other" });
+    await settle();
+    t.app.close();
+    await settle();
+    expect(t.app.state).toEqual({ name: "home", cap: CAP });
+  });
+
+  it("drops the link it can't open once another link is followed, even one that doesn't open", async () => {
+    const t = await reading();
+    t.app.close({ edition: "v0" });
+    await settle();
+    void t.app.open("bad", true);
+    await settle();
+    t.last().fail("open", "Address");
+    await settle();
+    expect(t.app.state).toEqual({ name: "home", cap: CAP, notice: "Address failed" });
   });
 
   it("closed during the load, drops the open that was waiting", async () => {
@@ -529,13 +556,13 @@ describe("App: links", () => {
     expect(t.last().jobs).toEqual([]);
   });
 
-  it("closed during the load with a notice, goes home told it once loaded", async () => {
+  it("closed during the load by a link it can't open, goes home with it once loaded", async () => {
     const t = app();
     const loading = t.app.load();
-    t.app.close("why");
+    t.app.close({});
     t.last().end("load", { type: "loaded", sha256: LOAD.gguf, cap: CAP });
     await loading;
-    expect(t.app.state).toEqual({ name: "home", cap: CAP, notice: "why" });
+    expect(t.app.state).toEqual({ name: "home", cap: CAP, foreign: {} });
   });
 });
 

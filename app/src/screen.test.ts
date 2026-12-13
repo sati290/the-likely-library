@@ -1,7 +1,7 @@
 // The reading screen's text (./screen.ts).
 import { describe, expect, it } from "vitest";
 import { PAGE, SAMPLE, type Page, type State, type Stopped } from "./app";
-import { ending, failedAction, failureCode, finding, keys, KEYS, link, selfTest, shade, status, touch } from "./screen";
+import { ending, failedAction, failureCode, finding, keys, KEYS, link, selfTest, shade, status, touch, warning } from "./screen";
 
 const page = (n: number, pages: number, tokens: number, ended = false): Page => ({
   address: "a<b",
@@ -97,6 +97,14 @@ describe("status", () => {
 });
 
 describe("the document area", () => {
+  it("warns at home of a link this site can't open, escaped", () => {
+    expect(warning({ name: "home", ...shell }, "v1")).toBe("");
+    expect(warning({ name: "home", foreign: { edition: "v<0" }, ...shell }, "v1")).toBe(
+      `<span class="inv">WARNING</span> THAT LINK IS FOR EDITION V&lt;0. THIS SITE HAS V1, WHERE ITS ADDRESS IS ANOTHER DOCUMENT.\n\n`,
+    );
+    expect(warning({ name: "home", foreign: {}, ...shell }, "v1")).toMatch(/NAMES NO EDITION\. THIS SITE HAS V1\./);
+  });
+
   it("links an address to open it, escaped", () => {
     expect(link("v1", "a<b")).toBe(`<a href="#e=v1&amp;a=a%3Cb" data-open="a&lt;b">0.a&lt;b</a>`);
   });

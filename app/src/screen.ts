@@ -96,6 +96,7 @@ const b = (value: string | number) => `<b>${value}</b>`;
 const d = (html: string) => `<span class="only-d">${html}</span>`;
 const m = (html: string) => `<span class="only-m">${html}</span>`;
 const dim = (html: string) => `<span class="dim">${html}</span>`;
+const inv = (html: string) => `<span class="inv">${html}</span>`;
 /** A meter `desktop` columns wide on desktop, `mobile` on phones. */
 const meters = (done: number, total: number, desktop: number, mobile: number) =>
   `<span class="crt-meter only-d">${meter(done, total, desktop)}</span><span class="crt-meter only-m">${meter(done, total, mobile)}</span>`;
@@ -165,6 +166,15 @@ ${fingerprint(state.fingerprint)}`;
   }
 }
 
+/** Home's warning, above its text, after a link this site can't open; empty otherwise. */
+export function warning(state: State, edition: string): string {
+  if (state.name !== "home" || !state.foreign) return "";
+  const why = state.foreign.edition
+    ? `THAT LINK IS FOR EDITION ${state.foreign.edition}. THIS SITE HAS ${edition}, WHERE ITS ADDRESS IS ANOTHER DOCUMENT.`
+    : `THAT LINK NAMES NO EDITION. THIS SITE HAS ${edition}.`;
+  return `${inv("WARNING")} ${esc(why.toUpperCase())}\n\n`;
+}
+
 /** Find's document area: what to do, or the text and its address once found. */
 export function finding(state: State, edition: string): string {
   const keys = `${d("F2 opens it; F4 or ESC goes back.")}${m("OPEN opens it; BACK goes back.")}`;
@@ -187,7 +197,7 @@ ${dim(`${found.address.length} characters, ${found.tokens} tokens.${dropped} ${k
 /** The self-test panel's body, below its title. */
 export function selfTest(state: Extract<State, { name: "selftest" }>, edition: string, commit: string): string {
   const { result } = state;
-  const verdict = (pass?: boolean) => (pass === undefined ? dim(state.running ? "RUNNING" : "—") : `<span class="inv">${pass ? "PASS" : "FAIL"}</span>`);
+  const verdict = (pass?: boolean) => (pass === undefined ? dim(state.running ? "RUNNING" : "—") : inv(pass ? "PASS" : "FAIL"));
   const roundTrip = result && result.text === SAMPLE;
   const lines = [
     `ROUND TRIP        ${verdict(roundTrip)}`,

@@ -3,6 +3,7 @@
 // stays (docs/decisions/0045-app-typescript-vite.md).
 import type { EngineClient } from "./engine/client";
 import { errorOf, type Job, type Outcome } from "./engine/protocol";
+import type { Foreign } from "./url";
 
 /** What the app needs of the worker. */
 export type Client = Pick<EngineClient, "load" | "open" | "random" | "next" | "find" | "stop" | "terminate">;
@@ -18,9 +19,10 @@ export const SAMPLE =
   "The library is composed of an indefinite number of rooms, and every book in it is a sentence someone might have written.";
 
 /** What every state after the load has: the cap in tokens, a message about the last thing asked
- * that couldn't be done, why find is off for the session, if it is, and the error popup's failure,
- * if the engine has stopped. */
-export type Shell = { cap: number; notice?: string; findOff?: string; failure?: Stopped };
+ * that couldn't be done, why find is off for the session, if it is, the error popup's failure, if
+ * the engine has stopped, and the link followed that this edition can't open, until a document
+ * opens (home's warning). */
+export type Shell = { cap: number; notice?: string; findOff?: string; failure?: Stopped; foreign?: Foreign };
 
 /** A failure, as the worker protocol names it. */
 export type Failure = Omit<Extract<Outcome, { type: "failed" }>, "type">;
@@ -119,6 +121,8 @@ export class App {
   /** What runs once loaded, the latest asked for: the retry of what failed (unless it was the
    * load), or a link followed before the load ended. */
   #redo: (() => Promise<void>) | undefined;
+  /** The link followed that this edition can't open, until a document opens. */
+  #foreign: Foreign | undefined;
   readonly #load: Load;
   readonly #spawn: () => Client;
   readonly #onChange: (state: State) => void;
@@ -213,7 +217,7 @@ export class App {
   }
 
   #shell(notice?: string): Shell {
-    return { cap: this.#cap, findOff: this.#findOff, ...(notice && { notice }) };
+    return { cap: this.#cap, findOff: this.#findOff, ...(notice && { notice }), ...(this.#foreign && { foreign: this.#foreign }) };
   }
 
   /** A new action on the loaded worker, the running one stopped; undefined before a load, and once
@@ -249,8 +253,9 @@ export class App {
   }
 
   /** Opens the document at `address`, and retrieves its first page. A malformed address leaves the
-   * reader where they were, told why. */
-  open(address: string): Promise<void> {
+   * reader where they were, told why. `link`, a link followed: home's warning of the last one goes. */
+  open(address: string, link = false): Promise<void> {
+    if (link) this.#foreign = undefined;
     return this.#open("open", (client) => client.open(address));
   }
 
@@ -291,6 +296,7 @@ export class App {
       if (doc) doc.open = wasOpen;
       return this.#set(this.#reading());
     }
+    this.#foreign = undefined;
     this.#doc = { address: opened.address, pages: [], page: 1, tokens: 0, bits: 0, open: true, utf8: new TextDecoder() };
     await this.#retrieve(1, action);
   }
@@ -408,14 +414,15 @@ export class App {
     state({ finding: false, found });
   }
 
-  /** Closes the open document, stopping what's running, and goes home, told `notice` if given: a
-   * link with no address, or one this edition can't open. Before the load ends, that's what it
-   * does once loaded, instead of what was waiting. */
-  close(notice?: string): void {
+  /** Closes the open document, stopping what's running, and goes home: a link with no address, or
+   * `foreign`, one this edition can't open, which home warns of. Before the load ends, that's what
+   * it does once loaded, instead of what was waiting. */
+  close(foreign?: Foreign): void {
     this.#doc = undefined;
-    const home = async () => this.#set(this.#reading(notice));
+    this.#foreign = foreign;
+    const home = async () => this.#set(this.#reading());
     if (this.#start()) void home();
-    else this.#redo = notice ? home : undefined;
+    else this.#redo = foreign ? home : undefined;
   }
 
   /** A failure in a job that used find's slot: out of memory, find is off for the session; a text
