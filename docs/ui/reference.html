@@ -254,8 +254,7 @@ SHORTEST ADDRESS  <span class="inv">PASS</span>
       ? `<span class="dim">RESTARTING </span><span class="crt-meter only-d">${meter(.4, 16)}</span><span class="crt-meter only-m">${meter(.4, 10)}</span>`
       : `<button class="crt-key"><span class="only-d"><span class="inv">ENTER</span> </span><span class="only-m inv">RETRY</span><span class="only-d">RETRY</span></button>`;
     document.querySelector('.crt-tty').insertAdjacentHTML('beforeend', `<div class="crt-panel crt-alert"><span class="ttl">ERROR</span>COULD NOT RETRIEVE PAGE 1
-
-<span class="dim">ERROR  </span>ENGINE PANIC
+<span class="dim">DETAIL  </span>ENGINE PANIC
 
 ${last}</div>`);
     stat('<span class="err">ERROR</span>');
