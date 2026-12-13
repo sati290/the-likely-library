@@ -94,7 +94,7 @@ type Doc = {
   /** The bits of the tokens shown. */
   bits: number;
   /** Whether the current worker has the document open at `tokens`: not after a retry in a new
-   * worker, which decodes them again, unshown, first (docs/decisions/0057-retry-does-again-what-failed.md). */
+   * worker, which decodes them again, unshown, first (docs/decisions/0064-error-popup-after-the-load.md). */
   open: boolean;
   utf8: TextDecoder;
   ended?: { end: "eot" | "cap"; shortest: string; fingerprint: number };
@@ -309,9 +309,10 @@ export class App {
     this.#set(this.#reading());
   }
 
-  /** Stops what's running: a page being retrieved stays as far as it got; a find, where it was. */
+  /** Stops what's running: a page being retrieved stays as far as it got; a find, where it was.
+   * Not a load: the error popup's retry loads under the state shown, its STOP still on. */
   stop(): void {
-    this.#client?.stop();
+    if (this.#loaded) this.#client?.stop();
   }
 
   /** Retrieves page `n` of the open document, the last one or the one after it, its tokens shown

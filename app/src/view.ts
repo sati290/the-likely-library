@@ -309,6 +309,8 @@ export function controls(doc: Document, app: App, view: View): void {
     const a = (event.target as Element).closest<HTMLAnchorElement>("a[data-open]");
     if (!a || event.ctrlKey || event.metaKey || event.shiftKey) return;
     event.preventDefault();
+    // Under the error popup, only its retry runs.
+    if (stopped(app.state)) return;
     overlay.finder = false;
     void app.open(a.dataset.open!);
   });

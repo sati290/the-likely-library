@@ -63,7 +63,7 @@ export function touch(state: State, overlay: Overlay, { off, hot } = keys(state,
   const slot = showsFind(state, overlay) ? "back" : state.name === "retrieving" ? "stop" : "random";
   return TOUCH.map((key, i) => {
     const action = i === 1 ? slot : key;
-    if (action === "back") return { action, name: "BACK", label: "BACK", off: false, hot: false };
+    if (action === "back") return { action, name: "BACK", label: "BACK", off: stopped(state), hot: false };
     const name = LABELS[action];
     return { action, name, label: GLYPHS[action] ?? name, off: off.includes(action), hot: hot === action };
   });
@@ -147,7 +147,8 @@ export function ending(state: State, edition: string): string {
   const fingerprint = (f: number) => dim(`Fingerprint ${hex8(f)}.`);
   switch (state.name) {
     case "retrieving":
-      return `<span class="crt-cur"></span>`;
+      // Not under the error popup: the engine has stopped.
+      return stopped(state) ? "" : `<span class="crt-cur"></span>`;
     case "stopped":
       return `\n\n<span class="crt-rule">STOPPED · → TO CARRY ON</span>`;
     case "end":
@@ -169,7 +170,7 @@ export function finding(state: State, edition: string): string {
   const keys = `${d("F2 opens it; F4 or ESC goes back.")}${m("OPEN opens it; BACK goes back.")}`;
   if (state.name !== "find" || (!state.finding && !state.found))
     return dim(`Type any text in the box above, and ENTER finds its address.\n${d("F4 or ESC goes back.")}${m("BACK goes back.")}`);
-  if (state.finding) return `${dim("FINDING")}\n\n${esc(state.text)}<span class="crt-cur"></span>`;
+  if (state.finding) return `${dim("FINDING")}\n\n${esc(state.text)}${stopped(state) ? "" : `<span class="crt-cur"></span>`}`;
   const found = state.found!;
   const dropped = found.dropped ? " Some bytes it can't hold were dropped." : "";
   return `${dim("FOUND")}
@@ -236,8 +237,8 @@ const CODES: Record<string, string> = {
  * says which it was. The raw error is in the console (main.ts). */
 export function failureCode({ name, message }: Failure): string {
   if (name === "Trap") {
-    // A stack overflow: a RangeError, or Firefox's InternalError (serve.ts).
-    if (/RangeError|InternalError/.test(message)) return "STACK OVERFLOW";
+    // A stack overflow (Firefox's says recursion): not every RangeError is one (serve.ts).
+    if (/Maximum call stack|too much recursion/i.test(message)) return "STACK OVERFLOW";
     // A Rust panic, which aborts.
     if (/unreachable/i.test(message)) return "ENGINE PANIC";
     if (/out of bounds/i.test(message)) return "MEMORY FAULT";

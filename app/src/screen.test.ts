@@ -153,6 +153,7 @@ describe("the error popup", () => {
     expect(trap("RuntimeError: memory access out of bounds")).toBe("MEMORY FAULT");
     expect(trap("RuntimeError: Out of bounds memory access")).toBe("MEMORY FAULT");
     expect(trap("RuntimeError: divide by zero")).toBe("ENGINE FAULT");
+    expect(trap("RangeError: WebAssembly.Memory.grow(): Maximum memory size exceeded")).toBe("ENGINE FAULT");
     expect(failureCode({ name: "Worker", message: "" })).toBe("COMMUNICATION ERROR");
     expect(failureCode({ name: "State", message: "" })).toBe("PROTOCOL ERROR");
     expect(failureCode({ name: "Memory", message: "" })).toBe("MEMORY ERROR");
@@ -164,6 +165,10 @@ describe("the error popup", () => {
     const state: State = { name: "retrieving", page: page(2, 2, 300), ...shell, failure: failed("retrieve", 2) };
     expect(keys(state, NONE).off).toEqual(KEYS.map(([id]) => id));
     expect(touch(state, NONE).every((t) => t.off)).toBe(true);
+    // BACK too, over find's box.
+    expect(touch(state, FINDER).every((t) => t.off)).toBe(true);
     expect(plain(status(state, NONE))).toBe("ERROR");
+    // No cursor: nothing is arriving.
+    expect(ending(state, "v1")).not.toContain("crt-cur");
   });
 });

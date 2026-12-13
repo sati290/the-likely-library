@@ -462,6 +462,21 @@ describe("App: links", () => {
     expect(t.app.state).toMatchObject({ name: "stopped", page: { address: ADDRESS } });
   });
 
+  it("doesn't stop the retry's load: STOP is on in the state it shows", async () => {
+    const t = await reading();
+    const next = t.app.next();
+    t.last().fail("next", "Trap");
+    await next;
+    const retry = t.app.retry();
+    t.app.stop();
+    expect(t.last().jobs.map((p) => p.job.type)).toEqual(["load"]);
+    t.last().end("load", { type: "loaded", sha256: LOAD.gguf, cap: CAP });
+    await settle();
+    expect(t.app.state.name).toBe("retrieving");
+    t.app.stop();
+    await retry;
+  });
+
   it("under the error popup, keeps it: a link or a close waits for the retry's load", async () => {
     const t = await reading();
     const next = t.app.next();
