@@ -1,6 +1,6 @@
 // The reading screen's text (./screen.ts).
 import { describe, expect, it } from "vitest";
-import { PAGE, SAMPLE, type Page, type State } from "./app";
+import { PAGE, SAMPLE, type Page, type State, type Stopped } from "./app";
 import { ending, failedAction, failureCode, finding, keys, KEYS, link, selfTest, shade, status, touch } from "./screen";
 
 const page = (n: number, pages: number, tokens: number, ended = false): Page => ({
@@ -133,13 +133,7 @@ describe("the document area", () => {
 });
 
 describe("the error popup", () => {
-  const failed = (action: Extract<State, { name: "failed" }>["action"], number?: number): Extract<State, { name: "failed" }> => ({
-    name: "failed",
-    action,
-    ...(number && { number }),
-    error: { name: "Trap", message: "" },
-    ...shell,
-  });
+  const failed = (action: Stopped["action"], number?: number): Stopped => ({ action, ...(number && { number }), error: { name: "Trap", message: "" } });
 
   it("says what couldn't be done", () => {
     expect(failedAction(failed("retrieve", 3))).toBe("COULD NOT RETRIEVE PAGE 3");
@@ -167,8 +161,9 @@ describe("the error popup", () => {
   });
 
   it("turns every key off, and the status line says ERROR", () => {
-    expect(keys(failed("open"), NONE).off).toEqual(KEYS.map(([id]) => id));
-    expect(touch(failed("open"), NONE).every((t) => t.off)).toBe(true);
-    expect(plain(status(failed("open"), NONE))).toBe("ERROR");
+    const state: State = { name: "retrieving", page: page(2, 2, 300), ...shell, failure: failed("retrieve", 2) };
+    expect(keys(state, NONE).off).toEqual(KEYS.map(([id]) => id));
+    expect(touch(state, NONE).every((t) => t.off)).toBe(true);
+    expect(plain(status(state, NONE))).toBe("ERROR");
   });
 });

@@ -365,7 +365,8 @@ describe("App: a failure while reading", () => {
     const opening = t.app.open(ADDRESS);
     t.last().fail("open", name);
     await opening;
-    expect(t.app.state).toEqual({ name: "failed", action: "open", error: { name, message: `${name} failed` }, cap: CAP });
+    // Over what was shown.
+    expect(t.app.state).toEqual({ name: "home", cap: CAP, failure: { action: "open", error: { name, message: `${name} failed` } } });
     const retry = t.app.retry();
     // No boot screen: what was shown, the popup gone.
     expect(t.app.state).toEqual({ name: "home", cap: CAP });
@@ -388,11 +389,11 @@ describe("App: a failure while reading", () => {
     const third = t.app.next();
     t.last().fail("next", "Trap");
     await third;
-    expect(t.app.state).toMatchObject({ name: "failed", action: "retrieve", number: 2, error: { name: "Trap" } });
+    expect(t.app.state).toMatchObject({ name: "retrieving", failure: { action: "retrieve", number: 2, error: { name: "Trap" } } });
     // Nothing but the retry: Prev waits, and no job is sent.
     t.app.prev();
     await t.app.next();
-    expect(t.app.state.name).toBe("failed");
+    expect(t.app.state).toMatchObject({ failure: { action: "retrieve" } });
     // A retry whose load fails goes to the error screen, which keeps what to do again.
     let retry = t.app.retry();
     expect(t.app.state).toMatchObject({ name: "retrieving", page: { page: 2, pieces: [{ text: "b", bits: 1 }] } });
@@ -418,7 +419,7 @@ describe("App: a failure while reading", () => {
     const finding = t.app.find("x");
     t.last().fail("find", "Trap");
     await finding;
-    expect(t.app.state).toMatchObject({ name: "failed", action: "find" });
+    expect(t.app.state).toMatchObject({ name: "find", finding: true, failure: { action: "find" } });
     const retry = t.app.retry();
     expect(t.app.state).toMatchObject({ name: "find", text: "x", finding: true });
     t.last().end("load", { type: "loaded", sha256: LOAD.gguf, cap: CAP });
@@ -468,7 +469,7 @@ describe("App: links", () => {
     await next;
     t.app.close();
     void t.app.open("other");
-    expect(t.app.state.name).toBe("failed");
+    expect(t.app.state).toMatchObject({ failure: { action: "retrieve" } });
     expect(t.last().jobs).toEqual([]);
     const retry = t.app.retry();
     t.last().end("load", { type: "loaded", sha256: LOAD.gguf, cap: CAP });
@@ -596,7 +597,7 @@ describe("App: the self-test", () => {
     await settle();
     t.last().fail("open", "Memory");
     await running;
-    expect(t.app.state).toMatchObject({ name: "failed", action: "selftest", error: { name: "Memory" } });
+    expect(t.app.state).toMatchObject({ name: "selftest", running: true, failure: { action: "selftest", error: { name: "Memory" } } });
     expect(t.app.state).toMatchObject({ findOff: undefined });
   });
 
@@ -605,7 +606,7 @@ describe("App: the self-test", () => {
     const { running } = await decoding(t);
     t.last().fail("next", "Trap");
     await running;
-    expect(t.app.state).toMatchObject({ name: "failed", action: "selftest", error: { name: "Trap" } });
+    expect(t.app.state).toMatchObject({ name: "selftest", running: true, failure: { action: "selftest", error: { name: "Trap" } } });
     const retry = t.app.retry();
     expect(t.app.state).toMatchObject({ name: "selftest", running: true });
     t.last().end("load", { type: "loaded", sha256: LOAD.gguf, cap: CAP });

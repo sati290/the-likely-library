@@ -1,7 +1,7 @@
 // The reading screen's text (docs/ui/README.md#states), apart from the DOM: the status line, the
 // keys on and off, the document area's endings, find's and the self-test's text, as HTML that
 // ./view.ts puts in place. `only-d` and `only-m` are the desktop and mobile wordings (crt.css).
-import { PAGE, SAMPLE, type Failure, type State } from "./app";
+import { PAGE, SAMPLE, stopped, type Failure, type State, type Stopped } from "./app";
 import { meter } from "./boot";
 import { hex8 } from "./engine/protocol";
 import { format } from "./url";
@@ -40,7 +40,7 @@ export function keys(state: State, overlay: Overlay): { off: Key[]; hot?: Key } 
   const hot = overlay.help ? "help" : undefined;
   if (state.name === "loading" || state.name === "error") return { off: [] };
   // The error popup: only its retry.
-  if (state.name === "failed") return { off: KEYS.map(([id]) => id) };
+  if (stopped(state)) return { off: KEYS.map(([id]) => id) };
   // `state.name` again: TypeScript narrows on it.
   if (state.name === "find" || showsFind(state, overlay))
     return { off: ["prev", "next", ...(state.name === "find" && state.finding ? [] : ["stop" as const])], hot: hot ?? "find" };
@@ -70,7 +70,7 @@ export function touch(state: State, overlay: Overlay, { off, hot } = keys(state,
 }
 
 /** The keys outside find. */
-function reading(state: Exclude<State, { name: "loading" | "error" | "find" | "failed" }>): { off: Key[]; hot?: Key } {
+function reading(state: Exclude<State, { name: "loading" | "error" | "find" }>): { off: Key[]; hot?: Key } {
   switch (state.name) {
     case "home":
       return { off: ["prev", "next", "stop"] };
@@ -104,7 +104,7 @@ const meters = (done: number, total: number, desktop: number, mobile: number) =>
  * couldn't be done) takes the whole line. `rate` is the tokens a second while retrieving. */
 export function status(state: State, overlay: Overlay, rate?: number): string[] {
   if (state.name === "loading" || state.name === "error") return [];
-  if (state.name === "failed") return [`<span class="err">ERROR</span>`];
+  if (state.failure) return [`<span class="err">ERROR</span>`];
   if (state.notice) return [`<span class="err" id="notice" title="${esc(state.notice)}">${esc(state.notice)}</span>`];
   if (state.name === "find") {
     const { found } = state;
@@ -209,14 +209,14 @@ export function selfTest(state: Extract<State, { name: "selftest" }>, edition: s
 }
 
 /** What the error popup says was being done (docs/ui/README.md#states). */
-export function failedAction(state: Extract<State, { name: "failed" }>): string {
-  switch (state.action) {
+export function failedAction(failure: Stopped): string {
+  switch (failure.action) {
     case "open":
       return "COULD NOT OPEN THE ADDRESS";
     case "random":
       return "COULD NOT OPEN A RANDOM ADDRESS";
     case "retrieve":
-      return `COULD NOT RETRIEVE PAGE ${state.number}`;
+      return `COULD NOT RETRIEVE PAGE ${failure.number}`;
     case "find":
       return "COULD NOT FIND THE TEXT";
     case "selftest":
@@ -224,13 +224,12 @@ export function failedAction(state: Extract<State, { name: "failed" }>): string 
   }
 }
 
-/** Names for failures, by the worker protocol's error name; a trap is named by its message. */
+/** Names for failures after the load, by the worker protocol's error name; a trap is named by its
+ * message. The load's own failures are the boot screen's (./boot.ts). */
 const CODES: Record<string, string> = {
   Worker: "COMMUNICATION ERROR",
   State: "PROTOCOL ERROR",
   Memory: "MEMORY ERROR",
-  Download: "NETWORK ERROR",
-  File: "FILE ERROR",
 };
 
 /** The error popup's name for a failure: in the screen's voice, but one per cause, so a report

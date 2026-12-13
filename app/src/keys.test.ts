@@ -10,13 +10,6 @@ describe("command", () => {
     }
   });
 
-  it("under the error popup, only Enter does anything: it retries", () => {
-    for (const key of ["F1", "F2", "F3", "F4", "Escape", "ArrowRight"]) expect(command(key, "failed", false)).toBeUndefined();
-    expect(command("Enter", "failed", false)).toBe("retry");
-    expect(command("Enter", "page", false)).toBeUndefined();
-    expect(scroll("ArrowDown", "failed", false)).toBeUndefined();
-  });
-
   it("maps the function keys, F4 toggling find", () => {
     expect(command("F2", "page", true)).toBe("open");
     expect(command("F3", "home", true)).toBe("random");
