@@ -1,7 +1,7 @@
 // The reading screen's text (docs/ui/README.md#states), apart from the DOM: the status line, the
 // keys on and off, the document area's endings, find's and the self-test's text, as HTML that
 // ./view.ts puts in place. `only-d` and `only-m` are the desktop and mobile wordings (crt.css).
-import { PAGE, SAMPLE, type State } from "./app";
+import { PAGE, SAMPLE, type Failure, type State } from "./app";
 import { meter } from "./boot";
 import { hex8 } from "./engine/protocol";
 import { format } from "./url";
@@ -39,6 +39,8 @@ export const showsFind = (state: State, { finder }: Overlay): boolean =>
 export function keys(state: State, overlay: Overlay): { off: Key[]; hot?: Key } {
   const hot = overlay.help ? "help" : undefined;
   if (state.name === "loading" || state.name === "error") return { off: [] };
+  // The error popup: only its retry.
+  if (state.name === "failed") return { off: KEYS.map(([id]) => id) };
   // `state.name` again: TypeScript narrows on it.
   if (state.name === "find" || showsFind(state, overlay))
     return { off: ["prev", "next", ...(state.name === "find" && state.finding ? [] : ["stop" as const])], hot: hot ?? "find" };
@@ -68,7 +70,7 @@ export function touch(state: State, overlay: Overlay, { off, hot } = keys(state,
 }
 
 /** The keys outside find. */
-function reading(state: Exclude<State, { name: "loading" | "error" | "find" }>): { off: Key[]; hot?: Key } {
+function reading(state: Exclude<State, { name: "loading" | "error" | "find" | "failed" }>): { off: Key[]; hot?: Key } {
   switch (state.name) {
     case "home":
       return { off: ["prev", "next", "stop"] };
@@ -102,6 +104,7 @@ const meters = (done: number, total: number, desktop: number, mobile: number) =>
  * couldn't be done) takes the whole line. `rate` is the tokens a second while retrieving. */
 export function status(state: State, overlay: Overlay, rate?: number): string[] {
   if (state.name === "loading" || state.name === "error") return [];
+  if (state.name === "failed") return [`<span class="err">ERROR</span>`];
   if (state.notice) return [`<span class="err" id="notice" title="${esc(state.notice)}">${esc(state.notice)}</span>`];
   if (state.name === "find") {
     const { found } = state;
@@ -203,4 +206,44 @@ export function selfTest(state: Extract<State, { name: "selftest" }>, edition: s
         : dim("Run it in another browser: the fingerprint must match."),
   ];
   return lines.join("\n");
+}
+
+/** What the error popup says was being done (docs/ui/README.md#states). */
+export function failedAction(state: Extract<State, { name: "failed" }>): string {
+  switch (state.action) {
+    case "open":
+      return "COULD NOT OPEN THE ADDRESS";
+    case "random":
+      return "COULD NOT OPEN A RANDOM ADDRESS";
+    case "retrieve":
+      return `COULD NOT RETRIEVE PAGE ${state.number}`;
+    case "find":
+      return "COULD NOT FIND THE TEXT";
+    case "selftest":
+      return "COULD NOT RUN THE SELF-TEST";
+  }
+}
+
+/** Names for failures, by the worker protocol's error name; a trap is named by its message. */
+const CODES: Record<string, string> = {
+  Worker: "COMMUNICATION ERROR",
+  State: "PROTOCOL ERROR",
+  Memory: "MEMORY ERROR",
+  Download: "NETWORK ERROR",
+  File: "FILE ERROR",
+};
+
+/** The error popup's name for a failure: in the screen's voice, but one per cause, so a report
+ * says which it was. The raw error is in the console (main.ts). */
+export function failureCode({ name, message }: Failure): string {
+  if (name === "Trap") {
+    // A stack overflow: a RangeError, or Firefox's InternalError (serve.ts).
+    if (/RangeError|InternalError/.test(message)) return "STACK OVERFLOW";
+    // A Rust panic, which aborts.
+    if (/unreachable/i.test(message)) return "ENGINE PANIC";
+    if (/out of bounds/i.test(message)) return "MEMORY FAULT";
+    return "ENGINE FAULT";
+  }
+  if (Object.hasOwn(CODES, name)) return CODES[name];
+  return `${name.replace(/Error$/, "").toUpperCase() || "UNKNOWN"} ERROR`;
 }

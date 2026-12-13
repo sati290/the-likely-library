@@ -247,6 +247,17 @@ SHORTEST ADDRESS  <span class="inv">PASS</span>
 
 <span class="dim">Run it in another browser: the fingerprint must match.</span></div>`);
   },
+  failed: () => {
+    STATES.retrieving();
+    $('doc').querySelector('.crt-cur').remove();
+    document.querySelector('.crt-tty').insertAdjacentHTML('beforeend', `<div class="crt-panel crt-alert"><span class="ttl">ERROR</span>
+COULD NOT RETRIEVE PAGE 1
+<span class="dim">ERROR  </span>ENGINE PANIC
+
+<button class="crt-key"><span class="only-d"><span class="inv">ENTER</span> </span><span class="only-m inv">RETRY</span><span class="only-d">RETRY</span></button></div>`);
+    stat('<span class="err">ERROR</span>');
+    keys({ off: KEYS.map(([, l]) => l) });
+  },
   error: () => {
     body.classList.add('crt-boot');
     $('boot').innerHTML = `<span class="inv">THE LIKELY LIBRARY</span>  <span class="dim">EDITION V1-POC</span>

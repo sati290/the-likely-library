@@ -1,7 +1,7 @@
 // The reading screen's text (./screen.ts).
 import { describe, expect, it } from "vitest";
 import { PAGE, SAMPLE, type Page, type State } from "./app";
-import { ending, finding, keys, link, selfTest, shade, status, touch } from "./screen";
+import { ending, failedAction, failureCode, finding, keys, KEYS, link, selfTest, shade, status, touch } from "./screen";
 
 const page = (n: number, pages: number, tokens: number, ended = false): Page => ({
   address: "a<b",
@@ -129,5 +129,46 @@ describe("the document area", () => {
     const pass = selfTest({ name: "selftest", running: false, result: { ...result, pass: true, text: SAMPLE }, ...shell }, "v1", "abc123");
     expect(pass).toContain("must match");
     expect(selfTest({ name: "selftest", running: true, ...shell }, "v1", "abc123")).toContain("RUNNING");
+  });
+});
+
+describe("the error popup", () => {
+  const failed = (action: Extract<State, { name: "failed" }>["action"], number?: number): Extract<State, { name: "failed" }> => ({
+    name: "failed",
+    action,
+    ...(number && { number }),
+    error: { name: "Trap", message: "" },
+    ...shell,
+  });
+
+  it("says what couldn't be done", () => {
+    expect(failedAction(failed("retrieve", 3))).toBe("COULD NOT RETRIEVE PAGE 3");
+    expect(failedAction(failed("open"))).toBe("COULD NOT OPEN THE ADDRESS");
+    expect(failedAction(failed("random"))).toBe("COULD NOT OPEN A RANDOM ADDRESS");
+    expect(failedAction(failed("find"))).toBe("COULD NOT FIND THE TEXT");
+    expect(failedAction(failed("selftest"))).toBe("COULD NOT RUN THE SELF-TEST");
+  });
+
+  it("names each cause, a trap by its message in every browser", () => {
+    const trap = (message: string) => failureCode({ name: "Trap", message: `the engine trapped: ${message}` });
+    expect(trap("RuntimeError: unreachable")).toBe("ENGINE PANIC");
+    expect(trap("RuntimeError: unreachable executed")).toBe("ENGINE PANIC");
+    expect(trap("RuntimeError: Unreachable code should not be executed")).toBe("ENGINE PANIC");
+    expect(trap("RangeError: Maximum call stack size exceeded")).toBe("STACK OVERFLOW");
+    expect(trap("InternalError: too much recursion")).toBe("STACK OVERFLOW");
+    expect(trap("RuntimeError: memory access out of bounds")).toBe("MEMORY FAULT");
+    expect(trap("RuntimeError: Out of bounds memory access")).toBe("MEMORY FAULT");
+    expect(trap("RuntimeError: divide by zero")).toBe("ENGINE FAULT");
+    expect(failureCode({ name: "Worker", message: "" })).toBe("COMMUNICATION ERROR");
+    expect(failureCode({ name: "State", message: "" })).toBe("PROTOCOL ERROR");
+    expect(failureCode({ name: "Memory", message: "" })).toBe("MEMORY ERROR");
+    expect(failureCode({ name: "TypeError", message: "" })).toBe("TYPE ERROR");
+    expect(failureCode({ name: "Error", message: "" })).toBe("UNKNOWN ERROR");
+  });
+
+  it("turns every key off, and the status line says ERROR", () => {
+    expect(keys(failed("open"), NONE).off).toEqual(KEYS.map(([id]) => id));
+    expect(touch(failed("open"), NONE).every((t) => t.off)).toBe(true);
+    expect(plain(status(failed("open"), NONE))).toBe("ERROR");
   });
 });

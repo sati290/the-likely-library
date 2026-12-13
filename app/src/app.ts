@@ -41,7 +41,7 @@ export type State =
   /** The boot screen with what failed: `error.name` as the worker protocol names it
    * (`Download`, `File`, `Memory`, `Trap`, `Worker`, …). Retry loads in a new worker, then does
    * again what failed, if it wasn't the load. */
-  | { name: "error"; error: { name: string; message: string } }
+  | { name: "error"; error: Failure }
   | (Shell &
       (
         /** No document open. */
@@ -61,7 +61,23 @@ export type State =
         | { name: "find"; text: string; finding: boolean; done: number; total: number; found?: Found }
         /** The self-test, `running`, then its `result` unless stopped or it couldn't run. */
         | { name: "selftest"; running: boolean; result?: SelfTest }
+        /** The error popup over what was shown: the engine stopped after the load, doing `action`
+         * (page `number`, retrieving). Its retry loads a new worker, then does it again. */
+        | { name: "failed"; action: Action; number?: number; error: Failure }
       ));
+
+/** A failure, as the worker protocol names it. */
+export type Failure = { name: string; message: string };
+
+/** What the engine was doing when it stopped: the error popup says so. */
+export type Action = "open" | "random" | "retrieve" | "find" | "selftest";
+
+/** What runs again once a new worker has loaded, and, after the error popup, what to show while it
+ * loads: the action's progress, as if it hadn't failed. */
+type Redo = { run: () => Promise<void>; shows?: () => State };
+
+/** The error popup's action, and what its retry shows while it loads (`Redo`). */
+type Popup = { action: Action; number?: number; shows?: () => State };
 
 export type Found = { address: string; tokens: number; dropped: boolean };
 
@@ -101,9 +117,9 @@ export class App {
   #doc: Doc | undefined;
   /** The latest load or action: an older one's replies change nothing. */
   #generation = 0;
-  /** What runs once loaded, the latest asked for: the error screen's retry of what failed (unless
-   * it was the load), or a link followed before the load ended. */
-  #redo: (() => Promise<void>) | undefined;
+  /** What runs once loaded, the latest asked for: the retry of what failed (unless it was the
+   * load), or a link followed before the load ended. */
+  #redo: Redo | undefined;
   readonly #load: Load;
   readonly #spawn: () => Client;
   readonly #onChange: (state: State) => void;
@@ -132,8 +148,9 @@ export class App {
   }
 
   /** Loads the edition in a new worker, the last one terminated: at start, and the error screen's
-   * retry, which then does again what failed. */
-  async load(): Promise<void> {
+   * retry, which then does again what failed. `quiet`, the error popup's retry, shows no boot
+   * screen while it loads. */
+  async load(quiet = false): Promise<void> {
     this.#client?.terminate();
     this.#loaded = false;
     const current = this.#next();
@@ -143,52 +160,66 @@ export class App {
     } catch (error) {
       // No worker to load in (the browser refused one): the error screen, whose retry tries again.
       this.#client = undefined;
-      return this.#fail(error, this.#redo);
+      return this.#fail(error, this.#redo?.run);
     }
-    this.#set(LOADING);
+    if (!quiet) this.#set(LOADING);
     try {
       const loaded = await client.load(this.#load, (done, total) => {
-        if (current()) this.#set({ name: "loading", done, total });
+        if (current() && !quiet) this.#set({ name: "loading", done, total });
       });
       if (!current()) return;
       // Nothing stops a load but a new one, which `current` has dropped.
       if (loaded.type !== "loaded") throw new Error(`the load ended ${loaded.type}`);
       this.#cap = loaded.cap;
     } catch (error) {
-      if (current()) this.#fail(error, this.#redo);
+      if (current()) this.#fail(error, this.#redo?.run);
       return;
     }
     this.#loaded = true;
     if (this.#doc) this.#doc.open = false;
     const redo = this.#redo;
     this.#redo = undefined;
-    if (redo) await redo();
+    if (redo) await redo.run();
     else this.#set(this.#reading());
   }
 
-  /** The error screen; its retry loads, then runs `redo`. */
-  #fail(error: unknown, redo?: () => Promise<void>) {
+  /** The engine stopped: its worker is taken as dead. Doing `popup`'s action, after the load, the
+   * error popup; otherwise the error screen. Either's retry loads, then runs `redo`
+   * (docs/decisions/0057-retry-does-again-what-failed.md). */
+  #fail(error: unknown, redo?: () => Promise<void>, popup?: Popup) {
     const e = errorOf(error);
-    this.#redo = redo;
-    this.#set({ name: "error", error: { name: e.name, message: e.message } });
+    const failure = { name: e.name, message: e.message };
+    this.#loaded = false;
+    this.#redo = redo && { run: redo, shows: popup?.shows };
+    if (!popup) return this.#set({ name: "error", error: failure });
+    const { action, number } = popup;
+    this.#set({ name: "failed", action, ...(number && { number }), error: failure, ...this.#shell() });
+  }
+
+  /** The error popup's retry: the popup goes, the action failed shows its progress as if it
+   * hadn't, and once a new worker has loaded, it's done again. */
+  retry(): Promise<void> {
+    if (this.#state.name !== "failed") return Promise.resolve();
+    this.#set(this.#redo?.shows?.() ?? this.#reading());
+    return this.load(true);
   }
 
   #shell(notice?: string): Shell {
     return { cap: this.#cap, findOff: this.#findOff, ...(notice && { notice }) };
   }
 
-  /** A new action on the loaded worker, the running one stopped; undefined before a load, and on
-   * the error screen, whose worker may be dead: a link followed there waits for the retry's load. */
+  /** A new action on the loaded worker, the running one stopped; undefined before a load, and once
+   * the engine has stopped: a link followed then waits for the retry's load. */
   #start(): { client: Client; current: () => boolean } | undefined {
     const client = this.#client;
-    if (!client || !this.#loaded || this.#state.name === "error") return;
+    if (!client || !this.#loaded) return;
     client.stop();
     return { client, current: this.#next() };
   }
 
-  /** Whether a page is being retrieved or a panel is up: Prev and Next wait. */
+  /** Whether a page is being retrieved or a panel or the error popup is up: Prev and Next wait. */
   get #busy(): boolean {
-    return this.#state.name === "retrieving" || isPanel(this.#state.name);
+    return this.#state.name === "retrieving" || this.#state.name === "failed" || isPanel(this.#state.name);
   }
 
   #page(doc: Doc): Page {
@@ -212,20 +243,20 @@ export class App {
   /** Opens the document at `address`, and retrieves its first page. A malformed address leaves the
    * reader where they were, told why. */
   open(address: string): Promise<void> {
-    return this.#open((client) => client.open(address));
+    return this.#open("open", (client) => client.open(address));
   }
 
   /** Opens a random document, and retrieves its first page. */
   random(): Promise<void> {
-    return this.#open((client) => client.random());
+    return this.#open("random", (client) => client.random());
   }
 
   /** Opens the document `job` opens. Asked before the load ends (a link, at start), it waits for
    * the load, replacing what was waiting. */
-  async #open(job: (client: Client) => ReturnType<Client["open"]>): Promise<void> {
+  async #open(kind: "open" | "random", job: (client: Client) => ReturnType<Client["open"]>): Promise<void> {
     const action = this.#start();
     if (!action) {
-      this.#redo = () => this.#open(job);
+      this.#redo = { run: () => this.#open(kind, job) };
       return;
     }
     // Once the job runs, the worker has dropped the open document: until it's known not to have,
@@ -244,7 +275,7 @@ export class App {
         if (doc) doc.open = wasOpen;
         return this.#set(this.#reading(e.message));
       }
-      return this.#fail(e, () => this.#open(job));
+      return this.#fail(e, () => this.#open(kind, job), { action: kind });
     }
     if (!action.current()) return;
     if (opened.type !== "opened") {
@@ -289,7 +320,8 @@ export class App {
     const doc = this.#doc!;
     doc.page = n;
     if (doc.pages.length < n) doc.pages.push([]);
-    const show = () => current() && this.#set({ name: "retrieving", page: this.#page(doc), ...this.#shell() });
+    const retrieving = (): State => ({ name: "retrieving", page: this.#page(doc), ...this.#shell() });
+    const show = () => current() && this.#set(retrieving());
     show();
     let outcome;
     try {
@@ -305,10 +337,14 @@ export class App {
         });
     } catch (error) {
       if (current())
-        this.#fail(error, async () => {
-          const action = this.#start();
-          if (action) await this.#retrieve(n, action);
-        });
+        this.#fail(
+          error,
+          async () => {
+            const action = this.#start();
+            if (action) await this.#retrieve(n, action);
+          },
+          { action: "retrieve", number: n, shows: retrieving },
+        );
       return;
     }
     if (outcome.type === "ended") {
@@ -350,8 +386,11 @@ export class App {
       outcome = await action.client.find(text, (done, total) => action.current() && state({ finding: true, done, total }));
     } catch (error) {
       if (action.current())
-        this.#findFailed(error, () => this.find(text), (notice, off) =>
-          off ? this.#set(this.#reading(notice)) : state({ finding: false }, notice),
+        this.#findFailed(
+          error,
+          () => this.find(text),
+          { action: "find", shows: () => ({ name: "find", text, finding: true, done: 0, total: 0, ...this.#shell() }) },
+          (notice, off) => (off ? this.#set(this.#reading(notice)) : state({ finding: false }, notice)),
         );
       return;
     }
@@ -368,17 +407,17 @@ export class App {
     this.#doc = undefined;
     const home = async () => this.#set(this.#reading(notice));
     if (this.#start()) void home();
-    else this.#redo = notice ? home : undefined;
+    else this.#redo = notice ? { run: home } : undefined;
   }
 
   /** A failure in a job that used find's slot: out of memory, find is off for the session; a text
    * the slot can't take is said; either is `told` (`off` for the first). Anything else is the error
-   * screen's, whose retry runs `redo` (docs/decisions/0052-only-find-slot-fallible.md). */
-  #findFailed(error: unknown, redo: () => Promise<void>, told: (notice: string, off: boolean) => void) {
+   * popup's, whose retry runs `redo` (docs/decisions/0052-only-find-slot-fallible.md). */
+  #findFailed(error: unknown, redo: () => Promise<void>, popup: Popup, told: (notice: string, off: boolean) => void) {
     const e = errorOf(error);
     if (e.name === "Memory") this.#findOff = e.message;
     if (e.name === "Memory" || e.name === "Cap" || e.name === "TooLong") return told(e.message, e.name === "Memory");
-    this.#fail(e, redo);
+    this.#fail(e, redo, popup);
   }
 
   /** Runs the self-test: finds `SAMPLE`, opens the address found and decodes it to its end, in
@@ -388,7 +427,7 @@ export class App {
     const state = (running: boolean, result?: SelfTest, notice?: string) =>
       this.#set({ name: "selftest", running, ...(result && { result }), ...this.#shell(notice) });
     if (this.#findOff) {
-      if (this.#loaded && this.#state.name !== "error") state(false, undefined, "The self-test needs find, which is off.");
+      if (this.#loaded) state(false, undefined, "The self-test needs find, which is off.");
       return;
     }
     const action = this.#start();
@@ -401,9 +440,10 @@ export class App {
     } catch (error) {
       if (!action.current()) return;
       const redo = () => this.selfTest();
-      // Only find's job uses find's slot: the decoder's failures are the error screen's.
-      if (phase.finding) this.#findFailed(error, redo, (notice) => state(false, undefined, notice));
-      else this.#fail(error, redo);
+      const popup: Popup = { action: "selftest", shows: (): State => ({ name: "selftest", running: true, ...this.#shell() }) };
+      // Only find's job uses find's slot: the decoder's failures are the error popup's.
+      if (phase.finding) this.#findFailed(error, redo, popup, (notice) => state(false, undefined, notice));
+      else this.#fail(error, redo, popup);
       return;
     }
     if (action.current()) state(false, result, result ? undefined : "Stopped.");

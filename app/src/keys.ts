@@ -2,14 +2,16 @@
 // view (./view.ts) listens for them.
 import { isPanel, type State } from "./app";
 
-export type Command = "help" | "open" | "random" | "find" | "prev" | "next" | "stop" | "back" | "selftest";
+export type Command = "help" | "open" | "random" | "find" | "prev" | "next" | "stop" | "back" | "selftest" | "retry";
 
 /** What a key does, by `KeyboardEvent.key`, in state `state` (`find` too while the view's find box
  * is open), `typing` in a text field, `help` open over it. Arrows and Esc are the field's while
  * typing, but Esc still leaves find and the self-test. In help, Esc and F1 close it, T runs the
- * self-test, and the other keys do what they do under it. */
+ * self-test, and the other keys do what they do under it. Under the error popup, only Enter does
+ * anything: it retries. */
 export function command(key: string, state: State["name"], typing: boolean, help = false): Command | undefined {
   if (state === "loading" || state === "error") return;
+  if (state === "failed") return key === "Enter" ? "retry" : undefined;
   if (help && (key === "Escape" || key === "F1")) return "help";
   if (help && !typing && (key === "t" || key === "T")) return "selftest";
   const finding = state === "find";
@@ -38,7 +40,7 @@ export type Scroll = { by: "row" | "screen" | "end"; dir: -1 | 1 };
 /** How a key scrolls the document area (docs/ui/README.md#scrolling), where it's shown and nothing
  * is typed: not while loading, nor under help or the self-test. ← and → turn the page instead. */
 export function scroll(key: string, state: State["name"], typing: boolean, help = false): Scroll | undefined {
-  if (typing || help || state === "loading" || state === "error" || state === "selftest") return;
+  if (typing || help || state === "loading" || state === "error" || state === "selftest" || state === "failed") return;
   switch (key) {
     case "ArrowUp":
       return { by: "row", dir: -1 };
