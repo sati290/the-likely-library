@@ -3,7 +3,7 @@
 // change nothing in the engine, so a page being retrieved goes on under them.
 import { isPanel, stopped, type App, type Load, type State } from "./app";
 import { failure, megabytes, meter } from "./boot";
-import { command, scroll, type Scroll } from "./keys";
+import { addressOf, command, scroll, type Scroll } from "./keys";
 import { autoSize } from "./layout";
 import { scrollbar } from "./scroll";
 import { ending, failedAction, failureCode, finding, KEYS, keys, selfTest, shade, showsFind, status, touch, TOUCH, warning, type Key, type Overlay } from "./screen";
@@ -254,12 +254,17 @@ export function controls(doc: Document, app: App, view: View): void {
     },
     open() {
       const state = app.state;
-      // In find, what it found; otherwise the address typed, or the field to type it in.
-      if (state.name === "find") return void (state.found && app.open(state.found.address));
-      if (overlay.finder) return;
-      // An address as its links show it, `0.` first, opens too.
-      const typed = address.value.replace(/\s/g, "").replace(/^0\./, "");
-      if (typed) void app.open(typed);
+      // In find, what it found for the text in the box; else it finds the text.
+      if (showsFind(state, overlay)) {
+        const text = findText.value;
+        if (state.name === "find" && state.text === text && (state.found || state.finding)) {
+          if (state.found) void app.open(state.found.address);
+        } else if (text.trim()) void app.find(text);
+        else findText.focus();
+        return;
+      }
+      // The address typed, or the field to type it in.
+      if (address.value) void app.open(address.value);
       else address.focus();
     },
     random() {
@@ -333,6 +338,19 @@ export function controls(doc: Document, app: App, view: View): void {
     event.preventDefault();
     run("open");
   });
+  // The box keeps only address characters, the caret where it was among them.
+  address.addEventListener("input", () => {
+    const { value, selectionEnd } = address;
+    const kept = addressOf(value);
+    if (kept === value) return;
+    const after = value.slice(selectionEnd).replace(/[^0-9a-v]/gi, "").length;
+    address.value = kept;
+    address.selectionStart = address.selectionEnd = kept.length - after;
+    // For its fit and scrollbar, which saw it unfiltered.
+    address.dispatchEvent(new Event("input"));
+  });
+  // A changed text clears what was found for the last one.
+  findText.addEventListener("input", () => app.edit(findText.value));
   findText.addEventListener("keydown", (event) => {
     if (event.key !== "Enter") return;
     event.preventDefault();

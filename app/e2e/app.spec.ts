@@ -135,6 +135,19 @@ test.describe("on the dev engine", () => {
     await page.keyboard.type(TEXT);
     await page.keyboard.press("Enter");
     await expect(page.locator("#status")).toHaveText(/^FOUND/);
+    // A changed text clears what was found; F2 finds it, then opens what it found.
+    await page.keyboard.type("!");
+    await expect(page.locator("#status")).toHaveText(/^FIND A TEXT/);
+    await page.keyboard.press("F2");
+    await expect(page.locator("#status")).toHaveText(/^FOUND/);
+    const found = (await page.locator("#finder a[data-open]").getAttribute("data-open"))!;
+    await page.keyboard.press("F2");
+    await expect(page.locator("#reader")).toBeVisible();
+    await expect(page.locator("#address")).toHaveValue(found);
+    await page.locator("#address").fill(a.address);
+    await page.keyboard.press("F2");
+    await ended(page, a);
+    await page.keyboard.press("F4");
     await page.keyboard.press("Escape");
     await expect(page.locator("#reader")).toBeVisible();
     await page.keyboard.press("F1");
@@ -144,6 +157,22 @@ test.describe("on the dev engine", () => {
     await expect(page.locator("#reader")).toBeVisible();
     await page.keyboard.press("F3");
     await expect(page).not.toHaveURL(new RegExp(`a=${a.address}$`));
+  });
+
+  test("the address box takes only address characters", async ({ page }) => {
+    await page.goto(TINY);
+    await expect(page.locator("#home")).toBeVisible();
+    const box = page.locator("#address");
+    await box.pressSequentially("Hello, World!");
+    await expect(box).toHaveValue("helloorld");
+    // Pasted as links show it, with its `0.`; the caret stays among what's kept.
+    await box.fill("0.ab");
+    await expect(box).toHaveValue("ab");
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.type("x-Z");
+    await expect(box).toHaveValue("ab");
+    await page.keyboard.type("c");
+    await expect(box).toHaveValue("acb");
   });
 
   test("what doesn't fit scrolls a row at a time, with its scrollbar", async ({ page }) => {
@@ -200,6 +229,10 @@ test.describe("on the dev engine", () => {
       await press("FIND");
       await expect(page.locator("#find-text")).toBeFocused();
       await expect(page.locator("#touch")).toContainText("BACK");
+      // FIND is a toggle, lit while it's on, not only while hovered.
+      await page.mouse.move(0, 0);
+      const find = page.locator("#touch").getByRole("button", { name: "FIND", exact: true });
+      await expect(find).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
       await page.locator("#find-text").fill(TEXT);
       await page.keyboard.press("Enter");
       await expect(page.locator("#status")).toHaveText(/^FOUND/);

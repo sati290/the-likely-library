@@ -100,7 +100,8 @@ html:has(> .crt), .crt { margin: 0; height: 100%; }
                     text-shadow: inherit; padding: 0; margin: 0; resize: none; caret-color: var(--fg);
                     word-break: break-all; overflow-y: auto; scrollbar-width: none;
                     field-sizing: content; min-height: var(--row); max-height: calc(var(--row) * 2); }
-.crt-box textarea.prose { word-break: normal; overflow-wrap: anywhere; } /* find text: wrap at words */
+/* find text: wrap at words, and up to 5 lines: in find, the document area has only the result */
+.crt-box textarea.prose { word-break: normal; overflow-wrap: anywhere; max-height: calc(var(--row) * 5); }
 
 /* the document area: .crt-doc takes the room left, its .crt-scroll shows whole rows of it */
 .crt-doc { flex: 1; min-height: 0; margin: calc(var(--row) * .5) 0; position: relative; }
@@ -191,6 +192,8 @@ html:has(> .crt), .crt { margin: 0; height: 100%; }
 }
 .crt-touch button:disabled { opacity: .35; }
 .crt-touch button.hot { border-color: var(--fg); }
+/* FIND is a toggle: on, it's lit, as a pressed button is */
+.crt-touch button.hot[data-action="find"] { background: var(--fg); color: var(--bg); text-shadow: none; }
 .crt-mobile .crt-band { display: none; }
 .crt-mobile.crt-sheet-open .crt-band { display: flex; position: fixed; z-index: 20; left: 10px; right: 10px; height: calc(50dvh - 15px);
                                         background: #141310; border-radius: 12px; padding: 16px; overflow: auto; }

@@ -25,10 +25,9 @@ the bare app's state machine, which stays as it is.
 - [x] Error popup inside the normal UI (the engine stopping after the load)
   ([0064](../decisions/0064-error-popup-after-the-load.md)).
 - [x] Unsupported-edition warning: a line at the top of home ([ui/](../ui/README.md#states)).
-- [ ] Find and the address box, from play-testing: on phones FIND is clearly lit while find mode
-  is on, since it's a toggle; the find box is bigger, or grows with its text past 2 lines; F2
-  finds, then opens the result ([ui/](../ui/README.md#the-screen)); the address box takes only
-  address characters, so mashing keys makes a "random" address.
+- [x] Find and the address box, from play-testing: on phones FIND is lit while find is on; the
+  find box grows to 5 lines; F2 finds, then opens the result; the address box takes only address
+  characters ([ui/](../ui/README.md#the-screen)).
 - [ ] Copy and feedback, from play-testing: reword "Brighter words cost more bits."; the edition
   in the middle of the header; something moving during the long wait for the next page after
   a self-test, so it doesn't look frozen.

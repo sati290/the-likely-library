@@ -414,6 +414,14 @@ export class App {
     state({ finding: false, found });
   }
 
+  /** Find's box now holds `text`: what was found for another text, or why it couldn't be, goes,
+   * so finding runs again (docs/ui/README.md#the-screen). A find running goes on. */
+  edit(text: string): void {
+    const state = this.#state;
+    if (state.name !== "find" || state.finding || stopped(state) || text === state.text) return;
+    this.#set({ name: "find", text, finding: false, done: 0, total: 0, ...this.#shell() });
+  }
+
   /** Closes the open document, stopping what's running, and goes home: a link with no address, or
    * `foreign`, one this edition can't open, which home warns of. Before the load ends, that's what
    * it does once loaded, instead of what was waiting. */

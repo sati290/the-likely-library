@@ -61,8 +61,8 @@ changes them (a settings screen, F-key) is not designed yet.
   VT323). Phones end up here, held either way.
   - The function keys become a touch bar: `◀ RANDOM FIND OPEN ▶`, at least 46px tall. The second
     slot follows the context: RANDOM normally, STOP while a page is being retrieved, BACK while
-    finding. FIND also toggles (pressing it again leaves find), as F4 does on desktop. Help and
-    self-test panels close when tapped.
+    finding. FIND also toggles (pressing it again leaves find), as F4 does on desktop, and is lit in
+    inverse video while find is on. Help and self-test panels close when tapped.
   - The header drops the edition and the clock and shows a `≡` key. It opens the bands as a sheet
     (Status: planned, [7-app-the-rest.md](../roadmap/7-app-the-rest.md)). Until the bands have
     content, the app's `≡` opens help instead, which is how a phone reaches the self-test.
@@ -78,10 +78,11 @@ size, only bigger or smaller. Document text is at most 84 columns wide. Top to b
 1. **Header (1 row).** `THE LIKELY LIBRARY` in inverse video, the edition, a clock.
 2. **Address box.** The address after a fixed `0.` (kept on purpose: an address is a point in
    [0, 1)). It wraps onto up to 2 lines and [scrolls](#scrolling) inside the box after that. It's editable: typing
-   or pasting an address and pressing F2 opens it. It's a textarea that sizes to its text
+   or pasting an address and pressing F2 opens it. It takes only address characters (`0-9a-v`,
+   lowercased; a pasted address's `0.` goes), so any keys typed make an address. It's a textarea that sizes to its text
    (`field-sizing: content`, or `autoSize()` from `crt-layout.js` where that isn't supported).
-   **While finding, the find box takes its place:** `FIND A TEXT`, a `>` prompt, the text (also up
-   to 2 lines, wrapping at words; class `prose`). ENTER or F2 finds; once found, F2
+   **While finding, the find box takes its place:** `FIND A TEXT`, a `>` prompt, the text (up to 5 lines,
+   wrapping at words; class `prose`: in find, the document area holds only the result). ENTER or F2 finds; once found, F2
    opens the found address, and changing the text clears the result, so F2 finds again. F4 (FIND)
    toggles: pressing it again goes back to the address box, as does ESC.
 3. **Document.** The page text. It [scrolls](#scrolling) if it doesn't fit (dense pages, or a 2-line address).
