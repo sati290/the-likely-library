@@ -133,7 +133,7 @@ Each one is in `reference.html#state=<name>`, and in `snaps/state-<name>.png`.
 | `stopped` | The part retrieved, then `── STOPPED · → TO CARRY ON ──` | Where it stopped | NEXT carries on |
 | `end` | Last page, `── END OF TEXT ──`, the shortest address as a link | Page n/n · END, shortest length | NEXT off |
 | `limit` | Last page, `── TOKEN LIMIT ──` and why it stops | Page 16/? · LIMIT | NEXT off |
-| `find` | Find box in the address box's place; the text, and its address as a link | Found, tokens, length | FIND lit; FIND again or ESC goes back |
+| `find` | Find box in the address box's place; the text's address as a link (the text is in the box) | Found, tokens, length | FIND lit; FIND again or ESC goes back |
 | `help` | Panel over the page: one-paragraph idea, the keys, `T SELF-TEST` | (unchanged) | HELP lit; ESC, F1 (or a tap) closes; T runs the self-test |
 | `selftest` | Panel: pass/fail for round trip and shortest address, address, bits, fingerprint, edition, the commit built (6 characters, and its branch unless it's main) | `SELF-TEST` | ESC (or a tap) closes |
 | `failed` | Popup over any state above, as it was: `ERROR` on its border, `COULD NOT <action>`, `DETAIL` and the error's name, RETRY; once pressed, `RESTARTING` and a meter (`#state=restarting`) | `ERROR` | all off; ENTER or RETRY retries, nothing dismisses it |

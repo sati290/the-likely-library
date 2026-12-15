@@ -123,7 +123,8 @@ describe("the document area", () => {
   it("shows find's text and the address it found", () => {
     expect(finding({ name: "home", ...shell }, "v1")).toContain("ENTER finds its address");
     const found = finding({ name: "find", text: "<hi>", finding: false, done: 0, total: 0, found: { address: "ab", tokens: 2, dropped: true }, ...shell }, "v1");
-    expect(found).toContain("&lt;hi>");
+    // The text is in the box above, not again here.
+    expect(found).not.toContain("&lt;hi>");
     expect(found).toContain(link("v1", "ab"));
     expect(found).toContain("were dropped");
   });

@@ -176,19 +176,15 @@ export function warning(state: State, edition: string): string {
   return `${inv("WARNING")} ${esc(why.toUpperCase())}\n\n`;
 }
 
-/** Find's document area: what to do, or the text and its address once found. */
+/** Find's document area: what to do, or the address of the text in the box above once found. */
 export function finding(state: State, edition: string): string {
   const keys = `${d("F2 opens it; F4 or ESC goes back.")}${m("OPEN opens it; BACK goes back.")}`;
   if (state.name !== "find" || (!state.finding && !state.found))
     return dim(`Type any text in the box above, and ENTER finds its address.\n${d("F4 or ESC goes back.")}${m("BACK goes back.")}`);
-  if (state.finding) return `${dim("FINDING")}\n\n${esc(state.text)}${stopped(state) ? "" : `<span class="crt-cur"></span>`}`;
+  if (state.finding) return `${dim("FINDING")}${stopped(state) ? "" : ` <span class="crt-cur"></span>`}`;
   const found = state.found!;
   const dropped = found.dropped ? " Some bytes it can't hold were dropped." : "";
-  return `${dim("FOUND")}
-
-${esc(state.text)}
-
-${dim("is at")}
+  return `${dim("FOUND AT")}
 
 ${link(edition, found.address)}
 
