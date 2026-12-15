@@ -115,7 +115,7 @@ describe("the document area", () => {
     expect(link("v1", "a<b")).toBe(`<a href="#e=v1&amp;a=a%3Cb" data-open="a&lt;b">0.a&lt;b</a>`);
   });
 
-  it("ends a page as the document stopped or ended", () => {
+  it("ends a page with the next one's number, or as the document stopped or ended", () => {
     const at = page(1, 1, 10);
     expect(ending({ name: "retrieving", page: at, ...shell }, "v1")).toContain("crt-cur");
     expect(ending({ name: "stopped", page: at, ...shell }, "v1")).toContain("STOPPED · → TO CARRY ON");
@@ -123,7 +123,7 @@ describe("the document area", () => {
     expect(end).toContain("is 2 characters");
     expect(end).toContain("Fingerprint b04b7094.");
     expect(ending({ name: "limit", page: at, fingerprint: 1, ...shell }, "v1")).toContain("stop at 4,096 tokens");
-    expect(ending({ name: "page", page: at, ...shell }, "v1")).toBe("");
+    expect(ending({ name: "page", page: at, ...shell }, "v1")).toBe(`\n\n<span class="crt-rule">→ PAGE 2</span>`);
   });
 
   it("shows find's text and the address it found", () => {
