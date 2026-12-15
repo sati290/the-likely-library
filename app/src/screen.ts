@@ -35,6 +35,10 @@ export type Overlay = { help: boolean; finder: boolean };
 export const showsFind = (state: State, { finder }: Overlay): boolean =>
   state.name === "find" || (finder && state.name !== "selftest");
 
+/** Whether F2 (OPEN) goes: finds the text in find's box, labelled GO, rather than opening an
+ * address. In find, until what it found is shown, a changed text clearing it (app.ts's `edit`). */
+export const goes = (state: State, overlay: Overlay): boolean => showsFind(state, overlay) && !(state.name === "find" && state.found);
+
 /** The keys that do nothing, and the one in progress (blinking). */
 export function keys(state: State, overlay: Overlay): { off: Key[]; hot?: Key } {
   const hot = overlay.help ? "help" : undefined;
@@ -65,7 +69,7 @@ export function touch(state: State, overlay: Overlay, { off, hot } = keys(state,
   return TOUCH.map((key, i) => {
     const action = i === 1 ? slot : key;
     if (action === "back") return { action, name: "BACK", label: "BACK", off: stopped(state), hot: false, on: false };
-    const name = LABELS[action];
+    const name = action === "open" && goes(state, overlay) ? "GO" : LABELS[action];
     return { action, name, label: GLYPHS[action] ?? name, off: off.includes(action), hot: hot === action, on: action === "find" && showsFind(state, overlay) };
   });
 }
@@ -180,7 +184,7 @@ export function warning(state: State, edition: string): string {
 export function finding(state: State, edition: string): string {
   const keys = `${d("F2 opens it; F4 or ESC goes back.")}${m("OPEN opens it; BACK goes back.")}`;
   if (state.name !== "find" || (!state.finding && !state.found))
-    return dim(`Type any text in the box above, and ENTER finds its address.\n${d("F4 or ESC goes back.")}${m("BACK goes back.")}`);
+    return dim(`Type any text in the box above, and ENTER or ${d("F2")}${m("GO")} finds its address.\n${d("F4 or ESC goes back.")}${m("BACK goes back.")}`);
   if (state.finding) return `${dim("FINDING")}${stopped(state) ? "" : ` <span class="crt-cur"></span>`}`;
   const found = state.found!;
   const dropped = found.dropped ? " Some bytes it can't hold were dropped." : "";

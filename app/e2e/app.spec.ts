@@ -139,8 +139,11 @@ test.describe("on the dev engine", () => {
     // A changed text clears what was found; F2 finds it, then opens what it found.
     await page.keyboard.type("!");
     await expect(page.locator("#status")).toHaveText(/^FIND A TEXT/);
+    // Labelled GO while it finds, OPEN once there's something to open.
+    await expect(page.locator("#key-open")).toHaveText("F2 GO");
     await page.keyboard.press("F2");
     await expect(page.locator("#status")).toHaveText(/^FOUND/);
+    await expect(page.locator("#key-open")).toHaveText("F2 OPEN");
     const found = (await page.locator("#finder a[data-open]").getAttribute("data-open"))!;
     await page.keyboard.press("F2");
     await expect(page.locator("#reader")).toBeVisible();

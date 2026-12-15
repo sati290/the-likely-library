@@ -6,7 +6,7 @@ import { failure, megabytes, meter } from "./boot";
 import { addressChars, addressOf, command, scroll, type Scroll } from "./keys";
 import { autoSize } from "./layout";
 import { scrollbar } from "./scroll";
-import { ending, failedAction, failureCode, finding, KEYS, keys, selfTest, shade, showsFind, status, touch, TOUCH, warning, type Key, type Overlay } from "./screen";
+import { ending, failedAction, failureCode, finding, goes, KEYS, keys, selfTest, shade, showsFind, status, touch, TOUCH, warning, type Key, type Overlay } from "./screen";
 
 /** The element `id` of `doc`. */
 const elementOf = (doc: Document) => <T extends HTMLElement>(id: string) => doc.getElementById(id) as T;
@@ -43,7 +43,7 @@ export class View {
     this.#text("gguf", load.gguf.slice(0, 8));
     this.#text("engine", load.engine ? `WASM, 1 THREAD, ${load.engine.slice(0, 8)}` : "NOT BUILT: python tools/engine.py build");
     this.#byId("keys").innerHTML = KEYS.map(
-      ([id, cap, label]) => `<button class="crt-key" id="key-${id}"><span class="inv">${cap}</span> ${label}</button>`,
+      ([id, cap, label]) => `<button class="crt-key" id="key-${id}"><span class="inv">${cap}</span> <span id="key-${id}-label">${label}</span></button>`,
     ).join("");
     // The touch bar's buttons, their labels and actions set as they're drawn.
     this.#byId("touch").replaceChildren(...TOUCH.map(() => doc.createElement("button")));
@@ -175,6 +175,7 @@ export class View {
 
     const shown = keys(state, overlay);
     const { off, hot } = shown;
+    this.#text("key-open-label", goes(state, overlay) ? "GO" : "OPEN");
     for (const [id] of KEYS) {
       const key = byId<HTMLButtonElement>(`key-${id}`);
       key.disabled = off.includes(id);
@@ -183,7 +184,7 @@ export class View {
     const buttons = byId("touch").children as HTMLCollectionOf<HTMLButtonElement>;
     touch(state, overlay, shown).forEach(({ action, name, label, off, hot, on }, i) => {
       const button = buttons[i];
-      if (button.dataset.action !== action) {
+      if (button.dataset.action !== action || button.textContent !== label) {
         button.dataset.action = action;
         button.textContent = label;
         button.setAttribute("aria-label", name);
@@ -255,12 +256,12 @@ export function controls(doc: Document, app: App, view: View): void {
     },
     open() {
       const state = app.state;
-      // In find, what it found for the text in the box; else it finds the text.
-      if (showsFind(state, overlay)) {
+      // In find, what it found; until then it goes: finds the text in the box, unless it's finding it.
+      if (state.name === "find" && state.found) return void app.open(state.found.address);
+      if (goes(state, overlay)) {
         const text = findText.value;
-        if (state.name === "find" && state.text === text && (state.found || state.finding)) {
-          if (state.found) void app.open(state.found.address);
-        } else if (text.trim()) void app.find(text);
+        if (state.name === "find" && state.finding && state.text === text) return;
+        if (text.trim()) void app.find(text);
         else findText.focus();
         return;
       }
