@@ -339,7 +339,9 @@ export class App {
     doc.page = n;
     if (doc.pages.length < n) doc.pages.push([]);
     const show = (catchingUp?: number) =>
-      current() && this.#set({ name: "retrieving", page: this.#page(doc), ...(catchingUp !== undefined && { catchingUp }), ...this.#shell() });
+      current() &&
+      // Nothing before the page to decode again: no 0/0 meter.
+      this.#set({ name: "retrieving", page: this.#page(doc), ...(catchingUp !== undefined && doc.tokens > 0 && { catchingUp }), ...this.#shell() });
     let outcome;
     try {
       if (!doc.open && (await this.#resume(doc, client, current, show)).type === "stopped") outcome = { type: "stopped" as const };
