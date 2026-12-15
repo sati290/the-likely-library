@@ -54,8 +54,9 @@ export const TOUCH = ["prev", "random", "find", "open", "next"] as const;
 const LABELS = Object.fromEntries(KEYS.map(([id, , label]) => [id, label])) as Record<Key, string>;
 const GLYPHS: Partial<Record<Key, string>> = { prev: "◀", next: "▶" };
 
-/** A touch bar button: what it runs, its name, what it shows, and whether it's off or lit. */
-export type Touch = { action: Key | "back"; name: string; label: string; off: boolean; hot: boolean };
+/** A touch bar button: what it runs, its name, what it shows, whether it's off or lit (in
+ * progress), and whether it's on: FIND, a toggle, while find is. */
+export type Touch = { action: Key | "back"; name: string; label: string; off: boolean; hot: boolean; on: boolean };
 
 /** The touch bar, phones' function keys (docs/ui/README.md#page-layout), from the keys' state
  * (`keys`): the second slot is STOP while a page is retrieved and BACK while finding. */
@@ -63,9 +64,9 @@ export function touch(state: State, overlay: Overlay, { off, hot } = keys(state,
   const slot = showsFind(state, overlay) ? "back" : state.name === "retrieving" ? "stop" : "random";
   return TOUCH.map((key, i) => {
     const action = i === 1 ? slot : key;
-    if (action === "back") return { action, name: "BACK", label: "BACK", off: stopped(state), hot: false };
+    if (action === "back") return { action, name: "BACK", label: "BACK", off: stopped(state), hot: false, on: false };
     const name = LABELS[action];
-    return { action, name, label: GLYPHS[action] ?? name, off: off.includes(action), hot: hot === action };
+    return { action, name, label: GLYPHS[action] ?? name, off: off.includes(action), hot: hot === action, on: action === "find" && showsFind(state, overlay) };
   });
 }
 

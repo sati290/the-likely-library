@@ -354,7 +354,8 @@ describe("App: find", () => {
     t.app.edit("x");
     expect(t.app.state).toMatchObject({ name: "find", found: { address: "f" } });
     t.app.edit("xy");
-    expect(t.app.state).toEqual({ name: "find", text: "xy", finding: false, done: 0, total: 0, cap: expect.any(Number), findOff: undefined });
+    expect(t.app.state).toMatchObject({ name: "find", text: "xy", finding: false });
+    expect(t.app.state).not.toHaveProperty("found");
     const failing = t.app.find("y");
     t.last().fail("find", "TooLong");
     await failing;

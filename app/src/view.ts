@@ -3,7 +3,7 @@
 // change nothing in the engine, so a page being retrieved goes on under them.
 import { isPanel, stopped, type App, type Load, type State } from "./app";
 import { failure, megabytes, meter } from "./boot";
-import { addressOf, command, scroll, type Scroll } from "./keys";
+import { addressChars, addressOf, command, scroll, type Scroll } from "./keys";
 import { autoSize } from "./layout";
 import { scrollbar } from "./scroll";
 import { ending, failedAction, failureCode, finding, KEYS, keys, selfTest, shade, showsFind, status, touch, TOUCH, warning, type Key, type Overlay } from "./screen";
@@ -181,7 +181,7 @@ export class View {
       key.classList.toggle("hot", hot === id);
     }
     const buttons = byId("touch").children as HTMLCollectionOf<HTMLButtonElement>;
-    touch(state, overlay, shown).forEach(({ action, name, label, off, hot }, i) => {
+    touch(state, overlay, shown).forEach(({ action, name, label, off, hot, on }, i) => {
       const button = buttons[i];
       if (button.dataset.action !== action) {
         button.dataset.action = action;
@@ -190,6 +190,7 @@ export class View {
       }
       button.disabled = off;
       button.classList.toggle("hot", hot);
+      button.classList.toggle("on", on);
     });
   }
 
@@ -339,16 +340,19 @@ export function controls(doc: Document, app: App, view: View): void {
     run("open");
   });
   // The box keeps only address characters, the caret where it was among them.
-  address.addEventListener("input", () => {
-    const { value, selectionEnd } = address;
-    const kept = addressOf(value);
-    if (kept === value) return;
-    const after = value.slice(selectionEnd).replace(/[^0-9a-v]/gi, "").length;
-    address.value = kept;
-    address.selectionStart = address.selectionEnd = kept.length - after;
-    // For its fit and scrollbar, which saw it unfiltered.
-    address.dispatchEvent(new Event("input"));
-  });
+  // Captured, so the box's fit and scrollbar, listening on it too, see it filtered.
+  address.addEventListener(
+    "input",
+    () => {
+      const { value, selectionEnd } = address;
+      const kept = addressOf(value);
+      if (kept === value) return;
+      const after = addressChars(value.slice(selectionEnd)).length;
+      address.value = kept;
+      address.selectionStart = address.selectionEnd = kept.length - after;
+    },
+    { capture: true },
+  );
   // A changed text clears what was found for the last one.
   findText.addEventListener("input", () => app.edit(findText.value));
   findText.addEventListener("keydown", (event) => {

@@ -216,7 +216,8 @@ test.describe("on the dev engine", () => {
 
     test("the touch bar opens, finds and leaves find; ≡ opens help", async ({ page }) => {
       const [a] = golden.documents;
-      const press = (name: string) => page.locator("#touch").getByRole("button", { name, exact: true }).click();
+      const button = (name: string) => page.locator("#touch").getByRole("button", { name, exact: true });
+      const press = (name: string) => button(name).click();
       await page.goto(TINY);
       await expect(page.locator("#home")).toBeVisible();
       await expect(page.locator("#keys")).toBeHidden();
@@ -231,8 +232,7 @@ test.describe("on the dev engine", () => {
       await expect(page.locator("#touch")).toContainText("BACK");
       // FIND is a toggle, lit while it's on, not only while hovered.
       await page.mouse.move(0, 0);
-      const find = page.locator("#touch").getByRole("button", { name: "FIND", exact: true });
-      await expect(find).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      await expect(button("FIND")).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
       await page.locator("#find-text").fill(TEXT);
       await page.keyboard.press("Enter");
       await expect(page.locator("#status")).toHaveText(/^FOUND/);
