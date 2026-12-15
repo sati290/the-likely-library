@@ -59,7 +59,9 @@ html:has(> .crt), .crt { margin: 0; height: 100%; }
               container-type: size; border-radius: 6px; }
 .crt-tty { --row: calc(100cqh / var(--rows)); position: absolute; inset: 0;
            padding: var(--row) calc(var(--row) * 1.4); display: flex; flex-direction: column;
-           font: calc(var(--row) * var(--font-scale)) / var(--row) var(--font); color: var(--fg); }
+           font: calc(var(--row) * var(--font-scale)) / var(--row) var(--font); color: var(--fg);
+           /* one character a cell: VT323's ff, fi and fl ligatures draw two characters in one */
+           font-variant-ligatures: none; }
 
 /* effects */
 .crt[data-fx~="glow"] .crt-tty { text-shadow: 0 0 1px var(--fg), 0 0 6px var(--glow); }
