@@ -47,17 +47,20 @@ describe("keys", () => {
 });
 
 describe("touch", () => {
-  /** The bar as text: off keys in brackets, the lit one starred. */
+  /** The bar as text: off keys in brackets, the lit one starred, the toggle that's on inverted. */
   const bar = (state: State, overlay = NONE) =>
-    touch(state, overlay).map(({ label, off, hot }) => (off ? `[${label}]` : hot ? `${label}*` : label)).join(" ");
+    touch(state, overlay).map(({ label, off, hot, on }) => (off ? `[${label}]` : `${on ? `<${label}>` : label}${hot ? "*" : ""}`)).join(" ");
 
   it("follows the keys, its second slot RANDOM, STOP while retrieving, BACK while finding", () => {
     expect(bar({ name: "home", ...shell })).toBe("[◀] RANDOM FIND OPEN [▶]");
     expect(bar({ name: "retrieving", page: page(2, 2, 300), ...shell })).toBe("[◀] STOP* FIND OPEN [▶]");
     expect(bar({ name: "page", page: page(2, 2, 300), ...shell })).toBe("◀ RANDOM FIND OPEN ▶");
-    expect(bar({ name: "find", text: "t", finding: true, done: 0, total: 0, ...shell })).toBe("[◀] BACK FIND* OPEN [▶]");
+    expect(bar({ name: "find", text: "t", finding: true, done: 0, total: 0, ...shell })).toBe("[◀] BACK <FIND>* GO [▶]");
+    // Once found, it opens what it found.
+    const found = { address: "ab", tokens: 2, dropped: false };
+    expect(bar({ name: "find", text: "t", finding: false, done: 0, total: 0, found, ...shell })).toBe("[◀] BACK <FIND>* OPEN [▶]");
     // Find's box over a page being retrieved: BACK leaves it, and the page goes on.
-    expect(bar({ name: "retrieving", page: page(1, 1, 1), ...shell }, FINDER)).toBe("[◀] BACK FIND* OPEN [▶]");
+    expect(bar({ name: "retrieving", page: page(1, 1, 1), ...shell }, FINDER)).toBe("[◀] BACK <FIND>* GO [▶]");
   });
 
   it("runs the slot's action", () => {
@@ -121,9 +124,10 @@ describe("the document area", () => {
   });
 
   it("shows find's text and the address it found", () => {
-    expect(finding({ name: "home", ...shell }, "v1")).toContain("ENTER finds its address");
+    expect(finding({ name: "home", ...shell }, "v1")).toContain("finds its address");
     const found = finding({ name: "find", text: "<hi>", finding: false, done: 0, total: 0, found: { address: "ab", tokens: 2, dropped: true }, ...shell }, "v1");
-    expect(found).toContain("&lt;hi>");
+    // The text is in the box above, not again here.
+    expect(found).not.toContain("&lt;hi>");
     expect(found).toContain(link("v1", "ab"));
     expect(found).toContain("were dropped");
   });

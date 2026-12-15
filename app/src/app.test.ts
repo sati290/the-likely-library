@@ -346,6 +346,43 @@ describe("App: find", () => {
     expect(t.app.state).toMatchObject({ name: "find", finding: false, notice: "TooLong failed" });
   });
 
+  it("clears what it found, or why it couldn't, once the text changes", async () => {
+    const t = await home();
+    const finding = t.app.find("x");
+    t.last().end("find", { type: "found", address: "f", tokens: 1, dropped: false });
+    await finding;
+    t.app.edit("x");
+    expect(t.app.state).toMatchObject({ name: "find", found: { address: "f" } });
+    t.app.edit("xy");
+    expect(t.app.state).toMatchObject({ name: "find", text: "xy", finding: false });
+    expect(t.app.state).not.toHaveProperty("found");
+    const failing = t.app.find("y");
+    t.last().fail("find", "TooLong");
+    await failing;
+    t.app.edit("z");
+    expect(t.app.state).not.toHaveProperty("notice");
+  });
+
+  it("goes on finding as the text changes, and edits nothing outside find", async () => {
+    const t = await home();
+    void t.app.find("x");
+    t.app.edit("xy");
+    expect(t.app.state).toMatchObject({ name: "find", text: "x", finding: true });
+    t.app.back();
+    t.app.edit("z");
+    expect(t.app.state).toMatchObject({ name: "home" });
+  });
+
+  it("drops what it found once it ends, if the text changed while it ran", async () => {
+    const t = await home();
+    const finding = t.app.find("x");
+    t.app.edit("xy");
+    t.last().end("find", { type: "found", address: "f", tokens: 1, dropped: false });
+    await finding;
+    expect(t.app.state).toMatchObject({ name: "find", text: "xy", finding: false });
+    expect(t.app.state).not.toHaveProperty("found");
+  });
+
   it("turns find off for the session when its slot is out of memory, keeping the document", async () => {
     const t = await reading();
     const finding = t.app.find("x");

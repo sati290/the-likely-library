@@ -212,11 +212,7 @@ FIND finds the address of a text you type.</span>`);
   find: () => {
     setAddr(ADDR);
     $('addrBox').hidden = true; $('findBox').hidden = false; $('find').value = FIND_TEXT; refitFind?.();
-    $('doc').innerHTML = doc(`<span class="dim">FOUND</span>
-
-${toks(FIND_TEXT).join('')}
-
-<span class="dim">is at</span>
+    $('doc').innerHTML = doc(`<span class="dim">FOUND AT</span>
 
 <a href="#">0.${FIND_ADDR}</a>
 

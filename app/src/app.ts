@@ -115,6 +115,8 @@ export class App {
   #loaded = false;
   #cap = 0;
   #findOff: string | undefined;
+  /** Find's box's text as typed while a find ran: `edit` takes it once the find ends. */
+  #typed: string | undefined;
   #doc: Doc | undefined;
   /** The latest load or action: an older one's replies change nothing. */
   #generation = 0;
@@ -392,8 +394,12 @@ export class App {
     if (this.#findOff) return;
     const action = this.#start();
     if (!action) return;
-    const state = (s: { finding: boolean; done?: number; total?: number; found?: Found }, notice?: string) =>
+    const state = (s: { finding: boolean; done?: number; total?: number; found?: Found }, notice?: string) => {
       this.#set({ name: "find", text, done: 0, total: 0, ...s, ...this.#shell(notice) });
+      // The text changed while it ran: what it found, or why it couldn't, goes.
+      if (!s.finding && this.#typed !== undefined) this.edit(this.#typed);
+    };
+    this.#typed = undefined;
     state({ finding: true });
     let outcome;
     try {
@@ -412,6 +418,18 @@ export class App {
     if (outcome.type !== "found") return state({ finding: false }, "Stopped.");
     const { type: _, ...found } = outcome;
     state({ finding: false, found });
+  }
+
+  /** Find's box now holds `text`: what was found for another text, or why it couldn't be, goes,
+   * so finding runs again (docs/ui/README.md#the-screen). A find running goes on, and its result
+   * goes once it ends. */
+  edit(text: string): void {
+    const state = this.#state;
+    if (state.name !== "find" || stopped(state)) return;
+    if (state.finding) return void (this.#typed = text);
+    this.#typed = undefined;
+    if (text === state.text) return;
+    this.#set({ name: "find", text, finding: false, done: 0, total: 0, ...this.#shell() });
   }
 
   /** Closes the open document, stopping what's running, and goes home: a link with no address, or

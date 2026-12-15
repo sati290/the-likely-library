@@ -35,6 +35,10 @@ export type Overlay = { help: boolean; finder: boolean };
 export const showsFind = (state: State, { finder }: Overlay): boolean =>
   state.name === "find" || (finder && state.name !== "selftest");
 
+/** Whether F2 (OPEN) goes: finds the text in find's box, labelled GO, rather than opening an
+ * address. In find, until what it found is shown, a changed text clearing it (app.ts's `edit`). */
+export const goes = (state: State, overlay: Overlay): boolean => showsFind(state, overlay) && !(state.name === "find" && state.found);
+
 /** The keys that do nothing, and the one in progress (blinking). */
 export function keys(state: State, overlay: Overlay): { off: Key[]; hot?: Key } {
   const hot = overlay.help ? "help" : undefined;
@@ -54,8 +58,9 @@ export const TOUCH = ["prev", "random", "find", "open", "next"] as const;
 const LABELS = Object.fromEntries(KEYS.map(([id, , label]) => [id, label])) as Record<Key, string>;
 const GLYPHS: Partial<Record<Key, string>> = { prev: "◀", next: "▶" };
 
-/** A touch bar button: what it runs, its name, what it shows, and whether it's off or lit. */
-export type Touch = { action: Key | "back"; name: string; label: string; off: boolean; hot: boolean };
+/** A touch bar button: what it runs, its name, what it shows, whether it's off or lit (in
+ * progress), and whether it's on: FIND, a toggle, while find is. */
+export type Touch = { action: Key | "back"; name: string; label: string; off: boolean; hot: boolean; on: boolean };
 
 /** The touch bar, phones' function keys (docs/ui/README.md#page-layout), from the keys' state
  * (`keys`): the second slot is STOP while a page is retrieved and BACK while finding. */
@@ -63,9 +68,9 @@ export function touch(state: State, overlay: Overlay, { off, hot } = keys(state,
   const slot = showsFind(state, overlay) ? "back" : state.name === "retrieving" ? "stop" : "random";
   return TOUCH.map((key, i) => {
     const action = i === 1 ? slot : key;
-    if (action === "back") return { action, name: "BACK", label: "BACK", off: stopped(state), hot: false };
-    const name = LABELS[action];
-    return { action, name, label: GLYPHS[action] ?? name, off: off.includes(action), hot: hot === action };
+    if (action === "back") return { action, name: "BACK", label: "BACK", off: stopped(state), hot: false, on: false };
+    const name = action === "open" && goes(state, overlay) ? "GO" : LABELS[action];
+    return { action, name, label: GLYPHS[action] ?? name, off: off.includes(action), hot: hot === action, on: action === "find" && showsFind(state, overlay) };
   });
 }
 
@@ -175,19 +180,15 @@ export function warning(state: State, edition: string): string {
   return `${inv("WARNING")} ${esc(why.toUpperCase())}\n\n`;
 }
 
-/** Find's document area: what to do, or the text and its address once found. */
+/** Find's document area: what to do, or the address of the text in the box above once found. */
 export function finding(state: State, edition: string): string {
   const keys = `${d("F2 opens it; F4 or ESC goes back.")}${m("OPEN opens it; BACK goes back.")}`;
   if (state.name !== "find" || (!state.finding && !state.found))
-    return dim(`Type any text in the box above, and ENTER finds its address.\n${d("F4 or ESC goes back.")}${m("BACK goes back.")}`);
-  if (state.finding) return `${dim("FINDING")}\n\n${esc(state.text)}${stopped(state) ? "" : `<span class="crt-cur"></span>`}`;
+    return dim(`Type any text in the box above, and ENTER or ${d("F2")}${m("GO")} finds its address.\n${d("F4 or ESC goes back.")}${m("BACK goes back.")}`);
+  if (state.finding) return `${dim("FINDING")}${stopped(state) ? "" : ` <span class="crt-cur"></span>`}`;
   const found = state.found!;
   const dropped = found.dropped ? " Some bytes it can't hold were dropped." : "";
-  return `${dim("FOUND")}
-
-${esc(state.text)}
-
-${dim("is at")}
+  return `${dim("FOUND AT")}
 
 ${link(edition, found.address)}
 

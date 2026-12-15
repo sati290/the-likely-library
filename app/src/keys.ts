@@ -32,6 +32,14 @@ export function command(key: string, state: State["name"], typing: boolean, help
   }
 }
 
+/** What the address box keeps of `typed` (docs/ui/README.md#the-screen): only address characters,
+ * `0-9a-v` lowercased, so any key typed makes an address; a leading `0.`, as links show it, goes,
+ * typed or pasted, so `0.5` typed a key at a time is `5`, as pasted. */
+export const addressOf = (typed: string): string => addressChars(typed.replace(/^\s*0\./, ""));
+
+/** The address characters in `text`, lowercased. */
+export const addressChars = (text: string): string => text.replace(/[^0-9a-v]/gi, "").toLowerCase();
+
 /** A scroll of the document area: a row, a screen or to an end, up (-1) or down (1). */
 export type Scroll = { by: "row" | "screen" | "end"; dir: -1 | 1 };
 

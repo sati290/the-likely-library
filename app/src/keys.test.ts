@@ -1,6 +1,6 @@
 // The keys (./keys.ts).
 import { describe, expect, it } from "vitest";
-import { command, scroll } from "./keys";
+import { addressOf, command, scroll } from "./keys";
 
 describe("command", () => {
   it("does nothing on the boot screen", () => {
@@ -71,5 +71,21 @@ describe("scroll", () => {
   it("leaves ← and → to turn the page", () => {
     expect(scroll("ArrowLeft", "page", false)).toBeUndefined();
     expect(command("ArrowLeft", "page", false)).toBe("prev");
+  });
+});
+
+describe("addressOf", () => {
+  it("keeps only address characters, lowercased", () => {
+    expect(addressOf("Hello, World!")).toBe("helloorld");
+    expect(addressOf("a b-c.d:e/f\n")).toBe("abcdef");
+    expect(addressOf("xyzVV")).toBe("vv");
+  });
+
+  it("drops a leading 0., typed or pasted", () => {
+    expect(addressOf(" 0.abc")).toBe("abc");
+    // Typed a key at a time: 0, then 0. (gone), then 5.
+    expect(addressOf("0")).toBe("0");
+    expect(addressOf("0.")).toBe("");
+    expect(addressOf("00.1")).toBe("001");
   });
 });
