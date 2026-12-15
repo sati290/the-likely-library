@@ -302,9 +302,9 @@ describe("App: reading", () => {
     await settle();
     const resume = t.last().take("next");
     expect(resume.job).toEqual({ type: "next", count: PAGE });
-    expect(t.app.state).toMatchObject({ name: "retrieving", catchingUp: { done: 0, total: PAGE } });
+    expect(t.app.state).toMatchObject({ name: "retrieving", catchingUp: 0 });
     resume.onProgress!(Uint8Array.of(120), 1);
-    expect(t.app.state).toMatchObject({ name: "retrieving", page: { pieces: [] }, catchingUp: { done: 1, total: PAGE } });
+    expect(t.app.state).toMatchObject({ name: "retrieving", page: { pieces: [] }, catchingUp: 1 });
     resume.resolve({ type: "paused", tokens: PAGE });
     await settle();
     expect(t.app.state).toMatchObject({ name: "retrieving", page: page(2, 2, "", PAGE) });

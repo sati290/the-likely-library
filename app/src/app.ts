@@ -63,9 +63,9 @@ export type State =
       (
         /** No document open. */
         | { name: "home" }
-        /** Page `page.page` arriving; first, if the worker doesn't have the document open, its
-         * tokens before it `catchingUp`, decoded again unshown (`done` of `total`). */
-        | { name: "retrieving"; page: Page; catchingUp?: { done: number; total: number } }
+        /** Page `page.page` arriving; first, if the worker doesn't have the document open, the
+         * `page.tokens` before it decoded again unshown, `catchingUp` of them so far. */
+        | { name: "retrieving"; page: Page; catchingUp?: number }
         /** A whole page, the document going on after it. */
         | { name: "page"; page: Page }
         /** The last page retrieved, stopped part way. */
@@ -338,8 +338,8 @@ export class App {
     const doc = this.#doc!;
     doc.page = n;
     if (doc.pages.length < n) doc.pages.push([]);
-    const show = (catchingUp?: { done: number; total: number }) =>
-      current() && this.#set({ name: "retrieving", page: this.#page(doc), ...(catchingUp && { catchingUp }), ...this.#shell() });
+    const show = (catchingUp?: number) =>
+      current() && this.#set({ name: "retrieving", page: this.#page(doc), ...(catchingUp !== undefined && { catchingUp }), ...this.#shell() });
     let outcome;
     try {
       if (!doc.open && (await this.#resume(doc, client, current, show)).type === "stopped") outcome = { type: "stopped" as const };
@@ -381,13 +381,13 @@ export class App {
 
   /** Opens `doc` in a new worker, at the tokens already shown, decoding them again unshown, `done`
    * of them so far shown as they go: a long wait otherwise looks frozen. */
-  async #resume(doc: Doc, client: Client, current: () => boolean, show: (catchingUp: { done: number; total: number }) => void) {
+  async #resume(doc: Doc, client: Client, current: () => boolean, show: (done: number) => void) {
     let done = 0;
-    show({ done, total: doc.tokens });
+    show(done);
     const opened = await client.open(doc.address);
     // Stopped before it ran: nothing open to go on from.
     if (opened.type !== "opened") return opened;
-    const outcome = await client.next(doc.tokens, () => show({ done: ++done, total: doc.tokens }));
+    const outcome = await client.next(doc.tokens, () => show(++done));
     // Not once a later action has started: it may have opened another document.
     if (outcome.type !== "stopped" && current()) doc.open = true;
     return outcome;

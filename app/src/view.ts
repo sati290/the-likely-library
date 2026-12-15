@@ -228,7 +228,7 @@ export class View {
   /** Tokens a second while a page is retrieved, once there's a second to go on. */
   #rate(state: State): number | undefined {
     // Catching up isn't the page arriving: its count starts once that's done.
-    if (state.name !== "retrieving" || state.catchingUp) return (this.#retrieving = undefined);
+    if (state.name !== "retrieving" || state.catchingUp !== undefined) return (this.#retrieving = undefined);
     const { page } = state;
     const now = performance.now();
     const r = this.#retrieving;

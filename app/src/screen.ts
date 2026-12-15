@@ -128,10 +128,8 @@ export function status(state: State, overlay: Overlay, rate?: number): string[] 
   switch (state.name) {
     case "retrieving":
       // The tokens before the page decoded again, unshown: without a meter it looks frozen.
-      if (state.catchingUp) {
-        const { done, total } = state.catchingUp;
-        return ["CATCHING UP", meters(done, total, 20, 8), `${b(done)}/${total} TOK`];
-      }
+      if (state.catchingUp !== undefined)
+        return ["CATCHING UP", meters(state.catchingUp, page.tokens, 20, 8), `${b(state.catchingUp)}/${page.tokens} TOK`];
       return [
         `${d("RETRIEVING ")}${m("GETTING ")}PAGE ${page.page}`,
         meters(page.pieces.length, PAGE, 20, 8),
