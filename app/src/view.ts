@@ -210,7 +210,8 @@ export class View {
     // Measured only when they change: it forces a layout.
     const end = ending(state, this.#edition);
     const following =
-      same && (state.name === "retrieving" || this.#written.get("ending") !== end) && area.scrollTop + area.clientHeight >= area.scrollHeight - 1;
+      (state.name === "retrieving" || (same && this.#written.get("ending") !== end)) &&
+      area.scrollTop + area.clientHeight >= area.scrollHeight - 1;
     // The last token shown may have grown: a character completed at the document's end.
     const last = text.lastElementChild;
     const grown = page.pieces[text.childElementCount - 1]?.text;
