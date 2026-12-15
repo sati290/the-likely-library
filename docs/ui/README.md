@@ -75,7 +75,7 @@ All the numbers are CSS variables at the top of `crt.css`.
 A grid of 26 rows that always fills the screen height, so the screen shows the same text at every
 size, only bigger or smaller. Document text is at most 84 columns wide. Top to bottom:
 
-1. **Header (1 row).** `THE LIKELY LIBRARY` in inverse video, the edition, a clock.
+1. **Header (1 row).** `THE LIKELY LIBRARY` in inverse video, the edition in the middle, a clock.
 2. **Address box.** The address after a fixed `0.` (kept on purpose: an address is a point in
    [0, 1)). It wraps onto up to 2 lines and [scrolls](#scrolling) inside the box after that. It's editable: typing
    or pasting an address and pressing F2 opens it. It takes only address characters (`0-9a-v`,
@@ -129,7 +129,7 @@ Each one is in `reference.html#state=<name>`, and in `snaps/state-<name>.png`.
 |---|---|---|---|
 | `home` | What the library is, and what F2 / F3 / F4 do; above it, after a link for another edition, the [warning](#states) | `NO DOCUMENT OPEN` | PREV, NEXT, STOP off |
 | `loading` | **Full screen** (boot screen): model, edition and weights hash, engine, coder, download meter, cursor | (none) | (none) |
-| `retrieving` | The page as it arrives, block cursor at the end | `RETRIEVING PAGE n` (`GETTING` on phones), meter, tokens, tok/s | STOP blinks; PREV, NEXT off |
+| `retrieving` | The page as it arrives, block cursor at the end | `RETRIEVING PAGE n` (`GETTING` on phones), meter, tokens, tok/s; first `CATCHING UP` and its meter while a new decoder decodes the tokens before the page again (after the self-test, or a retry) | STOP blinks; PREV, NEXT off |
 | `page` | The page | Page n/m (n/? until the text ends; still n/? at the token limit), tokens, bits, address length | PREV off on page 1 |
 | `stopped` | The part retrieved, then `── STOPPED · → TO CARRY ON ──` | Where it stopped | NEXT carries on |
 | `end` | Last page, `── END OF TEXT ──`, the shortest address as a link | Page n/n · END, shortest length | NEXT off |

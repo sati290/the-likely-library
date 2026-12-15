@@ -127,6 +127,11 @@ export function status(state: State, overlay: Overlay, rate?: number): string[] 
   const where = `PAGE ${page.page}/${page.ended ? page.pages : "?"}`;
   switch (state.name) {
     case "retrieving":
+      // The tokens before the page decoded again, unshown: without a meter it looks frozen.
+      if (state.catchingUp) {
+        const { done, total } = state.catchingUp;
+        return ["CATCHING UP", meters(done, total, 20, 8), `${b(done)}/${total} TOK`];
+      }
       return [
         `${d("RETRIEVING ")}${m("GETTING ")}PAGE ${page.page}`,
         meters(page.pieces.length, PAGE, 20, 8),

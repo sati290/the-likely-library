@@ -63,8 +63,9 @@ export type State =
       (
         /** No document open. */
         | { name: "home" }
-        /** Page `page.page` arriving. */
-        | { name: "retrieving"; page: Page }
+        /** Page `page.page` arriving; first, if the worker doesn't have the document open, its
+         * tokens before it `catchingUp`, decoded again unshown (`done` of `total`). */
+        | { name: "retrieving"; page: Page; catchingUp?: { done: number; total: number } }
         /** A whole page, the document going on after it. */
         | { name: "page"; page: Page }
         /** The last page retrieved, stopped part way. */
@@ -337,12 +338,13 @@ export class App {
     const doc = this.#doc!;
     doc.page = n;
     if (doc.pages.length < n) doc.pages.push([]);
-    const show = () => current() && this.#set({ name: "retrieving", page: this.#page(doc), ...this.#shell() });
-    show();
+    const show = (catchingUp?: { done: number; total: number }) =>
+      current() && this.#set({ name: "retrieving", page: this.#page(doc), ...(catchingUp && { catchingUp }), ...this.#shell() });
     let outcome;
     try {
-      if (!doc.open && (await this.#resume(doc, client, current)).type === "stopped") outcome = { type: "stopped" as const };
-      else
+      if (!doc.open && (await this.#resume(doc, client, current, show)).type === "stopped") outcome = { type: "stopped" as const };
+      else {
+        show();
         outcome = await client.next(n * PAGE - doc.tokens, (bytes, bits) => {
           // End-of-text has no bytes, and isn't counted or shown.
           if (!bytes.length) return;
@@ -351,6 +353,7 @@ export class App {
           doc.bits += bits;
           show();
         });
+      }
     } catch (error) {
       if (current())
         this.#fail(
@@ -376,12 +379,15 @@ export class App {
     if (current()) this.#set(this.#reading());
   }
 
-  /** Opens `doc` in a new worker, at the tokens already shown, decoding them again unshown. */
-  async #resume(doc: Doc, client: Client, current: () => boolean) {
+  /** Opens `doc` in a new worker, at the tokens already shown, decoding them again unshown, `done`
+   * of them so far shown as they go: a long wait otherwise looks frozen. */
+  async #resume(doc: Doc, client: Client, current: () => boolean, show: (catchingUp: { done: number; total: number }) => void) {
+    let done = 0;
+    show({ done, total: doc.tokens });
     const opened = await client.open(doc.address);
     // Stopped before it ran: nothing open to go on from.
     if (opened.type !== "opened") return opened;
-    const outcome = await client.next(doc.tokens, () => {});
+    const outcome = await client.next(doc.tokens, () => show({ done: ++done, total: doc.tokens }));
     // Not once a later action has started: it may have opened another document.
     if (outcome.type !== "stopped" && current()) doc.open = true;
     return outcome;
