@@ -74,6 +74,21 @@ test("the screen draws one character a cell: no ligatures", async ({ page }) => 
   for (const width of widths) expect(width).toBeCloseTo(widths[3]);
 });
 
+test("the header has the edition in its middle", async ({ page }) => {
+  await page.goto("/");
+  const [edition, header] = await page.locator(".crt-hdr").evaluate((hdr) => {
+    // The shell as it is once loaded, a title, edition and clock of different widths.
+    document.body.classList.remove("crt-boot");
+    hdr.querySelector("#hdr-edition")!.textContent = "V1";
+    hdr.querySelector("#clock")!.textContent = "12:00";
+    return [hdr.children[1], hdr].map((e) => {
+      const { left, width } = e.getBoundingClientRect();
+      return left + width / 2;
+    });
+  });
+  expect(edition).toBeCloseTo(header, 0);
+});
+
 test.describe("on the dev engine", () => {
   test.skip(!withEngine, "no dev engine built: python tools/engine.py build");
 

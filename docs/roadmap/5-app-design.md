@@ -28,7 +28,7 @@ the bare app's state machine, which stays as it is.
 - [x] Find and the address box, from play-testing: on phones FIND is lit while find is on; the
   find box grows to 5 lines; F2 finds, then opens the result; the address box takes only address
   characters ([ui/](../ui/README.md#the-screen)).
-- [ ] Copy and feedback, from play-testing: reword "Brighter words cost more bits."; the edition
+- [x] Copy and feedback, from play-testing: reword "Brighter words cost more bits."; the edition
   in the middle of the header; something moving during the long wait for the next page after
   a self-test, so it doesn't look frozen.
 - [ ] Experiment: a mark at the foot of each page that goes on (such as `...`), distinct from the
