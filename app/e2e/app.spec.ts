@@ -1,8 +1,9 @@
 // The app (index.html) on the dev edition, what needs the tiny model or the dev engine: the boot
-// screen, the error screen's retry, a kept copy (src/engine/cache.ts) failing its hash, and reading:
-// the golden documents, a random one, the URL's back/forward and the keys. Cross-origin isolation,
-// the load, find, the self-test and a link for another edition run on a PR's preview, on the
-// deployed edition's real model (e2e/deployed/model.spec.ts).
+// screen, its font's one character a cell, the error screen's retry, a kept copy
+// (src/engine/cache.ts) failing its hash, and reading: the golden documents, a random one, the
+// URL's back/forward and the keys. Cross-origin isolation, the load, find, the self-test and a link
+// for another edition run on a PR's preview, on the deployed edition's real model
+// (e2e/deployed/model.spec.ts).
 import { expect, test, type Page } from "@playwright/test";
 import { STORE } from "../src/engine/cache";
 import { golden, TEXT, tinySha256 } from "../src/engine/fixtures";
@@ -55,6 +56,22 @@ test("the layout follows the window: desktop, stacked, mobile", async ({ page })
     await page.setViewportSize({ width, height });
     await expect.poll(mode).toBe(expected);
   }
+});
+
+test("the screen draws one character a cell: no ligatures", async ({ page }) => {
+  await page.goto("/");
+  const widths = await page.locator(".crt-tty").evaluate(async (tty) => {
+    await document.fonts.load(`16px ${getComputedStyle(tty).fontFamily}`);
+    return ["ffffff", "fififi", "flflfl", "gggggg"].map((text) => {
+      const span = tty.appendChild(Object.assign(document.createElement("span"), { textContent: text }));
+      // Not a flex item, stretched to the screen's width, nor hidden with the rest while it boots.
+      Object.assign(span.style, { position: "absolute", display: "inline" });
+      const width = span.getBoundingClientRect().width;
+      span.remove();
+      return width;
+    });
+  });
+  for (const width of widths) expect(width).toBeCloseTo(widths[3]);
 });
 
 test.describe("on the dev engine", () => {
