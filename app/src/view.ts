@@ -206,8 +206,12 @@ export class View {
       area.scrollTop = 0;
       this.#shown = { address: page.address, page: page.page };
     }
-    // A page arriving keeps its end in view, unless the reader has scrolled up from it.
-    const following = state.name === "retrieving" && area.scrollTop + area.clientHeight >= area.scrollHeight - 1;
+    // The page's end, and what follows it once it's done, stays in view unless the reader has scrolled up.
+    // Measured only when they change: it forces a layout.
+    const end = ending(state, this.#edition);
+    const following =
+      (state.name === "retrieving" || (same && this.#written.get("ending") !== end)) &&
+      area.scrollTop + area.clientHeight >= area.scrollHeight - 1;
     // The last token shown may have grown: a character completed at the document's end.
     const last = text.lastElementChild;
     const grown = page.pieces[text.childElementCount - 1]?.text;
@@ -220,7 +224,7 @@ export class View {
       span.style.setProperty("--s", shade(bits).toFixed(2));
       text.append(span);
     }
-    this.#html("ending", ending(state, this.#edition));
+    this.#html("ending", end);
     // Clamped to the end, without measuring again.
     if (following) area.scrollTop = Number.MAX_SAFE_INTEGER;
   }

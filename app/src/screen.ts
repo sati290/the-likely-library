@@ -151,22 +151,27 @@ export function status(state: State, overlay: Overlay, rate?: number): string[] 
 export const link = (edition: string, address: string): string =>
   `<a href="${esc(format(edition, address))}" data-open="${esc(address)}">0.${esc(address)}</a>`;
 
-/** What follows a page's text: the cursor while it arrives, or how the document stopped or ended. */
+/** What follows a page's text: the cursor while it arrives, the next page's number while there's one, or how the
+ * document stopped or ended. */
 export function ending(state: State, edition: string): string {
   const fingerprint = (f: number) => dim(`Fingerprint ${hex8(f)}.`);
+  const rule = (label: string) => `\n\n<span class="crt-rule">${label}</span>`;
   switch (state.name) {
     case "retrieving":
       // Not under the error popup: the engine has stopped.
       return stopped(state) ? "" : `<span class="crt-cur"></span>`;
+    case "page":
+      // Only the last page ends any other way: as `end` or `limit`.
+      return rule(`→ PAGE ${state.page.page + 1}`);
     case "stopped":
-      return `\n\n<span class="crt-rule">STOPPED · → TO CARRY ON</span>`;
+      return rule("STOPPED · → TO CARRY ON");
     case "end":
-      return `\n\n<span class="crt-rule">END OF TEXT</span>
+      return `${rule("END OF TEXT")}
 ${dim(`The shortest address for this document is ${state.shortest.length} characters:`)}
 ${link(edition, state.shortest)}
 ${fingerprint(state.fingerprint)}`;
     case "limit":
-      return `\n\n<span class="crt-rule">TOKEN LIMIT</span>
+      return `${rule("TOKEN LIMIT")}
 ${dim(`Documents stop at ${state.cap.toLocaleString("en")} tokens. This one would have gone on.`)}
 ${fingerprint(state.fingerprint)}`;
     default:

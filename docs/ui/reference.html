@@ -119,6 +119,7 @@ const FIND_TEXT = 'The library is composed of an indefinite number of rooms.';
 const FIND_ADDR = '0lo3696n769hnf9fc2';
 const meter = (f, w = 20) => '█'.repeat(Math.round(f * w)) + '░'.repeat(w - Math.round(f * w));
 const doc = (html) => `<div class="measure">${html}</div>`;
+const rule = (label) => `\n\n<span class="crt-rule">${label}</span>`;
 
 // ---- keys: desktop function-key bar and mobile touch bar ------------------------
 const KEYS = [['F1', 'HELP'], ['F2', 'OPEN'], ['F3', 'RANDOM'], ['F4', 'FIND'], ['←', 'PREV'], ['→', 'NEXT'], ['ESC', 'STOP']];
@@ -178,19 +179,19 @@ FIND finds the address of a text you type.</span>`);
   },
   page: () => {
     setAddr(ADDR);
-    $('doc').innerHTML = doc(T1.join(''));
+    $('doc').innerHTML = doc(T1.join('') + rule('→ PAGE 2'));
     stat('PAGE 1/2', '<b>193</b> TOK<span class="only-d">ENS</span>', '<b>879.5</b> BITS', '<span class="only-d">ADDRESS <b>273</b> CHARS</span>');
     keys({ off: ['PREV', 'STOP'] });
   },
   stopped: () => {
     setAddr(ADDR);
-    $('doc').innerHTML = doc(T1.slice(0, 88).join('') + `\n\n<span class="crt-rule">STOPPED · → TO CARRY ON</span>`);
+    $('doc').innerHTML = doc(T1.slice(0, 88).join('') + rule('STOPPED · → TO CARRY ON'));
     stat('STOPPED', 'PAGE 1 AT <b>88</b>/256 TOK');
     keys({ off: ['PREV', 'STOP'] });
   },
   end: () => {
     setAddr(ADDR);
-    $('doc').innerHTML = doc(T2.join('') + `\n\n<span class="crt-rule">END OF TEXT</span>
+    $('doc').innerHTML = doc(T2.join('') + `${rule('END OF TEXT')}
 <span class="dim">The shortest address for this document is ${SHORTEST.length} characters:</span>
 <a href="#">0.${SHORTEST}</a>`);
     stat('PAGE 2/2 · END', '<b>271</b> TOK<span class="only-d">ENS</span>', '<b>1066.2</b> BITS', '<span class="only-d">SHORTEST <b>214</b> CHARS</span>');
@@ -198,13 +199,13 @@ FIND finds the address of a text you type.</span>`);
   },
   dense: () => {
     setAddr(ADDR_LONG);
-    $('doc').innerHTML = doc(T1.join('') + '\n\n' + T2.join(''));
+    $('doc').innerHTML = doc(T1.join('') + '\n\n' + T2.join('') + rule('→ PAGE 4'));
     stat('PAGE 3/?', '<b>256</b> TOK<span class="only-d">ENS</span>', '<b>1290.4</b> BITS', '<span class="only-d">ADDRESS <b>2140</b> CHARS</span>');
     keys({ off: ['STOP'] });
   },
   limit: () => {
     setAddr(ADDR_LONG);
-    $('doc').innerHTML = doc(T16.join('') + `\n\n<span class="crt-rule">TOKEN LIMIT</span>
+    $('doc').innerHTML = doc(T16.join('') + `${rule('TOKEN LIMIT')}
 <span class="dim">Documents stop at 4096 tokens. This one would have gone on.</span>`);
     stat('PAGE 16/16 · LIMIT', '<b>4096</b> TOK<span class="only-d">ENS</span>', '<b>10702.0</b> BITS');
     keys({ off: ['NEXT', 'STOP'] });

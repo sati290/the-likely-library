@@ -31,8 +31,8 @@ the bare app's state machine, which stays as it is.
 - [x] Copy and feedback, from play-testing: reword "Brighter words cost more bits."; the edition
   in the middle of the header; something moving during the long wait for the next page after
   a self-test, so it doesn't look frozen.
-- [ ] Experiment: a mark at the foot of each page that goes on (such as `...`), distinct from the
-  text. Mock it, then keep it or drop it.
+- [x] Experiment: a mark at the foot of each page that goes on: kept, as a rule naming the next
+  page ([ui/](../ui/README.md#states)).
 - [ ] Experiment: after the end of text, dim the address past the digits the document used. Needs
   the engine to report how many digits decoding read: plan that, then decide whether it's worth
   building.
