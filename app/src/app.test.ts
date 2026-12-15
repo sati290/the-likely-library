@@ -373,6 +373,16 @@ describe("App: find", () => {
     expect(t.app.state).toMatchObject({ name: "home" });
   });
 
+  it("drops what it found once it ends, if the text changed while it ran", async () => {
+    const t = await home();
+    const finding = t.app.find("x");
+    t.app.edit("xy");
+    t.last().end("find", { type: "found", address: "f", tokens: 1, dropped: false });
+    await finding;
+    expect(t.app.state).toMatchObject({ name: "find", text: "xy", finding: false });
+    expect(t.app.state).not.toHaveProperty("found");
+  });
+
   it("turns find off for the session when its slot is out of memory, keeping the document", async () => {
     const t = await reading();
     const finding = t.app.find("x");

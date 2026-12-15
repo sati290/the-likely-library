@@ -339,20 +339,20 @@ export function controls(doc: Document, app: App, view: View): void {
     event.preventDefault();
     run("open");
   });
-  // The box keeps only address characters, the caret where it was among them.
-  // Captured, so the box's fit and scrollbar, listening on it too, see it filtered.
-  address.addEventListener(
-    "input",
-    () => {
-      const { value, selectionEnd } = address;
-      const kept = addressOf(value);
-      if (kept === value) return;
-      const after = addressChars(value.slice(selectionEnd)).length;
-      address.value = kept;
-      address.selectionStart = address.selectionEnd = kept.length - after;
-    },
-    { capture: true },
-  );
+  // The box keeps only address characters, the caret where it was among them: whether it changed.
+  const keep = (): boolean => {
+    const { value, selectionEnd } = address;
+    const kept = addressOf(value);
+    if (kept === value) return false;
+    const after = addressChars(value.slice(selectionEnd)).length;
+    address.value = kept;
+    address.selectionStart = address.selectionEnd = kept.length - after;
+    return true;
+  };
+  // Captured, so the box's fit and scrollbar, listening on it too, see it filtered. Not while a
+  // phone's keyboard composes a word, which a changed value breaks: once it's composed.
+  address.addEventListener("input", (event) => void (!(event as InputEvent).isComposing && keep()), { capture: true });
+  address.addEventListener("compositionend", () => keep() && address.dispatchEvent(new Event("input")));
   // A changed text clears what was found for the last one.
   findText.addEventListener("input", () => app.edit(findText.value));
   findText.addEventListener("keydown", (event) => {

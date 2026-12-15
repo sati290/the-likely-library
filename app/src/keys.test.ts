@@ -81,9 +81,11 @@ describe("addressOf", () => {
     expect(addressOf("xyzVV")).toBe("vv");
   });
 
-  it("drops a leading 0. only when something follows it", () => {
+  it("drops a leading 0., typed or pasted", () => {
     expect(addressOf(" 0.abc")).toBe("abc");
-    expect(addressOf("0.")).toBe("0");
+    // Typed a key at a time: 0, then 0. (gone), then 5.
+    expect(addressOf("0")).toBe("0");
+    expect(addressOf("0.")).toBe("");
     expect(addressOf("00.1")).toBe("001");
   });
 });

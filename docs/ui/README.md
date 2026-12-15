@@ -79,7 +79,7 @@ size, only bigger or smaller. Document text is at most 84 columns wide. Top to b
 2. **Address box.** The address after a fixed `0.` (kept on purpose: an address is a point in
    [0, 1)). It wraps onto up to 2 lines and [scrolls](#scrolling) inside the box after that. It's editable: typing
    or pasting an address and pressing F2 opens it. It takes only address characters (`0-9a-v`,
-   lowercased; a pasted address's `0.` goes), so any keys typed make an address. It's a textarea that sizes to its text
+   lowercased; a leading `0.`, typed or pasted, goes), so any keys typed make an address. It's a textarea that sizes to its text
    (`field-sizing: content`, or `autoSize()` from `crt-layout.js` where that isn't supported).
    **While finding, the find box takes its place:** `FIND A TEXT`, a `>` prompt, the text (up to 5 lines,
    wrapping at words; class `prose`: in find, the document area holds only the result). ENTER or F2 finds; once found, F2

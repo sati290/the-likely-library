@@ -33,9 +33,9 @@ export function command(key: string, state: State["name"], typing: boolean, help
 }
 
 /** What the address box keeps of `typed` (docs/ui/README.md#the-screen): only address characters,
- * `0-9a-v` lowercased, so any key typed makes an address; a leading `0.`, as links show it, goes
- * when something follows it. */
-export const addressOf = (typed: string): string => addressChars(typed.replace(/^\s*0\.(?=\s*[0-9a-v])/i, ""));
+ * `0-9a-v` lowercased, so any key typed makes an address; a leading `0.`, as links show it, goes,
+ * typed or pasted, so `0.5` typed a key at a time is `5`, as pasted. */
+export const addressOf = (typed: string): string => addressChars(typed.replace(/^\s*0\./, ""));
 
 /** The address characters in `text`, lowercased. */
 export const addressChars = (text: string): string => text.replace(/[^0-9a-v]/gi, "").toLowerCase();
