@@ -99,7 +99,8 @@ test.describe("on the dev engine", () => {
     await page.getByRole("button", { name: "F3 RANDOM" }).click();
     await expect(page.locator("#status")).toHaveText(/^PAGE 1\/[1?] · (END|LIMIT)\d+ TOKENS[\d.]+ BITS/);
     const text = await page.locator("#text").textContent();
-    await open(page, "abc!");
+    // From a link: the address box takes only address characters.
+    await page.evaluate((hash) => (location.hash = hash), format("dev", "abc!"));
     await expect(page.locator("#notice")).toHaveText(/is not an address character/);
     await expect(page.locator("#text")).toHaveText(text!);
   });
