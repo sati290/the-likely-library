@@ -38,7 +38,7 @@ the bare app's state machine, which stays as it is.
     `v1-rc2` record for its engine.
   - [x] Cut `v1-rc2` from main (`tools/edition.py cut v1-rc2 --update-env`).
   - [x] The app: `ended` carries `used` (bits; characters are bits over 5, rounded up); at `end`
-    the address box dims what follows, drawn over its textarea; any edit clears it.
+    the address box dims what follows, drawn under its textarea; any edit clears it.
   - [ ] Try it on the preview, and decide whether to keep it.
 - [ ] When it's built: delete what of `docs/ui/` the app now holds.
 

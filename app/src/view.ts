@@ -199,7 +199,7 @@ export class View {
     });
   }
 
-  /** The address box drawn again over its text, dimming what the document didn't use (screen.ts's
+  /** The address box drawn again under its text, dimming what the document didn't use (screen.ts's
    * usedAddress), until the reader changes it. */
   #dim() {
     const field = this.#byId<HTMLTextAreaElement>("address");

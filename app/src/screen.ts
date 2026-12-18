@@ -180,7 +180,6 @@ ${fingerprint(state.fingerprint)}`;
   }
 }
 
-/** Home's warning, above its text, after a link this site can't open; empty otherwise. */
 /** The address box's `text` with the characters past those the document used dim, at the end of
  * the text while the box holds its address; none if nothing dims
  * (docs/decisions/0065-used-bits-of-an-address.md). */
@@ -190,6 +189,7 @@ export function usedAddress(state: State, text: string): string | undefined {
   if (used < text.length) return text.slice(0, used) + dim(text.slice(used));
 }
 
+/** Home's warning, above its text, after a link this site can't open; empty otherwise. */
 export function warning(state: State, edition: string): string {
   if (state.name !== "home" || !state.foreign) return "";
   const why = state.foreign.edition

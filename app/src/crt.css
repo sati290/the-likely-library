@@ -106,10 +106,11 @@ html:has(> .crt), .crt { margin: 0; height: 100%; }
                     field-sizing: content; min-height: var(--row); max-height: calc(var(--row) * 2); }
 /* find text: wrap at words, and up to 5 lines: in find, the document area has only the result */
 .crt-box textarea.prose { word-break: normal; overflow-wrap: anywhere; max-height: calc(var(--row) * 5); }
-/* the address drawn again over its textarea, which shows only its caret and selection: past the
-   characters the document used, it's dim (view.ts) */
+/* the address drawn again under its textarea, which shows only its caret and selection (over the
+   mirror, so selected text reads): past the characters the document used, it's dim (view.ts) */
 .crt-box > .field { flex: 1; min-width: 0; display: flex; position: relative; }
 .field > :is(textarea, .mirror) { white-space: pre-wrap; word-break: break-all; }
+.field > textarea { position: relative; z-index: 1; }
 .field > .mirror { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .field:has(> .mirror:not([hidden])) > textarea { color: transparent; text-shadow: none; }
 
