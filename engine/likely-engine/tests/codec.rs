@@ -71,6 +71,39 @@ fn shortest_address_decodes_the_same() {
     }
 }
 
+/// A continuation as far from all zeros as it goes.
+const ALL_V: &str = "vvvvvvvvvvvv";
+
+#[test]
+fn used_characters_decide_the_document() {
+    let m = model();
+    let mut dec = m.decoder(256).unwrap();
+    let mut cut = 0;
+    for a in addresses(16, 60) {
+        let d = decode(&mut dec, &a);
+        let used = dec.used().unwrap().div_ceil(Address::CHAR_BITS) as usize;
+        // Past the address, its implicit zeros are used too: nothing to cut.
+        if used > a.len() {
+            continue;
+        }
+        cut += 1;
+        // Whatever follows the used characters, the document is the same.
+        let kept = &a[..used];
+        assert_eq!(decode(&mut dec, kept), d, "{a} kept to {used}");
+        assert_eq!(decode(&mut dec, &format!("{kept}{ALL_V}")), d, "{a} then v");
+        // One fewer, and some continuation leaves the document: all zeros or all v.
+        if used > 0 {
+            let fewer = &a[..used - 1];
+            assert!(
+                decode(&mut dec, fewer) != d || decode(&mut dec, &format!("{fewer}{ALL_V}")) != d,
+                "{a}: {} characters were enough",
+                used - 1
+            );
+        }
+    }
+    assert!(cut > 0, "some address longer than it needs");
+}
+
 #[test]
 fn find_then_open() {
     let m = model();

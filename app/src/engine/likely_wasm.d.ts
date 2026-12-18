@@ -48,6 +48,12 @@ export class Decoder {
      * Tokens decoded so far, end-of-text not counted.
      */
     tokens(): number;
+    /**
+     * Once the document has ended: the fewest leading bits of its address whose every
+     * continuation decodes to it (the rest can change or go); more than the address has if its
+     * implicit zeros count.
+     */
+    used(): number | undefined;
 }
 
 /**
@@ -197,6 +203,7 @@ export interface InitOutput {
     readonly decoder_shortest: (a: number) => [number, number];
     readonly decoder_start: (a: number, b: number, c: number) => [number, number];
     readonly decoder_tokens: (a: number) => number;
+    readonly decoder_used: (a: number) => number;
     readonly encoder_cap: (a: number) => number;
     readonly encoder_done: (a: number) => number;
     readonly encoder_start: (a: number, b: number, c: number) => [number, number, number];
