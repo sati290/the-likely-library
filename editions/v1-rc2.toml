@@ -1,7 +1,7 @@
 # Edition record: v1-rc2, the second release candidate for v1
-# (docs/decisions/0048-deployed-site-on-v1-rc-editions.md), cut but never deployed. Its engine adds
-# the decoder's `used` (docs/decisions/0065-used-bits-of-an-address.md); the numerics are
-# v1-rc1's, so its addresses open the same documents.
+# (docs/decisions/0048-deployed-site-on-v1-rc-editions.md), which the deployed site runs before the
+# freeze. Its engine adds the decoder's `used` (docs/decisions/0065-used-bits-of-an-address.md);
+# the numerics are v1-rc1's, so its addresses open the same documents.
 #
 # Written by hand up to [engine], which `tools/edition.py cut v1-rc2` appends with the golden
 # build's hash; once pinned, nothing here changes: a change is v1-rc3. The weights are dev's

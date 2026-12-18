@@ -36,8 +36,7 @@ the bare app's state machine, which stays as it is.
 - [x] Experiment: after the end of text, dim the address past the characters the document used:
   dropped after trying it (#73). It shows only at the end of a text, most addresses use all their
   bits so nothing dims, and the characters dim all at once at the end. The decoder's `used` stays
-  ([0065](../decisions/0065-used-bits-of-an-address.md)); `v1-rc2` was cut with it, and the site
-  stays on `v1-rc1`.
+  ([0065](../decisions/0065-used-bits-of-an-address.md)), in `v1-rc2`, which the site runs.
 - [ ] When it's built: delete what of `docs/ui/` the app now holds.
 
 ## To decide
