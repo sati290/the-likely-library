@@ -33,7 +33,7 @@ describe("keys", () => {
     expect(keys({ name: "retrieving", page: page(2, 2, 300), ...shell }, NONE)).toEqual({ off: ["prev", "next"], hot: "stop" });
     expect(keys({ name: "page", page: page(1, 2, 256), ...shell }, NONE).off).toEqual(["prev", "stop"]);
     expect(keys({ name: "stopped", page: page(2, 2, 300), ...shell }, NONE).off).toEqual(["stop"]);
-    expect(keys({ name: "end", page: page(2, 2, 300), shortest: "a", fingerprint: 1, ...shell }, NONE).off).toEqual(["next", "stop"]);
+    expect(keys({ name: "end", page: page(2, 2, 300), shortest: "a", used: 5, fingerprint: 1, ...shell }, NONE).off).toEqual(["next", "stop"]);
   });
 
   it("lights FIND in find, with STOP on only while it runs, and HELP while help is open", () => {
@@ -119,7 +119,7 @@ describe("the document area", () => {
     const at = page(1, 1, 10);
     expect(ending({ name: "retrieving", page: at, ...shell }, "v1")).toContain("crt-cur");
     expect(ending({ name: "stopped", page: at, ...shell }, "v1")).toContain("STOPPED · → TO CARRY ON");
-    const end = ending({ name: "end", page: at, shortest: "ab", fingerprint: 0xb04b7094, ...shell }, "v1");
+    const end = ending({ name: "end", page: at, shortest: "ab", used: 10, fingerprint: 0xb04b7094, ...shell }, "v1");
     expect(end).toContain("is 2 characters");
     expect(end).toContain("Fingerprint b04b7094.");
     expect(ending({ name: "limit", page: at, fingerprint: 1, ...shell }, "v1")).toContain("stop at 4,096 tokens");

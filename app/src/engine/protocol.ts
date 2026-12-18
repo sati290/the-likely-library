@@ -37,8 +37,9 @@ export type Outcome =
   | { type: "opened"; address: string }
   /** `count` tokens decoded, and the document goes on. */
   | { type: "paused"; tokens: number }
-  /** The document has ended (its last token was the job's last `token`). */
-  | { type: "ended"; end: End; tokens: number; shortest: string; fingerprint: number }
+  /** The document has ended (its last token was the job's last `token`); `used`, the leading bits
+   * of its address that decide it. */
+  | { type: "ended"; end: End; tokens: number; shortest: string; used: number; fingerprint: number }
   | { type: "found"; address: string; tokens: number; dropped: boolean }
   | { type: "stopped" }
   /** `name` is the engine's error name (`File`, `Address`, `Unsupported`, `Cap`, `TooLong`,

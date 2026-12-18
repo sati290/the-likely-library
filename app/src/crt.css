@@ -106,6 +106,12 @@ html:has(> .crt), .crt { margin: 0; height: 100%; }
                     field-sizing: content; min-height: var(--row); max-height: calc(var(--row) * 2); }
 /* find text: wrap at words, and up to 5 lines: in find, the document area has only the result */
 .crt-box textarea.prose { word-break: normal; overflow-wrap: anywhere; max-height: calc(var(--row) * 5); }
+/* the address drawn again over its textarea, which shows only its caret and selection: past the
+   characters the document used, it's dim (view.ts) */
+.crt-box > .field { flex: 1; min-width: 0; display: flex; position: relative; }
+.field > .mirror { position: absolute; inset: 0; overflow: hidden; pointer-events: none; white-space: pre-wrap; word-break: break-all; }
+.field > .mirror[hidden] { display: none; }
+.field:has(> .mirror:not([hidden])) > textarea { color: transparent; text-shadow: none; }
 
 /* the document area: .crt-doc takes the room left, its .crt-scroll shows whole rows of it */
 .crt-doc { flex: 1; min-height: 0; margin: calc(var(--row) * .5) 0; position: relative; }
@@ -133,7 +139,7 @@ html:has(> .crt), .crt { margin: 0; height: 100%; }
 .crt-doc > .crt-sb { right: calc(1ch + 2px); } /* under the box's, which is inside its border and padding */
 .crt-box > .crt-sb { position: relative; flex: none; }
 /* the box's `0.` or `>` is on its first line: scrolled past it, it goes (its room stays) */
-.crt-box:has(> .scrolled) > .pre { visibility: hidden; }
+.crt-box:has(.scrolled) > .pre { visibility: hidden; }
 .crt-rule { display: flex; gap: 1ch; color: var(--dim); white-space: nowrap; }
 .crt-rule::before, .crt-rule::after { content: ''; flex: 1; border-top: 2px solid var(--dim); margin-top: calc(var(--row) / 2); }
 .crt-rule::before { flex: 0 0 2ch; }

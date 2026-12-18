@@ -132,7 +132,7 @@ Each one is in `reference.html#state=<name>`, and in `snaps/state-<name>.png`.
 | `retrieving` | The page as it arrives, block cursor at the end | `RETRIEVING PAGE n` (`GETTING` on phones), meter, tokens, tok/s; first `CATCHING UP` and its meter while a new decoder decodes the tokens before the page again (after the self-test, or a retry) | STOP blinks; PREV, NEXT off |
 | `page` | The page, then `── → PAGE n+1 ──` (not a link: NEXT goes there; tried and dropped: a dim `...`, too like the text, and a `▼` after the last word) | Page n/m (n/? until the text ends; still n/? at the token limit), tokens, bits, address length | PREV off on page 1 |
 | `stopped` | The part retrieved, then `── STOPPED · → TO CARRY ON ──` | Where it stopped | NEXT carries on |
-| `end` | Last page, `── END OF TEXT ──`, the shortest address as a link | Page n/n · END, shortest length | NEXT off |
+| `end` | Last page, `── END OF TEXT ──`, the shortest address as a link; the address box's characters past those the document used dim, until edited ([0065](../decisions/0065-used-bits-of-an-address.md)) | Page n/n · END, shortest length | NEXT off |
 | `limit` | Last page, `── TOKEN LIMIT ──` and why it stops | Page 16/? · LIMIT | NEXT off |
 | `find` | Find box in the address box's place; the text's address as a link (the text is in the box) | Found, tokens, length | FIND lit; FIND again or ESC goes back |
 | `help` | Panel over the page: one-paragraph idea, the keys, `T SELF-TEST` | (unchanged) | HELP lit; ESC, F1 (or a tap) closes; T runs the self-test |

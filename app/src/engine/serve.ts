@@ -233,7 +233,7 @@ export function serve(port: Port, sources: Sources): void {
     }
     const end = d.end();
     if (!end) return { type: "paused", tokens: d.tokens() };
-    return { type: "ended", end, tokens: d.tokens(), shortest: d.shortest()!, fingerprint: d.fingerprint() };
+    return { type: "ended", end, tokens: d.tokens(), shortest: d.shortest()!, used: d.used()!, fingerprint: d.fingerprint() };
   }
 
   async function find(text: string, progress: (reply: Progress) => void): Promise<Outcome> {

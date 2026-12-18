@@ -39,7 +39,7 @@
 </div>
 <!-- Password managers skip the boxes: 1Password, LastPass, Bitwarden, Dashlane. -->
 <label class="crt-box multi" id="address-box"><span class="ttl">ADDRESS</span><span class="dim pre">0.</span>
-  <textarea id="address" rows="1" spellcheck="false" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other" placeholder="type or paste an address, or press F3"></textarea><span class="crt-sb" id="address-sb"></span></label>
+  <span class="field"><textarea id="address" rows="1" spellcheck="false" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other" placeholder="type or paste an address, or press F3"></textarea><span class="mirror" id="address-mirror" aria-hidden="true" hidden></span></span><span class="crt-sb" id="address-sb"></span></label>
 <label class="crt-box multi on" id="find-box" hidden><span class="ttl">FIND A TEXT</span><span class="dim pre">&gt;</span>
   <textarea id="find-text" class="prose" rows="1" spellcheck="false" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other" placeholder="type any text, ENTER to find its address"></textarea><span class="crt-sb" id="find-text-sb"></span></label>
 <div class="crt-doc"><div class="crt-scroll" id="doc"><div class="measure" id="home" hidden><span id="warning"></span><span class="dim">EVERY TEXT HAS AN ADDRESS.

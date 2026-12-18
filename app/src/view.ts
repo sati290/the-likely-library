@@ -11,6 +11,9 @@ import { ending, failedAction, failureCode, finding, goes, KEYS, keys, selfTest,
 /** The element `id` of `doc`. */
 const elementOf = (doc: Document) => <T extends HTMLElement>(id: string) => doc.getElementById(id) as T;
 
+/** Bits per address character (docs/decisions/0001-base32-address.md). */
+const CHAR_BITS = 5;
+
 /** The token spans of a page, kept between frames so a page arriving only adds its new tokens. */
 type Shown = { address: string; page: number };
 
@@ -52,6 +55,9 @@ export class View {
       scrollbar(this.#byId(id), this.#byId(`${id}-sb`), false);
     }
     this.scroll = scrollbar(this.#byId("doc"), this.#byId("doc-sb"), true);
+    const address = this.#byId<HTMLTextAreaElement>("address");
+    address.addEventListener("input", () => this.#dim());
+    address.addEventListener("scroll", () => void (this.#byId("address-mirror").scrollTop = address.scrollTop));
     const clock = () => this.#text("clock", new Date().toTimeString().slice(0, 8));
     clock();
     setInterval(clock, 1000);
@@ -170,6 +176,7 @@ export class View {
       this.#address = address;
       this.#value("address", address ?? "");
     }
+    this.#dim();
     if ("page" in state) this.#page(state);
     this.#html("status", status(state, overlay, this.#rate(state)).map((part) => `<span>${part}</span>`).join(""));
 
@@ -193,6 +200,20 @@ export class View {
       button.classList.toggle("hot", hot);
       button.classList.toggle("on", on);
     });
+  }
+
+  /** At the end of the text, the address box's characters past those the document used dim, until
+   * the reader changes them (docs/decisions/0065-used-bits-of-an-address.md). */
+  #dim() {
+    const state = this.#state;
+    const field = this.#byId<HTMLTextAreaElement>("address");
+    const mirror = this.#byId("address-mirror");
+    const { value } = field;
+    const used = state?.name === "end" && value === addressOf(state.page.address) ? Math.ceil(state.used / CHAR_BITS) : value.length;
+    mirror.hidden = used >= value.length;
+    if (mirror.hidden) return;
+    this.#html("address-mirror", `${value.slice(0, used)}<span class="dim">${value.slice(used)}</span>`);
+    mirror.scrollTop = field.scrollTop;
   }
 
   /** The page's tokens, a span each shaded by its bits, and what follows them. */

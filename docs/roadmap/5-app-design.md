@@ -36,9 +36,10 @@ the bare app's state machine, which stays as it is.
 - [ ] Experiment: after the end of text, dim the address past the characters the document used.
   - [x] The decoder's `used` ([0065](../decisions/0065-used-bits-of-an-address.md)), and the
     `v1-rc2` record for its engine.
-  - [ ] Cut `v1-rc2` from main (`tools/edition.py cut v1-rc2 --update-env`).
-  - [ ] The app: `ended` carries `used` (bits; characters are bits over 5, rounded up); at `end` the address box dims what follows, under a
-    transparent textarea; any edit clears it. Then decide whether to keep it.
+  - [x] Cut `v1-rc2` from main (`tools/edition.py cut v1-rc2 --update-env`).
+  - [x] The app: `ended` carries `used` (bits; characters are bits over 5, rounded up); at `end`
+    the address box dims what follows, drawn over its textarea; any edit clears it.
+  - [ ] Try it on the preview, and decide whether to keep it.
 - [ ] When it's built: delete what of `docs/ui/` the app now holds.
 
 ## To decide

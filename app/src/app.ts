@@ -70,9 +70,9 @@ export type State =
         | { name: "page"; page: Page }
         /** The last page retrieved, stopped part way. */
         | { name: "stopped"; page: Page }
-        /** The last page, at the end of the text: the document's shortest address, and its coder
-         * fingerprint. */
-        | { name: "end"; page: Page; shortest: string; fingerprint: number }
+        /** The last page, at the end of the text: the document's shortest address, the leading
+         * bits of its address that decide it, and its coder fingerprint. */
+        | { name: "end"; page: Page; shortest: string; used: number; fingerprint: number }
         /** The last page, at the token limit; the document's coder fingerprint. */
         | { name: "limit"; page: Page; fingerprint: number }
         /** Finding `text`: `done` of `total` steps until `found`. */
@@ -100,7 +100,7 @@ type Doc = {
    * worker, which decodes them again, unshown, first (docs/decisions/0064-error-popup-after-the-load.md). */
   open: boolean;
   utf8: TextDecoder;
-  ended?: { end: "eot" | "cap"; shortest: string; fingerprint: number };
+  ended?: { end: "eot" | "cap"; shortest: string; used: number; fingerprint: number };
 };
 
 /** The state the app starts in, and each load starts from. */
@@ -250,7 +250,7 @@ export class App {
     if (!doc) return { name: "home", ...shell };
     const page = this.#page(doc);
     if (doc.page < doc.pages.length) return { name: "page", page, ...shell };
-    if (doc.ended?.end === "eot") return { name: "end", page, shortest: doc.ended.shortest, fingerprint: doc.ended.fingerprint, ...shell };
+    if (doc.ended?.end === "eot") return { name: "end", page, shortest: doc.ended.shortest, used: doc.ended.used, fingerprint: doc.ended.fingerprint, ...shell };
     if (doc.ended) return { name: "limit", page, fingerprint: doc.ended.fingerprint, ...shell };
     return { name: partial(doc) ? "stopped" : "page", page, ...shell };
   }
@@ -376,7 +376,7 @@ export class App {
       if (rest && last) pieces[pieces.length - 1] = { ...last, text: last.text + rest };
       // A page of end-of-text alone: the bytes are the previous page's last token's, shown here.
       else if (rest) pieces.push({ text: rest, bits: 0 });
-      doc.ended = { end: outcome.end, shortest: outcome.shortest, fingerprint: outcome.fingerprint };
+      doc.ended = { end: outcome.end, shortest: outcome.shortest, used: outcome.used, fingerprint: outcome.fingerprint };
     }
     if (current()) this.#set(this.#reading());
   }

@@ -180,13 +180,13 @@ describe("App: reading", () => {
   });
 
   it("decodes characters split across tokens", async () => {
-    const t = await reading("é€", { type: "ended", end: "eot", tokens: 5, shortest: "ab", fingerprint: 1 });
+    const t = await reading("é€", { type: "ended", end: "eot", tokens: 5, shortest: "ab", used: 9, fingerprint: 1 });
     expect(t.app.state).toMatchObject({ name: "end" });
     expect(shown(t.app.state)).toBe("é€");
   });
 
   it("gives each token's text and bits: a split character the token that completes it", async () => {
-    const t = await reading("é!", { type: "ended", end: "eot", tokens: 3, shortest: "ab", fingerprint: 1 });
+    const t = await reading("é!", { type: "ended", end: "eot", tokens: 3, shortest: "ab", used: 9, fingerprint: 1 });
     const pieces = [{ text: "", bits: 1 }, { text: "é", bits: 1 }, { text: "!", bits: 1 }];
     expect(t.app.state).toMatchObject({ name: "end", page: { pieces } });
   });
@@ -208,19 +208,19 @@ describe("App: reading", () => {
     expect(t.app.state).toMatchObject({ name: "page" });
     expect(shown(t.app.state)).toBe("x".repeat(PAGE - 1));
     const next = t.app.next();
-    send(PAGE, bytes.length, { type: "ended", end: "eot", tokens: bytes.length, shortest: "ab", fingerprint: 0 });
+    send(PAGE, bytes.length, { type: "ended", end: "eot", tokens: bytes.length, shortest: "ab", used: 9, fingerprint: 0 });
     await next;
     expect(t.app.state).toMatchObject({ name: "end", page: { page: 2 } });
     expect(shown(t.app.state)).toBe("é!");
   });
 
   it("goes to the end of the text, with the shortest address and the fingerprint", async () => {
-    const t = await reading("the end", { type: "ended", end: "eot", tokens: 7, shortest: "ab", fingerprint: 7 });
-    expect(t.app.state).toEqual({ name: "end", cap: CAP, page: page(1, 1, "the end", 7, true), shortest: "ab", fingerprint: 7 });
+    const t = await reading("the end", { type: "ended", end: "eot", tokens: 7, shortest: "ab", used: 9, fingerprint: 7 });
+    expect(t.app.state).toEqual({ name: "end", cap: CAP, page: page(1, 1, "the end", 7, true), shortest: "ab", used: 9, fingerprint: 7 });
   });
 
   it("goes to the token limit", async () => {
-    const t = await reading("x".repeat(PAGE), { type: "ended", end: "cap", tokens: PAGE, shortest: "ab", fingerprint: 3 });
+    const t = await reading("x".repeat(PAGE), { type: "ended", end: "cap", tokens: PAGE, shortest: "ab", used: 9, fingerprint: 3 });
     // It would have gone on: how many pages it has isn't known.
     expect(t.app.state).toMatchObject({ name: "limit", fingerprint: 3, page: { ended: false } });
   });
@@ -230,7 +230,7 @@ describe("App: reading", () => {
     expect(t.app.state).toMatchObject({ name: "page", page: page(1, 1, "x".repeat(PAGE), PAGE) });
     const next = t.app.next();
     expect(t.last().jobs[0].job).toEqual({ type: "next", count: PAGE });
-    t.last().tokens("y", { type: "ended", end: "eot", tokens: PAGE + 1, shortest: "ab", fingerprint: 0 });
+    t.last().tokens("y", { type: "ended", end: "eot", tokens: PAGE + 1, shortest: "ab", used: 9, fingerprint: 0 });
     await next;
     expect(t.app.state).toMatchObject({ name: "end", page: page(2, 2, "y", PAGE + 1, true) });
     t.app.prev();
@@ -624,7 +624,7 @@ describe("App: the self-test", () => {
     // Wrapped: an async function's promise would wait for it.
     return { running };
   }
-  const ended = (shortest: string) => ({ type: "ended" as const, end: "eot" as const, tokens: 30, shortest, fingerprint: 0xb04b7094 });
+  const ended = (shortest: string) => ({ type: "ended" as const, end: "eot" as const, tokens: 30, shortest, used: 5 * shortest.length, fingerprint: 0xb04b7094 });
 
   it("finds the sample, decodes its address and passes if both come back", async () => {
     const t = await home();
