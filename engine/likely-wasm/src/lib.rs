@@ -202,7 +202,7 @@ impl Decoder {
 
     /// Once the document has ended: the fewest leading bits of its address whose every
     /// continuation decodes to it (the rest can change or go); more than the address has if its
-    /// implicit zeros count. Its characters: these bits over 5, rounded up.
+    /// implicit zeros count.
     pub fn used(&self) -> Option<usize> {
         // At most the cap's tens of kilobits: a number, not a bigint.
         self.0.used().map(|b| b as usize)

@@ -51,7 +51,7 @@ export class Decoder {
     /**
      * Once the document has ended: the fewest leading bits of its address whose every
      * continuation decodes to it (the rest can change or go); more than the address has if its
-     * implicit zeros count. Its characters: these bits over 5, rounded up.
+     * implicit zeros count.
      */
     used(): number | undefined;
 }

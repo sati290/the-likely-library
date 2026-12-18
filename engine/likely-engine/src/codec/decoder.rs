@@ -76,7 +76,7 @@ impl Decoder {
 
     /// Once the document has ended: the fewest leading bits of its address whose every
     /// continuation decodes to it (the rest can change or go); more than the address has if its
-    /// implicit zeros count. Its characters are these bits rounded up to whole characters.
+    /// implicit zeros count.
     pub fn used(&self) -> Option<u64> {
         self.end?;
         self.coder.as_ref().map(IntervalDecoder::used)
