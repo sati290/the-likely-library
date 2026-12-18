@@ -1,6 +1,6 @@
-# Edition record: v1-rc2, the second release candidate for v1, which the deployed site runs before
-# the freeze (docs/decisions/0048-deployed-site-on-v1-rc-editions.md). Its engine adds the
-# decoder's `used` (docs/decisions/0065-used-bits-of-an-address.md); the numerics are
+# Edition record: v1-rc2, the second release candidate for v1
+# (docs/decisions/0048-deployed-site-on-v1-rc-editions.md), cut but never deployed. Its engine adds
+# the decoder's `used` (docs/decisions/0065-used-bits-of-an-address.md); the numerics are
 # v1-rc1's, so its addresses open the same documents.
 #
 # Written by hand up to [engine], which `tools/edition.py cut v1-rc2` appends with the golden
@@ -49,3 +49,9 @@ from = "SmolLM2-135M-F32"
 type = "Q8_0"
 publish = true
 sha256 = "025c4d364533a98855ad06afecc834155e1f28059f165d3a38f1d69452370bf5"
+
+# The golden engine build (tools/edition.py cut): likely-wasm's .wasm and its glue, named by
+# the .wasm's SHA-256, and the commit it was built from.
+[engine]
+sha256 = "f158937747f4cae95946906f9ba87a36fb9e486cca381a0b51269e5349a89633"
+commit = "975cdff230adfd45d257f034bb92243051caf32b"
