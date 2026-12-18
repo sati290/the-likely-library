@@ -71,6 +71,9 @@ fn shortest_address_decodes_the_same() {
     }
 }
 
+/// A continuation as far from all zeros as it goes.
+const ALL_V: &str = "vvvvvvvvvvvv";
+
 #[test]
 fn used_characters_decide_the_document() {
     let m = model();
@@ -87,17 +90,12 @@ fn used_characters_decide_the_document() {
         // Whatever follows the used characters, the document is the same.
         let kept = &a[..used];
         assert_eq!(decode(&mut dec, kept), d, "{a} kept to {used}");
-        assert_eq!(
-            decode(&mut dec, &format!("{kept}vvvvvvvv")),
-            d,
-            "{a} then v"
-        );
+        assert_eq!(decode(&mut dec, &format!("{kept}{ALL_V}")), d, "{a} then v");
         // One fewer, and some continuation leaves the document: all zeros or all v.
         if used > 0 {
             let fewer = &a[..used - 1];
             assert!(
-                decode(&mut dec, fewer) != d
-                    || decode(&mut dec, &format!("{fewer}vvvvvvvvvvvv")) != d,
+                decode(&mut dec, fewer) != d || decode(&mut dec, &format!("{fewer}{ALL_V}")) != d,
                 "{a}: {} characters were enough",
                 used - 1
             );

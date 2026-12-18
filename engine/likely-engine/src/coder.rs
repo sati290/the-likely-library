@@ -269,10 +269,11 @@ impl IntervalDecoder {
         self.interval.shortest()
     }
 
-    /// Once the document has ended: the fewest leading characters of its address that every
-    /// continuation of decodes to it; those characters alone are an address of it too.
+    /// Once the document has ended: its address's used characters (`Decoder::used`).
     pub fn used(&self) -> u64 {
-        self.interval.used_bits(&self.address).div_ceil(5)
+        self.interval
+            .used_bits(&self.address)
+            .div_ceil(Address::CHAR_BITS)
     }
 }
 
@@ -304,6 +305,9 @@ pub struct Address {
 }
 
 impl Address {
+    /// Bits per base32 character.
+    pub const CHAR_BITS: u64 = 5;
+
     /// Reads an address: `0-9a-v` in either case; whitespace and `- . : /` are skipped.
     /// [`Error::Address`] with the first other character.
     pub fn parse(s: &str) -> Result<Address, Error> {
@@ -314,7 +318,7 @@ impl Address {
             }
             digits.push(c.to_digit(32).ok_or(Error::Address(c))? as u8);
         }
-        let n = 5 * digits.len() as u64;
+        let n = Self::CHAR_BITS * digits.len() as u64;
         // `from_radix_be` reads no digits as None, not zero.
         let v = if digits.is_empty() {
             BigUint::ZERO
@@ -342,8 +346,8 @@ impl Address {
 /// Writes the address in base32, its trailing zero characters dropped (they change nothing).
 impl fmt::Display for Address {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        let pad = (5 - self.n % 5) % 5;
-        let chars = ((self.n + pad) / 5) as usize;
+        let pad = self.n.next_multiple_of(Self::CHAR_BITS) - self.n;
+        let chars = ((self.n + pad) / Self::CHAR_BITS) as usize;
         // Least significant first, padded with the leading zeros `to_radix_le` leaves out (a
         // lone 0 for zero becomes none or several); v < 2ⁿ, so there are at most `chars` digits.
         let mut digits = (&self.v << pad).to_radix_le(32);
@@ -392,15 +396,12 @@ mod tests {
                     let (l, h) = (BigUint::from(low), BigUint::from(high));
                     // a = v / 2ⁿ in [low, high) / 2^k.
                     for v in 0u32..1 << n {
-                        let (vk, lk, hk) = if n >= k {
-                            (v, low << (n - k), high << (n - k))
-                        } else {
-                            (v << (k - n), low, high)
-                        };
+                        let scale = k.max(n);
+                        let (vk, lk, hk) =
+                            (v << (scale - n), low << (scale - k), high << (scale - k));
                         if vk < lk || vk >= hk {
                             continue;
                         }
-                        let scale = k.max(n);
                         let want = (0..=scale)
                             .find(|&j| {
                                 let cell = (vk >> (scale - j)) << (scale - j);
