@@ -3,6 +3,7 @@
 // ./view.ts puts in place. `only-d` and `only-m` are the desktop and mobile wordings (crt.css).
 import { PAGE, SAMPLE, stopped, type Failure, type State, type Stopped } from "./app";
 import { meter } from "./boot";
+import { addressOf, CHAR_BITS } from "./keys";
 import { hex8 } from "./engine/protocol";
 import { format } from "./url";
 
@@ -180,6 +181,15 @@ ${fingerprint(state.fingerprint)}`;
 }
 
 /** Home's warning, above its text, after a link this site can't open; empty otherwise. */
+/** The address box's `text` with the characters past those the document used dim, at the end of
+ * the text while the box holds its address; none if nothing dims
+ * (docs/decisions/0065-used-bits-of-an-address.md). */
+export function usedAddress(state: State, text: string): string | undefined {
+  if (state.name !== "end" || text !== addressOf(state.page.address)) return;
+  const used = Math.ceil(state.used / CHAR_BITS);
+  if (used < text.length) return text.slice(0, used) + dim(text.slice(used));
+}
+
 export function warning(state: State, edition: string): string {
   if (state.name !== "home" || !state.foreign) return "";
   const why = state.foreign.edition

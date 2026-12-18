@@ -6,13 +6,10 @@ import { failure, megabytes, meter } from "./boot";
 import { addressChars, addressOf, command, scroll, type Scroll } from "./keys";
 import { autoSize } from "./layout";
 import { scrollbar } from "./scroll";
-import { ending, failedAction, failureCode, finding, goes, KEYS, keys, selfTest, shade, showsFind, status, touch, TOUCH, warning, type Key, type Overlay } from "./screen";
+import { ending, failedAction, failureCode, finding, goes, KEYS, keys, selfTest, shade, showsFind, status, touch, TOUCH, usedAddress, warning, type Key, type Overlay } from "./screen";
 
 /** The element `id` of `doc`. */
 const elementOf = (doc: Document) => <T extends HTMLElement>(id: string) => doc.getElementById(id) as T;
-
-/** Bits per address character (docs/decisions/0001-base32-address.md). */
-const CHAR_BITS = 5;
 
 /** The token spans of a page, kept between frames so a page arriving only adds its new tokens. */
 type Shown = { address: string; page: number };
@@ -202,17 +199,17 @@ export class View {
     });
   }
 
-  /** At the end of the text, the address box's characters past those the document used dim, until
-   * the reader changes them (docs/decisions/0065-used-bits-of-an-address.md). */
+  /** The address box drawn again over its text, dimming what the document didn't use (screen.ts's
+   * usedAddress), until the reader changes it. */
   #dim() {
-    const state = this.#state;
     const field = this.#byId<HTMLTextAreaElement>("address");
     const mirror = this.#byId("address-mirror");
-    const { value } = field;
-    const used = state?.name === "end" && value === addressOf(state.page.address) ? Math.ceil(state.used / CHAR_BITS) : value.length;
-    mirror.hidden = used >= value.length;
-    if (mirror.hidden) return;
-    this.#html("address-mirror", `${value.slice(0, used)}<span class="dim">${value.slice(used)}</span>`);
+    const html = this.#state && usedAddress(this.#state, field.value);
+    const was = mirror.hidden;
+    mirror.hidden = !html;
+    if (!html || (!was && this.#written.get("address-mirror") === html)) return;
+    this.#html("address-mirror", html);
+    // Shown or changed: scrolled as the box is, which the box's scroll keeps it after.
     mirror.scrollTop = field.scrollTop;
   }
 

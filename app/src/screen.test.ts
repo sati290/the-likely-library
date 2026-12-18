@@ -1,7 +1,7 @@
 // The reading screen's text (./screen.ts).
 import { describe, expect, it } from "vitest";
 import { PAGE, SAMPLE, type Page, type State, type Stopped } from "./app";
-import { ending, failedAction, failureCode, finding, keys, KEYS, link, selfTest, shade, status, touch, warning } from "./screen";
+import { ending, failedAction, failureCode, finding, keys, KEYS, link, selfTest, shade, status, touch, usedAddress, warning } from "./screen";
 
 const page = (n: number, pages: number, tokens: number, ended = false): Page => ({
   address: "a<b",
@@ -124,6 +124,20 @@ describe("the document area", () => {
     expect(end).toContain("Fingerprint b04b7094.");
     expect(ending({ name: "limit", page: at, fingerprint: 1, ...shell }, "v1")).toContain("stop at 4,096 tokens");
     expect(ending({ name: "page", page: at, ...shell }, "v1")).toBe(`\n\n<span class="crt-rule">→ PAGE 2</span>`);
+  });
+
+  it("dims the address past the characters the document used, at its end, while the box holds it", () => {
+    const end = (address: string, used: number): State => ({ name: "end", page: { ...page(1, 1, 10), address }, shortest: "ab", used, fingerprint: 0, ...shell });
+    // 11 bits: 3 characters.
+    expect(usedAddress(end("abcdef", 11), "abcdef")).toBe(`abc<span class="dim">def</span>`);
+    // The box holds the address as the box keeps it.
+    expect(usedAddress(end("AB-CDEF", 11), "abcdef")).toBe(`abc<span class="dim">def</span>`);
+    // Every character used, or more: nothing dims.
+    expect(usedAddress(end("abc", 11), "abc")).toBeUndefined();
+    expect(usedAddress(end("ab", 11), "ab")).toBeUndefined();
+    // Edited, or before the end.
+    expect(usedAddress(end("abcdef", 11), "abcdeg")).toBeUndefined();
+    expect(usedAddress({ name: "page", page: page(1, 2, 10), ...shell }, page(1, 2, 10).address)).toBeUndefined();
   });
 
   it("shows find's text and the address it found", () => {

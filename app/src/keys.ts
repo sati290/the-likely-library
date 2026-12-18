@@ -37,6 +37,9 @@ export function command(key: string, state: State["name"], typing: boolean, help
  * typed or pasted, so `0.5` typed a key at a time is `5`, as pasted. */
 export const addressOf = (typed: string): string => addressChars(typed.replace(/^\s*0\./, ""));
 
+/** Bits per address character (docs/decisions/0001-base32-address.md). */
+export const CHAR_BITS = 5;
+
 /** The address characters in `text`, lowercased. */
 export const addressChars = (text: string): string => text.replace(/[^0-9a-v]/gi, "").toLowerCase();
 
