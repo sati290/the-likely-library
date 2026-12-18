@@ -81,7 +81,7 @@ fn used_characters_decide_the_document() {
     let mut cut = 0;
     for a in addresses(16, 60) {
         let d = decode(&mut dec, &a);
-        let used = dec.used().unwrap();
+        let used = dec.used().unwrap().div_ceil(Address::CHAR_BITS) as usize;
         // Past the address, its implicit zeros are used too: nothing to cut.
         if used > a.len() {
             continue;

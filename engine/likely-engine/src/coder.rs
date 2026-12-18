@@ -269,11 +269,9 @@ impl IntervalDecoder {
         self.interval.shortest()
     }
 
-    /// Once the document has ended: its address's used characters (`Decoder::used`).
+    /// Once the document has ended: its address's used bits (`Decoder::used`).
     pub fn used(&self) -> u64 {
-        self.interval
-            .used_bits(&self.address)
-            .div_ceil(Address::CHAR_BITS)
+        self.interval.used_bits(&self.address)
     }
 }
 

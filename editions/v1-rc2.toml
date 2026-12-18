@@ -1,6 +1,6 @@
 # Edition record: v1-rc2, the second release candidate for v1, which the deployed site runs before
 # the freeze (docs/decisions/0048-deployed-site-on-v1-rc-editions.md). Its engine adds the
-# decoder's `used` (docs/decisions/0065-used-characters-of-an-address.md); the numerics are
+# decoder's `used` (docs/decisions/0065-used-bits-of-an-address.md); the numerics are
 # v1-rc1's, so its addresses open the same documents.
 #
 # Written by hand up to [engine], which `tools/edition.py cut v1-rc2` appends with the golden

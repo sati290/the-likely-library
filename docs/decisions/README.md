@@ -77,4 +77,4 @@ the topic you're changing; architecture.md and the code link the ones that shape
 | [0062](0062-pr-previews-on-the-deployed-edition.md) | PR previews on the deployed edition; dev stays local | hosting | accepted |
 | [0063](0063-scroll-by-rows-with-a-tui-scrollbar.md) | What doesn't fit scrolls by whole rows, with a TUI scrollbar | hosting | accepted |
 | [0064](0064-error-popup-after-the-load.md) | After the load, an engine failure is a popup over the reader | hosting | accepted |
-| [0065](0065-used-characters-of-an-address.md) | An address's used characters: the fewest whose every continuation opens its document | coder | accepted |
+| [0065](0065-used-bits-of-an-address.md) | An address's used bits: the fewest whose every continuation opens its document | coder | accepted |

@@ -1,10 +1,11 @@
-# 0065. An address's used characters: the fewest whose every continuation opens its document
+# 0065. An address's used bits: the fewest whose every continuation opens its document
 
 Status: accepted (2026-12-18) · Topic: coder · Supersedes: —
 
-**Decision:** once a document has ended, the decoder reports how many leading characters of its
-address it used: the fewest whose every continuation stays in the final interval, so decodes to the
-same document. It's computed in one step from the interval's bounds, as the shortest address is
+**Decision:** once a document has ended, the decoder reports how many leading bits of its address
+it used: the fewest whose every continuation stays in the final interval, so decodes to the same
+document. It reports bits, not characters: the caller rounds up to its own unit (whole base32
+characters for the address box). It's computed in one step from the interval's bounds, as the shortest address is
 ([0008](0008-shortest-address-one-step.md)). The engine that exports it is `v1-rc2`'s, so the
 deployed site can show it before the freeze ([0048](0048-deployed-site-on-v1-rc-editions.md)).
 
@@ -24,6 +25,8 @@ deployed site can show it before the freeze ([0048](0048-deployed-site-on-v1-rc-
   document.
 - **Estimated in the app from the shortest address's length:** without the interval's bounds it
   can mark a character that matters as unused.
+- **Characters from the engine:** ties the API to how the address is shown; bits give characters
+  with one rounding, and also serve a bit-level view.
 - **A binary search on the length:** about 10 comparisons of the bounds where the closed form needs
   one.
 - **Shown only on `dev` until `v1`, the app checking whether the engine has it:** the deployed site
