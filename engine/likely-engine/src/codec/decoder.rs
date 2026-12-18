@@ -74,9 +74,9 @@ impl Decoder {
         self.coder.as_ref().map(IntervalDecoder::shortest)
     }
 
-    /// Once the document has ended: the fewest leading characters of its address whose every
-    /// continuation decodes to it (the rest can change or go); more than the address has if its
-    /// implicit zeros count.
+    /// Once the document has ended: the fewest leading characters of its address (separators
+    /// not counted) whose every continuation decodes to it (the rest can change or go); more than
+    /// the address has if its implicit zeros count.
     pub fn used(&self) -> Option<usize> {
         self.end?;
         self.coder.as_ref().map(|c| c.used() as usize)

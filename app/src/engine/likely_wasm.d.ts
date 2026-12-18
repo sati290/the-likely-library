@@ -49,8 +49,9 @@ export class Decoder {
      */
     tokens(): number;
     /**
-     * Once the document has ended: the fewest leading characters of its address whose every
-     * continuation decodes to it (the rest can change or go).
+     * Once the document has ended: the fewest leading characters of its address (separators
+     * not counted) whose every continuation decodes to it (the rest can change or go); more than
+     * the address has if its implicit zeros count.
      */
     used(): number | undefined;
 }
