@@ -200,6 +200,12 @@ impl Decoder {
         self.0.shortest().map(|a| a.to_string())
     }
 
+    /// Once the document has ended: the fewest leading characters of its address whose every
+    /// continuation decodes to it (the rest can change or go).
+    pub fn used(&self) -> Option<usize> {
+        self.0.used()
+    }
+
     /// The coder fingerprint over every frequency table used so far (the self-test's).
     pub fn fingerprint(&self) -> u32 {
         self.0.fingerprint().0

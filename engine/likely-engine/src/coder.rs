@@ -180,6 +180,11 @@ impl Interval {
     fn shortest(&self) -> Address {
         shortest(&self.low, &(&self.low + &self.range), self.k)
     }
+
+    /// The fewest leading bits of `a` (inside the interval) that keep it inside whatever follows.
+    fn used_bits(&self, a: &Address) -> u64 {
+        used_bits(a, &self.low, &(&self.low + &self.range), self.k)
+    }
 }
 
 /// The shortest address in `[low, high) / 2^k` (0 ≤ low < high ≤ 2^k): the bits `low − 1` and
@@ -200,6 +205,32 @@ fn shortest(low: &BigUint, high: &BigUint, k: u64) -> Address {
         v: top >> sh,
         n: k - sh,
     }
+}
+
+/// The fewest leading bits `j` of `a` (in `[low, high) / 2^k`) whose every continuation stays
+/// inside: the cell `[⌊a·2ʲ⌋, ⌊a·2ʲ⌋ + 1) / 2ʲ` within the interval. On a common scale of `K`
+/// bits, dropping the `K − j` bits below the cell keeps it at or above `low` while they reach no
+/// higher than the top bit where `a` exceeds `low`, or than `low`'s trailing zeros; filling them
+/// keeps it below `high` while they reach no higher than the top bit where `a` is below
+/// `high − 1`, or than `high − 1`'s trailing ones (`high`'s trailing zeros). Cells nest, so every
+/// longer prefix fits too.
+fn used_bits(a: &Address, low: &BigUint, high: &BigUint, k: u64) -> u64 {
+    let scale = k.max(a.n);
+    let v = &a.v << (scale - a.n);
+    let low = low << (scale - k);
+    let high = high << (scale - k);
+    // The most bits that can go below the cell: the top differing bit (none if equal, which the
+    // trailing zeros then decide), or the trailing zeros.
+    let free = |diff: BigUint, zeros: u64| diff.bits().saturating_sub(1).max(zeros);
+    let above_low = low
+        .trailing_zeros()
+        .map_or(0, |z| scale - free(&v ^ &low, z));
+    let below_high = scale
+        - free(
+            &v ^ (&high - 1u32),
+            high.trailing_zeros().expect("high above zero"),
+        );
+    above_low.max(below_high)
 }
 
 /// Decodes an address into tokens, one step at a time.
@@ -236,6 +267,12 @@ impl IntervalDecoder {
     /// Once the document has ended: its shortest address.
     pub fn shortest(&self) -> Address {
         self.interval.shortest()
+    }
+
+    /// Once the document has ended: the fewest leading characters of its address that every
+    /// continuation of decodes to it; those characters alone are an address of it too.
+    pub fn used(&self) -> u64 {
+        self.interval.used_bits(&self.address).div_ceil(5)
     }
 }
 
@@ -340,6 +377,44 @@ mod tests {
                     })
                     .unwrap();
                 assert_eq!(shortest(&l, &h, k), want, "[{low}, {high})");
+            }
+        }
+    }
+
+    /// The closed form against trying every prefix in turn, for every point of every interval of
+    /// a small `k`, with addresses shorter than, as long as and longer than `k` bits.
+    #[test]
+    fn used_bits_is_the_shortest_prefix_that_fits() {
+        let k = 6u64;
+        for n in [3u64, 6, 8] {
+            for low in 0u32..1 << k {
+                for high in low + 1..=1 << k {
+                    let (l, h) = (BigUint::from(low), BigUint::from(high));
+                    // a = v / 2ⁿ in [low, high) / 2^k.
+                    for v in 0u32..1 << n {
+                        let (vk, lk, hk) = if n >= k {
+                            (v, low << (n - k), high << (n - k))
+                        } else {
+                            (v << (k - n), low, high)
+                        };
+                        if vk < lk || vk >= hk {
+                            continue;
+                        }
+                        let scale = k.max(n);
+                        let want = (0..=scale)
+                            .find(|&j| {
+                                let cell = (vk >> (scale - j)) << (scale - j);
+                                cell >= lk && cell + (1 << (scale - j)) <= hk
+                            })
+                            .unwrap();
+                        let a = Address { v: v.into(), n };
+                        assert_eq!(
+                            used_bits(&a, &l, &h, k),
+                            want,
+                            "{v}/2^{n} in [{low}, {high})/2^{k}"
+                        );
+                    }
+                }
             }
         }
     }
