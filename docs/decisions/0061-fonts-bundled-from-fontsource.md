@@ -15,7 +15,7 @@ site itself. No font is fetched from Google Fonts or any other origin at runtime
   the subsets its text uses (VT323's Latin subset is 18 kB).
 
 **Rejected:**
-- **Google Fonts at runtime**, as `docs/ui/reference.html` does: the privacy leak and the CORS
+- **Google Fonts at runtime**, as the design mock did: the privacy leak and the CORS
   setup above.
 - **Font files copied into the repo by hand:** the same result, but unpinned and updated by hand.
 - **The system monospace font:** the CRT look depends on VT323.

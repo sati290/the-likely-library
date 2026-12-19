@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>The Likely Library</title>
-<!-- docs/ui/README.md: the settings on the root, the screen's parts by state (src/app.ts), drawn by
+<!-- The settings on the root (src/crt.css), the screen's parts by state (src/app.ts), drawn by
      src/view.ts. -->
 <body class="crt crt-boot" data-phos="amber" data-font="vt" data-fx="glow scan curve surprisal">
 <div class="crt-page">
@@ -37,7 +37,8 @@
   <!-- Phones: help, until the bands it's to open as a sheet have their content. -->
   <button class="crt-menu" id="menu" aria-label="HELP">≡</button>
 </div>
-<!-- Password managers skip the boxes: 1Password, LastPass, Bitwarden, Dashlane. -->
+<!-- Password managers skip the boxes: 1Password, LastPass, Bitwarden, Dashlane. The `0.` is kept:
+     an address is a point in [0, 1). -->
 <label class="crt-box multi" id="address-box"><span class="ttl">ADDRESS</span><span class="dim pre">0.</span>
   <textarea id="address" rows="1" spellcheck="false" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other" placeholder="type or paste an address, or press F3"></textarea><span class="crt-sb" id="address-sb"></span></label>
 <label class="crt-box multi on" id="find-box" hidden><span class="ttl">FIND A TEXT</span><span class="dim pre">&gt;</span>

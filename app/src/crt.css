@@ -1,6 +1,6 @@
 /* =============================================================================
-   The Likely Library: CRT terminal look.  The app's copy of docs/ui/crt.css, the design reference.
-   Spec and rationale: docs/ui/README.md.  Pair with ./layout.ts (picks the layout mode).
+   The Likely Library: CRT terminal look (docs/architecture.md#the-look).
+   Pair with ./layout.ts (picks the layout mode).
 
    Settings live on the root element (<body class="crt">):
      data-phos="amber | green | white | cyan"     phosphor colour   (default amber)
@@ -113,7 +113,7 @@ html:has(> .crt), .crt { margin: 0; height: 100%; }
               white-space: pre-wrap; overflow-wrap: anywhere; position: relative; }
 .crt-scroll > .measure { max-width: var(--measure); }
 
-/* scrollbar (crt-scroll.js), a TUI one: one column wide, in whole rows, top to bottom a ▲, the
+/* scrollbar (./scroll.ts), a TUI one: one column wide, in whole rows, top to bottom a ▲, the
    track (a dim line) and a ▼; the track's lit block is what's shown, an arrow that can't go further
    dims. A box's takes its last column, and at 2 rows has only the arrows; the document's sits
    right under it, in a column kept free for it. */
@@ -168,7 +168,7 @@ html:has(> .crt), .crt { margin: 0; height: 100%; }
 .crt-boot-screen { display: none; }
 .crt-boot .crt-tty > :not(.crt-boot-screen) { display: none; }
 .crt-boot .crt-boot-screen { display: block; flex: 1; min-height: 0; overflow: auto; scrollbar-width: none; white-space: pre-wrap; }
-.crt-boot .crt-band { visibility: hidden; }
+.crt-boot .crt-band { visibility: hidden; }   /* not display: they keep their space, so nothing jumps */
 
 /* ---- bands (desktop: beside the monitor; mobile: in a sheet) ---------------- */
 .crt-menu, .crt-touch, .crt-sheet-close { display: none; }

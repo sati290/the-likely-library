@@ -1,4 +1,4 @@
-// The reading screen's text (docs/ui/README.md#states), apart from the DOM: the status line, the
+// The reading screen's text, apart from the DOM: the status line, the
 // keys on and off, the document area's endings, find's and the self-test's text, as HTML that
 // ./view.ts puts in place. `only-d` and `only-m` are the desktop and mobile wordings (crt.css).
 import { PAGE, SAMPLE, stopped, type Failure, type State, type Stopped } from "./app";
@@ -8,7 +8,7 @@ import { format } from "./url";
 
 /** Where surprisal shading saturates, in bits: about the 95th percentile of per-token bits in
  * random documents on the `v1` model (median 4.9, 99th percentile 17.9), so only outliers glow
- * fully (docs/ui/README.md#surprisal-shading). */
+ * fully. */
 const CEILING = 14;
 
 /** A token's shade, 0 to 1, from its bits: crt.css's `--s`. */
@@ -62,7 +62,7 @@ const GLYPHS: Partial<Record<Key, string>> = { prev: "◀", next: "▶" };
  * progress), and whether it's on: FIND, a toggle, while find is. */
 export type Touch = { action: Key | "back"; name: string; label: string; off: boolean; hot: boolean; on: boolean };
 
-/** The touch bar, phones' function keys (docs/ui/README.md#page-layout), from the keys' state
+/** The touch bar, phones' function keys (layout mode `crt-mobile`), from the keys' state
  * (`keys`): the second slot is STOP while a page is retrieved and BACK while finding. */
 export function touch(state: State, overlay: Overlay, { off, hot } = keys(state, overlay)): Touch[] {
   const slot = showsFind(state, overlay) ? "back" : state.name === "retrieving" ? "stop" : "random";
@@ -228,7 +228,7 @@ export function selfTest(state: Extract<State, { name: "selftest" }>, edition: s
   return lines.join("\n");
 }
 
-/** What the error popup says was being done (docs/ui/README.md#states). */
+/** What the error popup says was being done. */
 export function failedAction(failure: Stopped): string {
   switch (failure.action) {
     case "open":

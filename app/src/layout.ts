@@ -1,5 +1,4 @@
-// Picks the page's layout mode, ported from docs/ui/crt-layout.js; the rules are in
-// docs/ui/README.md#page-layout, the numbers in ./crt.css's variables.
+// Picks the page's layout mode; the numbers are in ./crt.css's variables.
 //
 //   desktop  the monitor is 4:3 and fits the window height (capped at --cap), bands beside it
 //   stacked  bands would be narrower than --band-min: they go under the monitor
@@ -38,7 +37,7 @@ export function watchLayout(root: HTMLElement): void {
 }
 
 /** Keeps `textarea` sized to its text, up to crt.css's max-height, where `field-sizing: content`
- * isn't supported (docs/ui/crt-layout.js): at each input event, which the view sends after setting
+ * isn't supported: at each input event, which the view sends after setting
  * its value too. */
 export function autoSize(textarea: HTMLTextAreaElement): void {
   if (CSS.supports("field-sizing", "content")) return;

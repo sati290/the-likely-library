@@ -18,8 +18,8 @@ edition.
   didn't change since the last `v1-rcN`, its build ([0048](../decisions/0048-deployed-site-on-v1-rc-editions.md);
   see To decide).
 - [ ] The deployed site's edition goes from `v1-rcN` to `v1`, and the unsupported-edition fallback
-  goes in, so the candidates' links still open: home's edition warning
-  ([ui/](../ui/README.md#states)) moves above the page opened, reworded.
+  goes in, so the candidates' links still open: home's edition warning moves above the page
+  opened, reworded.
 - [ ] Publish the test vectors and the native CLI, so anyone can check an address offline.
 
 ## To decide

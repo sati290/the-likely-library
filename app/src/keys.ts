@@ -1,4 +1,4 @@
-// The keys of docs/ui/README.md#the-screen, apart from the DOM: what each does in each state. The
+// The function keys, apart from the DOM: what each does in each state. The
 // view (./view.ts) listens for them.
 import { isPanel, type State } from "./app";
 
@@ -32,7 +32,7 @@ export function command(key: string, state: State["name"], typing: boolean, help
   }
 }
 
-/** What the address box keeps of `typed` (docs/ui/README.md#the-screen): only address characters,
+/** What the address box keeps of `typed`: only address characters,
  * `0-9a-v` lowercased, so any key typed makes an address; a leading `0.`, as links show it, goes,
  * typed or pasted, so `0.5` typed a key at a time is `5`, as pasted. */
 export const addressOf = (typed: string): string => addressChars(typed.replace(/^\s*0\./, ""));
@@ -43,7 +43,7 @@ export const addressChars = (text: string): string => text.replace(/[^0-9a-v]/gi
 /** A scroll of the document area: a row, a screen or to an end, up (-1) or down (1). */
 export type Scroll = { by: "row" | "screen" | "end"; dir: -1 | 1 };
 
-/** How a key scrolls the document area (docs/ui/README.md#scrolling), where it's shown and nothing
+/** How a key scrolls the document area (docs/decisions/0063-scroll-by-rows-with-a-tui-scrollbar.md), where it's shown and nothing
  * is typed: not while loading, nor under help or the self-test. ← and → turn the page instead. */
 export function scroll(key: string, state: State["name"], typing: boolean, help = false): Scroll | undefined {
   if (typing || help || state === "loading" || state === "error" || state === "selftest") return;

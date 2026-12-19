@@ -16,7 +16,7 @@ don't change, so every `v1` address shows the same pages.
   first 4,096 tokens match `v1`'s.
 - [ ] **Edition:** W and the sink rule join it (see To decide).
 - [ ] **App:** the `limit` state goes; page labels without a total; tests past W on the tiny test
-  model; `reference.html` and `ui/README.md` updated.
+  model.
 
 ## To decide
 

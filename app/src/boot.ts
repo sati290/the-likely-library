@@ -1,4 +1,4 @@
-// The boot screen's text (docs/ui/README.md#states, `loading` and `error`), apart from the DOM:
+// The boot screen's text (states `loading` and `error`), apart from the DOM:
 // ./view.ts draws it.
 
 const MB = 1_000_000;
