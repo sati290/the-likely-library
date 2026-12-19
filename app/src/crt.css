@@ -113,7 +113,7 @@ html:has(> .crt), .crt { margin: 0; height: 100%; }
               white-space: pre-wrap; overflow-wrap: anywhere; position: relative; }
 .crt-scroll > .measure { max-width: var(--measure); }
 
-/* scrollbar (crt-scroll.js), a TUI one: one column wide, in whole rows, top to bottom a ▲, the
+/* scrollbar (./scroll.ts), a TUI one: one column wide, in whole rows, top to bottom a ▲, the
    track (a dim line) and a ▼; the track's lit block is what's shown, an arrow that can't go further
    dims. A box's takes its last column, and at 2 rows has only the arrows; the document's sits
    right under it, in a column kept free for it. */
