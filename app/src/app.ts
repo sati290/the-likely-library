@@ -4,6 +4,7 @@
 import type { Golden } from "../edition";
 import type { EngineClient } from "./engine/client";
 import { errorOf, type Job, type Outcome } from "./engine/protocol";
+import selftest from "./selftest.json";
 import type { Foreign } from "./url";
 
 /** What the app needs of the worker. */
@@ -15,10 +16,9 @@ export type Load = Omit<Extract<Job, { type: "load" }>, "type">;
 /** Tokens per page: presentation only, so a page size changes no address. */
 export const PAGE = 256;
 
-/** The self-test's sentence: the PoC's (docs/research/poc.md). Each edition's record pins the
- * golden values found for it ([selftest]), so it never changes. */
-export const SAMPLE =
-  "The library is composed of an indefinite number of rooms, and every book in it is a sentence someone might have written.";
+/** The self-test's sentence: the PoC's (docs/research/poc.md), in ./selftest.json, where
+ * `tools/edition.py cut` reads it for an edition's golden values ([selftest] in its record). */
+export const SAMPLE: string = selftest.sample;
 
 /** What every state after the load has: the cap in tokens, a message about the last thing asked
  * that couldn't be done, why find is off for the session, if it is, the error popup's failure, if

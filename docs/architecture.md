@@ -38,7 +38,7 @@ Commands for each are in the `README.md` next to its code.
 | WASM build: the wasm-bindgen API | `engine/likely-wasm` |
 | Engine browser build: `.wasm`, glue and `.d.ts` | `tools/engine.py` |
 | Weights pipeline, R2, reference dumps, test vectors | `tools/`, `editions/` |
-| Cutting an edition: weights, golden engine, R2 | `tools/edition.py`, `tools/check_editions.py` |
+| Cutting an edition: weights, golden engine, self-test values, R2 | `tools/edition.py`, `tools/selftest.mjs`, `tools/check_editions.py` |
 | Proof of concept | `poc/` ([research/poc.md](research/poc.md)) |
 | Cloudflare Worker | `app/worker/` |
 | Web Worker: the engine off the UI thread | `app/src/engine/` |

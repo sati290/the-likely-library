@@ -7,15 +7,16 @@
 `local dev` downloads the dev edition's published GGUF from public R2 (as weights.py download)
 and puts it into the app's local R2, for `npm run dev:engine`; its engine is tools/engine.py build's.
 
-EDITION's record, editions/<EDITION>.toml, is written by hand first, with no [engine] table:
-the sources, llama.cpp, commands and GGUFs, exactly one of them published, and the self-test's
-golden values, [selftest] (docs/decisions/0066-self-test-golden-values-in-the-record.md). `cut`
+EDITION's record, editions/<EDITION>.toml, is written by hand first, with no [selftest] or
+[engine] table: the sources, llama.cpp, commands and GGUFs, exactly one of them published. `cut`
 then:
 
 1. builds and checks the published GGUF, with its inputs (tools/weights.py build);
 2. makes the golden engine build (tools/engine.py's build, into .cache/engine/<EDITION>/) from a
-   clean git tree, and appends its hash and commit to the record as [engine]
-   (docs/decisions/0047-engine-wasm-and-glue-per-edition.md);
+   clean git tree, runs the self-test's find and decode on it in Node (tools/selftest.mjs), and
+   appends their golden values to the record as [selftest]
+   (docs/decisions/0066-self-test-golden-values-in-the-record.md), then the build's hash and
+   commit as [engine] (docs/decisions/0047-engine-wasm-and-glue-per-edition.md);
 3. puts the GGUF and the engine into the app's local R2, for `npm run preview`;
 4. fetches the GGUF's source and uploads the GGUF, its license and the source's files, and the
    engine's `.wasm` and glue, to R2 (skipped with --local-only);
@@ -29,12 +30,14 @@ already done, so running it again is safe. The engine is built from a clean comm
 origin/main; --force builds it anyway, recording the commit as `<sha>-dirty` or `<sha>-<branch>`,
 and such a build only goes into the local R2 (--local-only), never into R2, whose keys are locked. Why one command: docs/decisions/0053-one-command-cuts-an-edition.md.
 
-`cut` runs in tools/.venv, like weights.py (it reruns itself there); R2's keys as for weights.py
-upload. `local` needs only the standard library and LIKELY_R2_URL.
+`cut` runs in tools/.venv, like weights.py (it reruns itself there), and needs Node; R2's keys as
+for weights.py upload. `local` needs only the standard library and LIKELY_R2_URL.
 """
 
 import argparse
+import json
 import re
+import shutil
 import subprocess
 import sys
 from argparse import Namespace
@@ -49,10 +52,9 @@ DEPLOY_ENV = ROOT / "app" / ".env.deploy"
 DEPLOY_VAR = "VITE_EDITION"
 # As app/edition.ts accepts: an R2 key prefix, the same whatever the file system's case rules.
 NAME = re.compile(r"[a-z0-9.-]+")
-# A [selftest] address and fingerprint, as app/edition.ts accepts them: checked before the cut,
-# since a pinned record can't be fixed.
-ADDRESS = re.compile(r"[0-9a-v]+")
-FINGERPRINT = re.compile(r"[0-9a-f]{8}")
+# The self-test's sample, the app's, and the script that gets its golden values.
+SAMPLE = ROOT / "app" / "src" / "selftest.json"
+SELFTEST = ROOT / "tools" / "selftest.mjs"
 
 
 def git(*args: str) -> str:
@@ -81,24 +83,12 @@ def commit(force: bool) -> str:
     return f"{head}-{mark}"
 
 
-def has_selftest(rec: dict) -> bool:
-    """Whether the record has the self-test's golden values: an address and a fingerprint."""
-    selftest = rec.get("selftest")
-    if not isinstance(selftest, dict):
-        return False
-    address, fingerprint = selftest.get("address"), selftest.get("fingerprint")
-    return isinstance(address, str) and bool(ADDRESS.fullmatch(address)) and isinstance(fingerprint, str) \
-        and bool(FINGERPRINT.fullmatch(fingerprint))
-
-
 def check_record(edition: str, rec: dict) -> dict:
-    """The record's one published GGUF: the app loads exactly one. A record still to be pinned
-    needs the self-test's golden values too; a pinned one can't gain them, so it reruns as it is."""
+    """The record's one published GGUF: the app loads exactly one."""
     if edition == "dev":
         raise Failed("dev is never cut: it stays local (tools/engine.py build)")
-    if "engine" not in rec and not has_selftest(rec):
-        raise Failed(f"{edition}: [selftest] needs the address find gives the app's sample sentence "
-                     "and the 8-digit hex fingerprint of decoding it (`likely encode`, `likely decode`)")
+    if "selftest" in rec and "engine" not in rec:
+        raise Failed(f"{edition}: [selftest] is cut's to write, with [engine]: take it out")
     published = weights.published(rec, [], edition)
     if len(published) != 1:
         raise Failed(f"{edition} publishes {len(published)} GGUFs; the app loads exactly one")
@@ -110,15 +100,37 @@ def gguf_local(edition: str, gguf: dict) -> tuple[str, Path, str]:
     return weights.public_key(edition, gguf, "gguf"), weights.gguf_path(gguf["name"]), "application/octet-stream"
 
 
-def build_and_pin(edition: str, built_from: str) -> str:
-    """Makes the golden engine build and appends it to the record as [engine], as text, so the
-    record's comments and layout stay as written. Its hash."""
+def golden(edition: str, engine_hash: str, gguf: dict) -> dict:
+    """The self-test's golden values on the build: its find's address and decode's fingerprint."""
+    node = shutil.which("node")
+    if node is None:
+        raise Failed("node not found on PATH: the self-test's golden values need it")
+    (_, wasm), (_, js) = engine.objects(edition, engine_hash)
+    result = subprocess.run([node, str(SELFTEST), str(js), str(wasm), str(weights.gguf_path(gguf["name"])),
+                             str(SAMPLE)], stdout=subprocess.PIPE, text=True)
+    if result.returncode != 0:
+        raise Failed(f"the self-test's golden values: node {SELFTEST.name} failed (exit {result.returncode})")
+    return json.loads(result.stdout)
+
+
+def build_and_pin(edition: str, built_from: str, gguf: dict) -> str:
+    """Makes the golden engine build, gets the self-test's golden values on it and appends both to
+    the record, as [selftest] and [engine], as text, so the record's comments and layout stay as
+    written. The build's hash."""
     print("engine:")
     engine_hash = engine.build(edition)
+    print("self-test:")
+    values = golden(edition, engine_hash, gguf)
+    print(f"  address {values['address']}, fingerprint {values['fingerprint']}")
     path = weights.record_path(edition)
     text = path.read_text(encoding="utf-8").rstrip("\n")
     path.write_text(
         f"{text}\n\n"
+        "# The self-test's golden values (tools/edition.py cut, on the build below): the address find\n"
+        "# gives the app's sample (app/src/selftest.json), and the fingerprint of decoding it.\n"
+        "[selftest]\n"
+        f'address = "{values["address"]}"\n'
+        f'fingerprint = "{values["fingerprint"]}"\n\n'
         "# The golden engine build (tools/edition.py cut): likely-wasm's .wasm and its glue, named by\n"
         "# the .wasm's SHA-256, and the commit it was built from.\n"
         "[engine]\n"
@@ -178,7 +190,7 @@ def cut(args: Namespace) -> None:
         engine_hash = pinned["sha256"]
         check_pinned(edition, engine_hash)
     else:
-        engine_hash = build_and_pin(edition, built_from)
+        engine_hash = build_and_pin(edition, built_from, gguf)
 
     print("local R2:")
     engine.put_local([(key, path, engine.CONTENT_TYPES[path.suffix])

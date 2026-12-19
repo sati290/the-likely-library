@@ -2,9 +2,10 @@
 # v1-rc2's (docs/decisions/0048-deployed-site-on-v1-rc-editions.md), and its token cap, 4,096, is
 # the engine's (`likely_engine::CAP`), pinned with the build.
 #
-# Written by hand up to [engine], which `tools/edition.py cut v1` appends with the golden build's
-# hash; once pinned, nothing here changes: a change is a new edition. The weights are dev's 135M
-# Q8_0, built the same way (same llama.cpp, commands and hashes).
+# Written by hand up to [selftest] and [engine], which `tools/edition.py cut v1` appends: the
+# self-test's golden values and the golden build's hash; once pinned, nothing here changes: a
+# change is a new edition. The weights are dev's 135M Q8_0, built the same way (same llama.cpp,
+# commands and hashes).
 [llama_cpp]
 repo = "https://github.com/ggml-org/llama.cpp"
 tag = "v1.1.1"
@@ -47,10 +48,3 @@ from = "SmolLM2-135M-F32"
 type = "Q8_0"
 publish = true
 sha256 = "025c4d364533a98855ad06afecc834155e1f28059f165d3a38f1d69452370bf5"
-
-# The self-test's golden values (docs/decisions/0066-self-test-golden-values-in-the-record.md):
-# the address find gives the app's sample sentence (app/src/app.ts's SAMPLE), and the coder
-# fingerprint of decoding it to its end. The app's self-test passes only if it gets both.
-[selftest]
-address = "1fgp9cql65rv0c9mnr1s03chvj8s"
-fingerprint = "3fa765d3"
