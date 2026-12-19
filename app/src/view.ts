@@ -1,7 +1,6 @@
 // The app's view: index.html's screen per state of ./app.ts, its
 // text from ./boot.ts and ./screen.ts. Help, and find's box before a find, are the view's own: they
 // change nothing in the engine, so a page being retrieved goes on under them.
-import type { Golden } from "../edition";
 import { isPanel, stopped, type App, type Load, type State } from "./app";
 import { failure, megabytes, meter } from "./boot";
 import { addressChars, addressOf, command, scroll, type Scroll } from "./keys";
@@ -21,7 +20,6 @@ export class View {
   readonly #doc: Document;
   readonly #byId: ReturnType<typeof elementOf>;
   readonly #edition: string;
-  readonly #golden: Golden | undefined;
   #state: State | undefined;
   /** The page whose tokens are in `#text`. */
   #shown: Shown | undefined;
@@ -34,13 +32,11 @@ export class View {
   /** Scrolls the document area, as the keys do. */
   readonly scroll: (step: Scroll) => void;
 
-  /** Fills in what `load` loads, `model` naming its GGUF; `golden`, the edition's self-test values,
-   * if it has them. */
-  constructor(doc: Document, load: Load, model: string, golden?: Golden) {
+  /** Fills in what `load` loads, `model` naming its GGUF. */
+  constructor(doc: Document, load: Load, model: string) {
     this.#doc = doc;
     this.#byId = elementOf(doc);
     this.#edition = load.edition;
-    this.#golden = golden;
     this.#text("edition", load.edition);
     this.#text("hdr-edition", load.edition.toUpperCase());
     this.#text("model", model.toUpperCase());
@@ -166,7 +162,7 @@ export class View {
       const field = byId<HTMLTextAreaElement>("find-text");
       if (field.value !== state.text && this.#doc.activeElement !== field) this.#value("find-text", state.text);
     }
-    if (state.name === "selftest") this.#html("selftest-body", selfTest(state, this.#edition, import.meta.env.VITE_COMMIT, this.#golden));
+    if (state.name === "selftest") this.#html("selftest-body", selfTest(state, this.#edition, import.meta.env.VITE_COMMIT));
 
     // The address box follows the document open.
     const address = state.name === "home" ? undefined : "page" in state ? state.page.address : this.#address;

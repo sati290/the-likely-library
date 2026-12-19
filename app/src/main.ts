@@ -24,7 +24,7 @@ if (import.meta.env.MODE === "engine") {
 }
 
 watchLayout(document.body);
-const view = new View(document, load, model, edition.selftest);
+const view = new View(document, load, model);
 /** The state to draw at the next frame: tokens come faster than frames. */
 let pending: State | undefined;
 /** The address of the document last shown, to tell a newly opened one. */

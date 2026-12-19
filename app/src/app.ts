@@ -80,8 +80,9 @@ export type State =
         | { name: "limit"; page: Page; fingerprint: number }
         /** Finding `text`: `done` of `total` steps until `found`. */
         | { name: "find"; text: string; finding: boolean; done: number; total: number; found?: Found }
-        /** The self-test, `running`, then its `result` unless stopped or it couldn't run. */
-        | { name: "selftest"; running: boolean; result?: SelfTest }
+        /** The self-test, `running`, then its `result` unless stopped or it couldn't run;
+         * `golden`, the edition's values it's checked against, if it has them. */
+        | { name: "selftest"; running: boolean; result?: SelfTest; golden?: Golden }
       ));
 
 export type Found = { address: string; tokens: number; dropped: boolean };
@@ -474,7 +475,7 @@ export class App {
    * (docs/decisions/0066-self-test-golden-values-in-the-record.md). With find off, it can't run. */
   async selfTest(): Promise<void> {
     const state = (running: boolean, result?: SelfTest, notice?: string) =>
-      this.#set({ name: "selftest", running, ...(result && { result }), ...this.#shell(notice) });
+      this.#set({ name: "selftest", running, ...(result && { result }), ...(this.#golden && { golden: this.#golden }), ...this.#shell(notice) });
     if (this.#findOff) {
       if (this.#loaded) state(false, undefined, "The self-test needs find, which is off.");
       return;
@@ -520,10 +521,10 @@ export class App {
     const shortest = ended?.shortest ?? "";
     const { address } = found;
     const g = this.#golden;
-    const golden = g && address === g.address && ended?.fingerprint === g.fingerprint;
-    const pass = text === SAMPLE && shortest === address && !found.dropped && golden !== false;
+    const golden = g && { golden: address === g.address && ended?.fingerprint === g.fingerprint };
+    const pass = text === SAMPLE && shortest === address && !found.dropped && golden?.golden !== false;
     const fingerprint = ended && { fingerprint: ended.fingerprint };
-    return { pass, ...(golden !== undefined && { golden }), address, text, shortest, tokens: outcome.tokens, bits, ...fingerprint };
+    return { pass, ...golden, address, text, shortest, tokens: outcome.tokens, bits, ...fingerprint };
   }
 
   /** Leaves find or the self-test, stopping it if it's running: back to the document, or home. */

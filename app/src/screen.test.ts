@@ -150,7 +150,7 @@ describe("the document area", () => {
     const golden = { address: "ab", fingerprint: 0xb04b7094 };
     const result = { pass: true, golden: true, address: "ab", text: SAMPLE, shortest: "ab", tokens: 3, bits: 9.87, fingerprint: 0xb04b7094 };
     const strip = (html: string) => html.replace(/<[^>]+>/g, "");
-    const body = (r?: typeof result) => strip(selfTest({ name: "selftest", running: !r, ...(r && { result: r }), ...shell }, "v1", "abc123", golden));
+    const body = (r?: typeof result) => strip(selfTest({ name: "selftest", running: !r, ...(r && { result: r }), golden, ...shell }, "v1", "abc123"));
     expect(body()).toMatch(/GOLDEN VALUES\s+RUNNING/);
     expect(body(result)).toMatch(/SHORTEST ADDRESS\s+PASS\nGOLDEN VALUES\s+PASS/);
     expect(body(result)).toContain("They must be v1's in every browser.");

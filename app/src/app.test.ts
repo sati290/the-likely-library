@@ -651,7 +651,7 @@ describe("App: the self-test", () => {
       const { running } = await decoding(t);
       t.last().tokens(SAMPLE, ended(FOUND));
       await running;
-      expect(t.app.state).toMatchObject({ name: "selftest", result: { pass, golden: pass } });
+      expect(t.app.state).toMatchObject({ name: "selftest", result: { pass, golden: pass }, golden });
     }
   });
 
