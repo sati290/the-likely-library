@@ -1,6 +1,6 @@
 // The app's logic, apart from the DOM: a state machine over the engine's worker, its states named
-// as the screen names them, which a view (./view.ts) draws. Phase 5 swaps the view; this
-// stays (docs/decisions/0045-app-typescript-vite.md).
+// as the screen names them, which a view (./view.ts) draws
+// (docs/decisions/0045-app-typescript-vite.md).
 import type { EngineClient } from "./engine/client";
 import { errorOf, type Job, type Outcome } from "./engine/protocol";
 import type { Foreign } from "./url";

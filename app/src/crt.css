@@ -168,7 +168,7 @@ html:has(> .crt), .crt { margin: 0; height: 100%; }
 .crt-boot-screen { display: none; }
 .crt-boot .crt-tty > :not(.crt-boot-screen) { display: none; }
 .crt-boot .crt-boot-screen { display: block; flex: 1; min-height: 0; overflow: auto; scrollbar-width: none; white-space: pre-wrap; }
-.crt-boot .crt-band { visibility: hidden; }
+.crt-boot .crt-band { visibility: hidden; }   /* not display: they keep their space, so nothing jumps */
 
 /* ---- bands (desktop: beside the monitor; mobile: in a sheet) ---------------- */
 .crt-menu, .crt-touch, .crt-sheet-close { display: none; }
