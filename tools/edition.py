@@ -8,7 +8,9 @@
 and puts it into the app's local R2, for `npm run dev:engine`; its engine is tools/engine.py build's.
 
 EDITION's record, editions/<EDITION>.toml, is written by hand first, with no [engine] table:
-the sources, llama.cpp, commands and GGUFs, exactly one of them published. `cut` then:
+the sources, llama.cpp, commands and GGUFs, exactly one of them published, and the self-test's
+golden values, [selftest] (docs/decisions/0066-self-test-golden-values-in-the-record.md). `cut`
+then:
 
 1. builds and checks the published GGUF, with its inputs (tools/weights.py build);
 2. makes the golden engine build (tools/engine.py's build, into .cache/engine/<EDITION>/) from a
@@ -47,6 +49,8 @@ DEPLOY_ENV = ROOT / "app" / ".env.deploy"
 DEPLOY_VAR = "VITE_EDITION"
 # As app/edition.ts accepts: an R2 key prefix, the same whatever the file system's case rules.
 NAME = re.compile(r"[a-z0-9.-]+")
+# A [selftest] fingerprint, as app/edition.ts accepts it.
+FINGERPRINT = re.compile(r"[0-9a-f]{8}")
 
 
 def git(*args: str) -> str:
@@ -76,9 +80,15 @@ def commit(force: bool) -> str:
 
 
 def check_record(edition: str, rec: dict) -> dict:
-    """The record's one published GGUF: the app loads exactly one."""
+    """The record's one published GGUF: the app loads exactly one. A record still to be pinned
+    needs the self-test's golden values, which it can't take once pinned."""
     if edition == "dev":
         raise Failed("dev is never cut: it stays local (tools/engine.py build)")
+    selftest = rec.get("selftest", {})
+    if "engine" not in rec and not (isinstance(selftest.get("address"), str) and selftest["address"]
+                                    and FINGERPRINT.fullmatch(str(selftest.get("fingerprint", "")))):
+        raise Failed(f"{edition}: [selftest] needs the address find gives the app's sample sentence "
+                     "and the 8-digit hex fingerprint of decoding it (`likely encode`, `likely decode`)")
     published = weights.published(rec, [], edition)
     if len(published) != 1:
         raise Failed(f"{edition} publishes {len(published)} GGUFs; the app loads exactly one")

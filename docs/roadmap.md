@@ -23,7 +23,7 @@ hosting, end to end, before the CRT look is touched.
 | 3 | [WASM and worker](architecture.md#validation) | Engine in a Web Worker, bit-identical to native | **Cross-browser identical** | ✅ |
 | 4 | [Bare app](../app/README.md) | Full loop in an unstyled page, deployed to Cloudflare | **Full loop works** | ✅ |
 | 5 | App: design | The CRT look on the bare app's states, deployed from CI | — | ✅ |
-| 6 | Edition freeze | `v1` constants fixed, weights and engine in R2, vectors published | **Freeze** | |
+| 6 | Edition freeze | `v1` record pinned, weights and engine in R2, the site on `v1` | **Freeze** | |
 | 7 | App: the rest | Bands, settings, self-test entry, a11y, swipe | — | |
 | 8 | Launch | Public site | — | |
 | 9 | Deep links (maybe) | `&p=` links with a loading bar; very low priority | — | |
@@ -31,8 +31,8 @@ hosting, end to end, before the CRT look is touched.
 
 ## 6. Edition freeze (`v1`)
 
-The `v1` record locked, its files in R2 under immutable keys, the URL on `v1` with the
-unsupported-edition fallback, vectors and CLI published. Brief: [6-edition-freeze.md](roadmap/6-edition-freeze.md).
+The `v1` record pinned, with the self-test's golden values, its files in R2 under immutable keys,
+and the deployed site on `v1`. Brief: [6-edition-freeze.md](roadmap/6-edition-freeze.md).
 
 ## 7. App: the rest
 
@@ -57,6 +57,9 @@ unchanged. Brief: [10-rolling-context.md](roadmap/10-rolling-context.md).
 
 **Later, once everything else is done:**
 
+- Other editions' links: `v1` is the only edition for the foreseeable future, so a link for another
+  one goes home with a warning, as for the candidates' now. A fallback that opens the address in
+  the current edition waits until a `v2` is considered.
 - Content: random pages will sometimes be offensive, and find gives anyone a shareable link
   showing any text "from the library". A note on the about page, a report path, or nothing?
 - Privacy: find runs entirely in the browser, so searched text never leaves the device. Keep it

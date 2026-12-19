@@ -1,6 +1,7 @@
 // The reading screen's text, apart from the DOM: the status line, the
 // keys on and off, the document area's endings, find's and the self-test's text, as HTML that
 // ./view.ts puts in place. `only-d` and `only-m` are the desktop and mobile wordings (crt.css).
+import type { Golden } from "../edition";
 import { PAGE, SAMPLE, stopped, type Failure, type State, type Stopped } from "./app";
 import { meter } from "./boot";
 import { hex8 } from "./engine/protocol";
@@ -203,14 +204,16 @@ ${link(edition, found.address)}
 ${dim(`${found.address.length} characters, ${found.tokens} tokens.${dropped} ${keys}`)}`;
 }
 
-/** The self-test panel's body, below its title. */
-export function selfTest(state: Extract<State, { name: "selftest" }>, edition: string, commit: string): string {
+/** The self-test panel's body, below its title; with the edition's `golden` values, a verdict on
+ * them too. */
+export function selfTest(state: Extract<State, { name: "selftest" }>, edition: string, commit: string, golden?: Golden): string {
   const { result } = state;
   const verdict = (pass?: boolean) => (pass === undefined ? dim(state.running ? "RUNNING" : "—") : inv(pass ? "PASS" : "FAIL"));
   const roundTrip = result && result.text === SAMPLE;
   const lines = [
     `ROUND TRIP        ${verdict(roundTrip)}`,
     `SHORTEST ADDRESS  ${verdict(result && result.shortest === result.address)}`,
+    ...(golden ? [`GOLDEN VALUES     ${verdict(result?.golden)}`] : []),
     "",
     `${dim("ADDRESS     ")}${result ? esc(result.address) : ""}`,
     `${dim("TOKENS      ")}${result?.tokens ?? ""}`,
@@ -223,7 +226,11 @@ export function selfTest(state: Extract<State, { name: "selftest" }>, edition: s
       ? dim(`It came back as ${esc(JSON.stringify(result!.text))}.`)
       : result && result.shortest !== result.address
         ? dim(`Its shortest address came back as ${result.shortest ? esc(result.shortest) : "none"}.`)
-        : dim("Run it in another browser: the fingerprint must match."),
+        : golden && result?.golden === false
+          ? dim(`${esc(edition)} gives address ${esc(golden.address)}, fingerprint ${hex8(golden.fingerprint)}.`)
+          : golden
+            ? dim(`They must be ${esc(edition)}'s in every browser.`)
+            : dim("Run it in another browser: the fingerprint must match."),
   ];
   return lines.join("\n");
 }

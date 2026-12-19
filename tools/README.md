@@ -39,7 +39,10 @@ writes. Any edition but `dev` gets its build from `edition.py cut`.
 ## `edition.py`: cutting an edition
 
 Write `editions/<edition>.toml` by hand first (sources, llama.cpp, commands, GGUFs; exactly one
-published), with no `[engine]` table, and commit it to `origin/main`. Then, from that clean commit:
+published), with no `[engine]` table, and commit it to `origin/main`. Its `[selftest]` comes from the
+release CLI (`cargo build --release` in `engine/`) on the published GGUF: `likely encode <gguf>
+"<SAMPLE>"` gives the address, and `likely decode <gguf> <address>` the fingerprint, `SAMPLE` being
+the app's (`app/src/app.ts`). Then, from that clean commit:
 
 ```sh
 python tools/edition.py cut v1-rc1 --update-env     # build, pin the engine, upload; name it in app/.env.deploy

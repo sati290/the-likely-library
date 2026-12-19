@@ -24,7 +24,7 @@ if (import.meta.env.MODE === "engine") {
 }
 
 watchLayout(document.body);
-const view = new View(document, load, model);
+const view = new View(document, load, model, edition.selftest);
 /** The state to draw at the next frame: tokens come faster than frames. */
 let pending: State | undefined;
 /** The address of the document last shown, to tell a newly opened one. */
@@ -48,7 +48,7 @@ const app = new App(load, EngineClient.spawn, (state) => {
       view.draw(state);
     });
   pending = state;
-});
+}, edition.selftest);
 controls(document, app, view);
 /** Opens the URL's address, or goes home: at start, after a link is pasted, and on back/forward. */
 const follow = () => {

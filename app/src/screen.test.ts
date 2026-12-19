@@ -145,6 +145,20 @@ describe("the document area", () => {
     expect(pass).toContain("must match");
     expect(selfTest({ name: "selftest", running: true, ...shell }, "v1", "abc123")).toContain("RUNNING");
   });
+
+  it("gives a verdict on the edition's golden values, if it has them", () => {
+    const golden = { address: "ab", fingerprint: 0xb04b7094 };
+    const result = { pass: true, golden: true, address: "ab", text: SAMPLE, shortest: "ab", tokens: 3, bits: 9.87, fingerprint: 0xb04b7094 };
+    const strip = (html: string) => html.replace(/<[^>]+>/g, "");
+    const body = (r?: typeof result) => strip(selfTest({ name: "selftest", running: !r, ...(r && { result: r }), ...shell }, "v1", "abc123", golden));
+    expect(body()).toMatch(/GOLDEN VALUES\s+RUNNING/);
+    expect(body(result)).toMatch(/SHORTEST ADDRESS\s+PASS\nGOLDEN VALUES\s+PASS/);
+    expect(body(result)).toContain("They must be v1's in every browser.");
+    const wrong = body({ ...result, pass: false, golden: false, fingerprint: 1 });
+    expect(wrong).toMatch(/GOLDEN VALUES\s+FAIL/);
+    expect(wrong).toContain("v1 gives address ab, fingerprint b04b7094.");
+    expect(strip(selfTest({ name: "selftest", running: false, result, ...shell }, "v1", "abc123"))).not.toContain("GOLDEN");
+  });
 });
 
 describe("the error popup", () => {

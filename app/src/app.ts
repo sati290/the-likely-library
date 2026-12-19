@@ -1,6 +1,7 @@
 // The app's logic, apart from the DOM: a state machine over the engine's worker, its states the
 // `State` union below, which a view (./view.ts) draws
 // (docs/decisions/0045-app-typescript-vite.md).
+import type { Golden } from "../edition";
 import type { EngineClient } from "./engine/client";
 import { errorOf, type Job, type Outcome } from "./engine/protocol";
 import type { Foreign } from "./url";
@@ -14,7 +15,8 @@ export type Load = Omit<Extract<Job, { type: "load" }>, "type">;
 /** Tokens per page: presentation only, so a page size changes no address. */
 export const PAGE = 256;
 
-/** The self-test's sentence: the PoC's (docs/research/poc.md). */
+/** The self-test's sentence: the PoC's (docs/research/poc.md). Each edition's record pins the
+ * golden values found for it ([selftest]), so it never changes. */
 export const SAMPLE =
   "The library is composed of an indefinite number of rooms, and every book in it is a sentence someone might have written.";
 
@@ -48,8 +50,9 @@ export type Piece = { text: string; bits: number };
 export type Page = { address: string; page: number; pages: number; pieces: Piece[]; tokens: number; bits: number; ended: boolean };
 
 /** What the self-test found: whether `text` and `shortest` came back as `SAMPLE` and `address`,
- * and the decode's tokens, bits (end-of-text's included) and coder fingerprint, if it ended. */
-export type SelfTest = { pass: boolean; address: string; text: string; shortest: string; tokens: number; bits: number; fingerprint?: number };
+ * and, if the edition has golden values, whether `address` and the fingerprint are theirs
+ * (`golden`); the decode's tokens, bits (end-of-text's included) and coder fingerprint, if it ended. */
+export type SelfTest = { pass: boolean; golden?: boolean; address: string; text: string; shortest: string; tokens: number; bits: number; fingerprint?: number };
 
 export type State =
   /** The boot screen: the engine and the GGUF loading, `done` of `total` bytes (0 before the
@@ -129,13 +132,16 @@ export class App {
   readonly #load: Load;
   readonly #spawn: () => Client;
   readonly #onChange: (state: State) => void;
+  readonly #golden: Golden | undefined;
 
   /** `spawn` gives a client on a new worker: one per load (docs/decisions/0052-only-find-slot-fallible.md).
-   * `onChange` sees every change of state: the view. */
-  constructor(load: Load, spawn: () => Client, onChange: (state: State) => void) {
+   * `onChange` sees every change of state: the view. `golden`, the edition's self-test values, if
+   * it has them. */
+  constructor(load: Load, spawn: () => Client, onChange: (state: State) => void, golden?: Golden) {
     this.#load = load;
     this.#spawn = spawn;
     this.#onChange = onChange;
+    this.#golden = golden;
   }
 
   get state(): State {
@@ -463,7 +469,9 @@ export class App {
 
   /** Runs the self-test: finds `SAMPLE`, opens the address found and decodes it to its end, in
    * the open document's decoder, which then decodes that document again, unshown, on Next
-   * (docs/decisions/0060-self-test-in-the-open-documents-decoder.md). With find off, it can't run. */
+   * (docs/decisions/0060-self-test-in-the-open-documents-decoder.md), and compares what it got
+   * with the edition's golden values, if it has them
+   * (docs/decisions/0066-self-test-golden-values-in-the-record.md). With find off, it can't run. */
   async selfTest(): Promise<void> {
     const state = (running: boolean, result?: SelfTest, notice?: string) =>
       this.#set({ name: "selftest", running, ...(result && { result }), ...this.#shell(notice) });
@@ -511,8 +519,11 @@ export class App {
     const ended = outcome.type === "ended" ? outcome : undefined;
     const shortest = ended?.shortest ?? "";
     const { address } = found;
-    const pass = text === SAMPLE && shortest === address && !found.dropped;
-    return { pass, address, text, shortest, tokens: outcome.tokens, bits, ...(ended && { fingerprint: ended.fingerprint }) };
+    const g = this.#golden;
+    const golden = g && address === g.address && ended?.fingerprint === g.fingerprint;
+    const pass = text === SAMPLE && shortest === address && !found.dropped && golden !== false;
+    const fingerprint = ended && { fingerprint: ended.fingerprint };
+    return { pass, ...(golden !== undefined && { golden }), address, text, shortest, tokens: outcome.tokens, bits, ...fingerprint };
   }
 
   /** Leaves find or the self-test, stopping it if it's running: back to the document, or home. */

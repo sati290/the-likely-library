@@ -53,7 +53,8 @@ test("reads on the real model: load, find, self-test, the URL", async ({ page, c
   // The self-test, from help, then back to the document.
   await page.getByRole("button", { name: "F1 HELP" }).click();
   await page.getByRole("button", { name: "T SELF-TEST" }).click();
-  await expect(page.locator("#selftest-body")).toHaveText(/ROUND TRIP\s+PASS\s+SHORTEST ADDRESS\s+PASS/, { timeout: RUN });
+  const golden = edition.selftest ? "\\s+GOLDEN VALUES\\s+PASS" : "";
+  await expect(page.locator("#selftest-body")).toHaveText(new RegExp(`ROUND TRIP\\s+PASS\\s+SHORTEST ADDRESS\\s+PASS${golden}`), { timeout: RUN });
   await expect(page.locator("#selftest-body")).toHaveText(new RegExp(`FINGERPRINT [0-9a-f]{8}\\s+EDITION\\s+${edition.name}`));
   await page.keyboard.press("Escape");
   await expect(page.locator("#ending")).toHaveText(/END OF TEXT/, { timeout: RUN });

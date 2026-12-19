@@ -9,14 +9,22 @@ import { fileURLToPath } from "node:url";
 import { parse } from "smol-toml";
 import { loadEnv, type Plugin } from "vite";
 
-/** What the app needs of an edition: its name, its engine build and its GGUF, by SHA-256, and the
- * GGUF's name in the record, for the boot screen. */
+/** The self-test's golden values: the address find gives its sample, and the coder fingerprint of
+ * decoding that address (docs/decisions/0066-self-test-golden-values-in-the-record.md). */
+export interface Golden {
+  address: string;
+  fingerprint: number;
+}
+
+/** What the app needs of an edition: its name, its engine build and its GGUF, by SHA-256, the
+ * GGUF's name in the record, for the boot screen, and the self-test's golden values, if it has them. */
 export interface Edition {
   name: string;
   model: string;
   /** The `.wasm`'s SHA-256; empty for a dev engine not built yet. */
   engine: string;
   gguf: string;
+  selftest?: Golden;
 }
 
 const RECORDS = new URL("../editions/", import.meta.url);
@@ -46,6 +54,17 @@ export function editionName(mode: string, env: Record<string, string | undefined
 interface EditionRecord {
   gguf?: { name?: string; sha256?: string; publish?: boolean }[];
   engine?: { sha256?: string };
+  selftest?: { address?: unknown; fingerprint?: unknown };
+}
+
+/** A record's [selftest], if it has one: an address and an 8-digit hex fingerprint. */
+function golden(name: string, selftest: EditionRecord["selftest"]): Golden | undefined {
+  if (!selftest) return;
+  const { address, fingerprint } = selftest;
+  if (typeof address !== "string" || !address || typeof fingerprint !== "string" || !/^[0-9a-f]{8}$/.test(fingerprint)) {
+    throw new Error(`editions/${name}.toml: [selftest] needs an address and an 8-digit hex fingerprint`);
+  }
+  return { address, fingerprint: parseInt(fingerprint, 16) };
 }
 
 /** An edition from its record's text. The dev engine isn't pinned: it's the current build's. */
@@ -60,7 +79,8 @@ export function readEdition(name: string, record: string, devEngine?: string): E
   if (engine === undefined || (name !== "dev" && !engine)) {
     throw new Error(`editions/${name}.toml pins no engine: python tools/edition.py cut ${name}`);
   }
-  return { name, model: gguf.name, engine, gguf: gguf.sha256 };
+  const selftest = golden(name, rec.selftest);
+  return { name, model: gguf.name, engine, gguf: gguf.sha256, ...(selftest && { selftest }) };
 }
 
 /** The path of an edition's record. */
