@@ -22,17 +22,12 @@ hosting, end to end, before the CRT look is touched.
 | 2.5 | [Cloudflare skeleton](architecture.md#hosting) | Worker + R2 serving the 145 MB GGUF with the right headers | — | ✅ |
 | 3 | [WASM and worker](architecture.md#validation) | Engine in a Web Worker, bit-identical to native | **Cross-browser identical** | ✅ |
 | 4 | [Bare app](../app/README.md) | Full loop in an unstyled page, deployed to Cloudflare | **Full loop works** | ✅ |
-| 5 | App: design | The [ui/](ui/README.md) states on top of the bare app | — | |
+| 5 | App: design | The CRT look on the bare app's states, deployed from CI | — | ✅ |
 | 6 | Edition freeze | `v1` constants fixed, weights and engine in R2, vectors published | **Freeze** | |
 | 7 | App: the rest | Bands, settings, self-test entry, a11y, swipe | — | |
 | 8 | Launch | Public site | — | |
 | 9 | Deep links (maybe) | `&p=` links with a loading bar; very low priority | — | |
 | 10 | Rolling context | Documents past 4,096 tokens, every `v1` address unchanged | — | |
-
-## 5. App: design
-
-The [ui/](ui/README.md) states as a new view over the bare app's state machine, pages arriving as
-they're retrieved, with no prefetch ([0059](decisions/0059-no-prefetch.md)). Brief: [5-app-design.md](roadmap/5-app-design.md).
 
 ## 6. Edition freeze (`v1`)
 
@@ -41,8 +36,7 @@ unsupported-edition fallback, vectors and CLI published. Brief: [6-edition-freez
 
 ## 7. App: the rest
 
-What [ui/README.md](ui/README.md#not-designed-yet) hasn't designed yet: bands, settings, swipe,
-accessibility, bundled fonts. Brief: [7-app-the-rest.md](roadmap/7-app-the-rest.md).
+What Phase 5 left undesigned: bands, settings, swipe, accessibility, the other fonts. Brief: [7-app-the-rest.md](roadmap/7-app-the-rest.md).
 
 ## 8. Launch
 

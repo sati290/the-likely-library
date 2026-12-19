@@ -1,7 +1,7 @@
 # App
 
 The site: the Worker (`worker/`) and the app (`index.html`, `src/`), in the CRT look of
-[docs/ui/](../docs/ui/README.md). What it serves and why:
+[docs/architecture.md#the-look](../docs/architecture.md#the-look). What it serves and why:
 [docs/architecture.md#hosting](../docs/architecture.md#hosting).
 
 ## Commands

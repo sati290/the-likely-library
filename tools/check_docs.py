@@ -119,7 +119,7 @@ def is_external(target):
 # The roadmap and its briefs are temporary: a lasting doc links them only from a `Status: planned`
 # marker. CLAUDE.md (the index), the roadmap's own files and other temporary docs may.
 ROADMAP = re.compile(r"^docs/roadmap(\.md$|/)")
-MAY_LINK_ROADMAP = re.compile(r"^(CLAUDE\.md|docs/roadmap\.md|docs/roadmap/|docs/ui/)")
+MAY_LINK_ROADMAP = re.compile(r"^(CLAUDE\.md|docs/roadmap\.md|docs/roadmap/)")
 PLANNED = re.compile(r"Status: planned\W{0,4}$")
 
 

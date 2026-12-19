@@ -1,4 +1,4 @@
-// The app's view: index.html's screen (docs/ui/README.md#the-screen) per state of ./app.ts, its
+// The app's view: index.html's screen per state of ./app.ts, its
 // text from ./boot.ts and ./screen.ts. Help, and find's box before a find, are the view's own: they
 // change nothing in the engine, so a page being retrieved goes on under them.
 import { isPanel, stopped, type App, type Load, type State } from "./app";
@@ -105,7 +105,7 @@ export class View {
 
     switch (state.name) {
       case "loading":
-        // The meters' widths: docs/ui/reference.html's, desktop and mobile.
+        // The meters' widths, desktop and mobile.
         this.#text("meter", meter(state.done, state.total, 40));
         this.#text("meter-m", meter(state.done, state.total, 16));
         this.#text("bytes", megabytes(state.done, state.total));

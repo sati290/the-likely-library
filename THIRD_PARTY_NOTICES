@@ -19,7 +19,7 @@ SmolLM2 (base), by Hugging Face (HuggingFaceTB)
 Fonts
 -----
 
-Used by the UI reference in docs/ui/. They will be bundled unmodified when the app is built. Check each Reserved Font Name before subsetting.
+The app's fonts, bundled unmodified: VT323 now, the other two once the settings offer them. Check each Reserved Font Name before subsetting.
 
 VT323, by Peter Hull
   License: SIL Open Font License 1.1
