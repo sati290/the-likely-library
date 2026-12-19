@@ -57,12 +57,12 @@ interface EditionRecord {
   selftest?: { address?: unknown; fingerprint?: unknown };
 }
 
-/** A record's [selftest], if it has one: an address and an 8-digit hex fingerprint. */
+/** A record's [selftest], if it has one: an address, as find gives it, and an 8-digit hex fingerprint. */
 function golden(name: string, selftest: EditionRecord["selftest"]): Golden | undefined {
   if (!selftest) return;
   const { address, fingerprint } = selftest;
-  if (typeof address !== "string" || !address || typeof fingerprint !== "string" || !/^[0-9a-f]{8}$/.test(fingerprint)) {
-    throw new Error(`editions/${name}.toml: [selftest] needs an address and an 8-digit hex fingerprint`);
+  if (typeof address !== "string" || !/^[0-9a-v]+$/.test(address) || typeof fingerprint !== "string" || !/^[0-9a-f]{8}$/.test(fingerprint)) {
+    throw new Error(`editions/${name}.toml: [selftest] needs an address (0-9a-v) and an 8-digit hex fingerprint`);
   }
   return { address, fingerprint: parseInt(fingerprint, 16) };
 }

@@ -49,8 +49,9 @@ DEPLOY_ENV = ROOT / "app" / ".env.deploy"
 DEPLOY_VAR = "VITE_EDITION"
 # As app/edition.ts accepts: an R2 key prefix, the same whatever the file system's case rules.
 NAME = re.compile(r"[a-z0-9.-]+")
-# A [selftest] fingerprint, as app/edition.ts accepts it: checked before the cut, since a pinned
-# record can't be fixed.
+# A [selftest] address and fingerprint, as app/edition.ts accepts them: checked before the cut,
+# since a pinned record can't be fixed.
+ADDRESS = re.compile(r"[0-9a-v]+")
 FINGERPRINT = re.compile(r"[0-9a-f]{8}")
 
 
@@ -82,18 +83,20 @@ def commit(force: bool) -> str:
 
 def has_selftest(rec: dict) -> bool:
     """Whether the record has the self-test's golden values: an address and a fingerprint."""
-    selftest = rec.get("selftest", {})
+    selftest = rec.get("selftest")
+    if not isinstance(selftest, dict):
+        return False
     address, fingerprint = selftest.get("address"), selftest.get("fingerprint")
-    return isinstance(address, str) and bool(address) and isinstance(fingerprint, str) \
+    return isinstance(address, str) and bool(ADDRESS.fullmatch(address)) and isinstance(fingerprint, str) \
         and bool(FINGERPRINT.fullmatch(fingerprint))
 
 
 def check_record(edition: str, rec: dict) -> dict:
-    """The record's one published GGUF: the app loads exactly one. The record needs the
-    self-test's golden values too."""
+    """The record's one published GGUF: the app loads exactly one. A record still to be pinned
+    needs the self-test's golden values too; a pinned one can't gain them, so it reruns as it is."""
     if edition == "dev":
         raise Failed("dev is never cut: it stays local (tools/engine.py build)")
-    if not has_selftest(rec):
+    if "engine" not in rec and not has_selftest(rec):
         raise Failed(f"{edition}: [selftest] needs the address find gives the app's sample sentence "
                      "and the 8-digit hex fingerprint of decoding it (`likely encode`, `likely decode`)")
     published = weights.published(rec, [], edition)

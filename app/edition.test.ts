@@ -46,6 +46,7 @@ describe("readEdition", () => {
     expect(readEdition("v1-rc2", record("v1-rc2"))).not.toHaveProperty("selftest");
     expect(() => readEdition("x", cut.replace("3fa765d3", "3FA765D3"))).toThrow(/\[selftest\]/);
     expect(() => readEdition("x", cut.replace('"ab"', '""'))).toThrow(/\[selftest\]/);
+    expect(() => readEdition("x", cut.replace('"ab"', '"AB"'))).toThrow(/\[selftest\]/);
   });
 
   it("refuses an edition not cut yet", () => {

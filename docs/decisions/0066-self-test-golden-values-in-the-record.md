@@ -12,8 +12,9 @@ the round trip and the shortest address; it passes only if all three do.
 **Why:**
 - A self-test that only prints its fingerprint needs a second browser and someone comparing by
   hand; with the golden values any one browser says pass or fail.
-- The fingerprint covers every frequency table of the decode, and the address find's encoder, so
-  the check covers the engine build, the weights and the tokenizer on the device that runs it.
+- The fingerprint covers every frequency table of the decode, and the address covers find's
+  encoder, so the check covers the engine build, the weights and the tokenizer on the device that
+  runs it.
 - In the record they're pinned with the engine they check: a record never changes once its engine
   is pinned ([0053](0053-one-command-cuts-an-edition.md)), so the values can't drift from the build,
   and the app bundles the record already.
