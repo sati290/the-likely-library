@@ -102,9 +102,9 @@ tokenizer), the engine build, the pinned Rust and the token cap. After the freez
 change that alters any golden fingerprint is a new edition.
 
 Every edition but `dev` is made by one command and never changes once its engine is pinned
-([0053](decisions/0053-one-command-cuts-an-edition.md)). `dev` is local only; before `v1`, the
-deployed site runs pinned release candidates (`v1-rc1`, …)
-([0048](decisions/0048-deployed-site-on-v1-rc-editions.md)).
+([0053](decisions/0053-one-command-cuts-an-edition.md)). `dev` is local only. The deployed site
+runs `v1`, frozen; before an edition is frozen, the site runs its pinned release candidates
+(`v1-rc1`, …) ([0048](decisions/0048-deployed-site-on-v1-rc-editions.md)).
 
 ## Validation
 

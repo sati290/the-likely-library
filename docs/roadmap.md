@@ -23,16 +23,11 @@ hosting, end to end, before the CRT look is touched.
 | 3 | [WASM and worker](architecture.md#validation) | Engine in a Web Worker, bit-identical to native | **Cross-browser identical** | ✅ |
 | 4 | [Bare app](../app/README.md) | Full loop in an unstyled page, deployed to Cloudflare | **Full loop works** | ✅ |
 | 5 | App: design | The CRT look on the bare app's states, deployed from CI | — | ✅ |
-| 6 | Edition freeze | `v1` record pinned, weights and engine in R2, the site on `v1` | **Freeze** | |
+| 6 | Edition freeze | `v1` record pinned, weights and engine in R2, the site on `v1` | **Freeze** | ✅ |
 | 7 | App: the rest | Bands, settings, self-test entry, a11y, swipe | — | |
 | 8 | Launch | Public site | — | |
 | 9 | Deep links (maybe) | `&p=` links with a loading bar; very low priority | — | |
 | 10 | Rolling context | Documents past 4,096 tokens, every `v1` address unchanged | — | |
-
-## 6. Edition freeze (`v1`)
-
-The `v1` record pinned, with the self-test's golden values, its files in R2 under immutable keys,
-and the deployed site on `v1`. Brief: [6-edition-freeze.md](roadmap/6-edition-freeze.md).
 
 ## 7. App: the rest
 
