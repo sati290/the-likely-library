@@ -1,8 +1,10 @@
 // The app's logic, apart from the DOM: a state machine over the engine's worker, its states the
 // `State` union below, which a view (./view.ts) draws
 // (docs/decisions/0045-app-typescript-vite.md).
+import type { Golden } from "../edition";
 import type { EngineClient } from "./engine/client";
 import { errorOf, type Job, type Outcome } from "./engine/protocol";
+import selftest from "./selftest.json";
 import type { Foreign } from "./url";
 
 /** What the app needs of the worker. */
@@ -14,9 +16,9 @@ export type Load = Omit<Extract<Job, { type: "load" }>, "type">;
 /** Tokens per page: presentation only, so a page size changes no address. */
 export const PAGE = 256;
 
-/** The self-test's sentence: the PoC's (docs/research/poc.md). */
-export const SAMPLE =
-  "The library is composed of an indefinite number of rooms, and every book in it is a sentence someone might have written.";
+/** The self-test's sentence: the PoC's (docs/research/poc.md), in ./selftest.json, where
+ * `tools/edition.py cut` reads it for an edition's golden values ([selftest] in its record). */
+export const SAMPLE: string = selftest.sample;
 
 /** What every state after the load has: the cap in tokens, a message about the last thing asked
  * that couldn't be done, why find is off for the session, if it is, the error popup's failure, if
@@ -48,8 +50,9 @@ export type Piece = { text: string; bits: number };
 export type Page = { address: string; page: number; pages: number; pieces: Piece[]; tokens: number; bits: number; ended: boolean };
 
 /** What the self-test found: whether `text` and `shortest` came back as `SAMPLE` and `address`,
- * and the decode's tokens, bits (end-of-text's included) and coder fingerprint, if it ended. */
-export type SelfTest = { pass: boolean; address: string; text: string; shortest: string; tokens: number; bits: number; fingerprint?: number };
+ * and, if the edition has golden values, whether `address` and the fingerprint are theirs
+ * (`golden`); the decode's tokens, bits (end-of-text's included) and coder fingerprint, if it ended. */
+export type SelfTest = { pass: boolean; golden?: boolean; address: string; text: string; shortest: string; tokens: number; bits: number; fingerprint?: number };
 
 export type State =
   /** The boot screen: the engine and the GGUF loading, `done` of `total` bytes (0 before the
@@ -77,8 +80,9 @@ export type State =
         | { name: "limit"; page: Page; fingerprint: number }
         /** Finding `text`: `done` of `total` steps until `found`. */
         | { name: "find"; text: string; finding: boolean; done: number; total: number; found?: Found }
-        /** The self-test, `running`, then its `result` unless stopped or it couldn't run. */
-        | { name: "selftest"; running: boolean; result?: SelfTest }
+        /** The self-test, `running`, then its `result` unless stopped or it couldn't run;
+         * `golden`, the edition's values it's checked against, if it has them. */
+        | { name: "selftest"; running: boolean; result?: SelfTest; golden?: Golden }
       ));
 
 export type Found = { address: string; tokens: number; dropped: boolean };
@@ -129,13 +133,16 @@ export class App {
   readonly #load: Load;
   readonly #spawn: () => Client;
   readonly #onChange: (state: State) => void;
+  readonly #golden: Golden | undefined;
 
   /** `spawn` gives a client on a new worker: one per load (docs/decisions/0052-only-find-slot-fallible.md).
-   * `onChange` sees every change of state: the view. */
-  constructor(load: Load, spawn: () => Client, onChange: (state: State) => void) {
+   * `onChange` sees every change of state: the view. `golden`, the edition's self-test values, if
+   * it has them. */
+  constructor(load: Load, spawn: () => Client, onChange: (state: State) => void, golden?: Golden) {
     this.#load = load;
     this.#spawn = spawn;
     this.#onChange = onChange;
+    this.#golden = golden;
   }
 
   get state(): State {
@@ -463,10 +470,12 @@ export class App {
 
   /** Runs the self-test: finds `SAMPLE`, opens the address found and decodes it to its end, in
    * the open document's decoder, which then decodes that document again, unshown, on Next
-   * (docs/decisions/0060-self-test-in-the-open-documents-decoder.md). With find off, it can't run. */
+   * (docs/decisions/0060-self-test-in-the-open-documents-decoder.md), and compares what it got
+   * with the edition's golden values, if it has them
+   * (docs/decisions/0066-self-test-golden-values-in-the-record.md). With find off, it can't run. */
   async selfTest(): Promise<void> {
     const state = (running: boolean, result?: SelfTest, notice?: string) =>
-      this.#set({ name: "selftest", running, ...(result && { result }), ...this.#shell(notice) });
+      this.#set({ name: "selftest", running, ...(result && { result }), ...(this.#golden && { golden: this.#golden }), ...this.#shell(notice) });
     if (this.#findOff) {
       if (this.#loaded) state(false, undefined, "The self-test needs find, which is off.");
       return;
@@ -511,8 +520,11 @@ export class App {
     const ended = outcome.type === "ended" ? outcome : undefined;
     const shortest = ended?.shortest ?? "";
     const { address } = found;
-    const pass = text === SAMPLE && shortest === address && !found.dropped;
-    return { pass, address, text, shortest, tokens: outcome.tokens, bits, ...(ended && { fingerprint: ended.fingerprint }) };
+    const g = this.#golden;
+    const golden = g && { golden: address === g.address && ended?.fingerprint === g.fingerprint };
+    const pass = text === SAMPLE && shortest === address && !found.dropped && golden?.golden !== false;
+    const fingerprint = ended && { fingerprint: ended.fingerprint };
+    return { pass, ...golden, address, text, shortest, tokens: outcome.tokens, bits, ...fingerprint };
   }
 
   /** Leaves find or the self-test, stopping it if it's running: back to the document, or home. */

@@ -203,14 +203,16 @@ ${link(edition, found.address)}
 ${dim(`${found.address.length} characters, ${found.tokens} tokens.${dropped} ${keys}`)}`;
 }
 
-/** The self-test panel's body, below its title. */
+/** The self-test panel's body, below its title; with the edition's golden values, a verdict on
+ * them too. */
 export function selfTest(state: Extract<State, { name: "selftest" }>, edition: string, commit: string): string {
-  const { result } = state;
+  const { result, golden } = state;
   const verdict = (pass?: boolean) => (pass === undefined ? dim(state.running ? "RUNNING" : "—") : inv(pass ? "PASS" : "FAIL"));
   const roundTrip = result && result.text === SAMPLE;
   const lines = [
     `ROUND TRIP        ${verdict(roundTrip)}`,
     `SHORTEST ADDRESS  ${verdict(result && result.shortest === result.address)}`,
+    ...(golden ? [`GOLDEN VALUES     ${verdict(result?.golden)}`] : []),
     "",
     `${dim("ADDRESS     ")}${result ? esc(result.address) : ""}`,
     `${dim("TOKENS      ")}${result?.tokens ?? ""}`,
@@ -219,13 +221,18 @@ export function selfTest(state: Extract<State, { name: "selftest" }>, edition: s
     `${dim("EDITION     ")}${esc(edition)}`,
     `${dim("COMMIT      ")}${esc(commit)}`,
     "",
-    roundTrip === false
-      ? dim(`It came back as ${esc(JSON.stringify(result!.text))}.`)
-      : result && result.shortest !== result.address
-        ? dim(`Its shortest address came back as ${result.shortest ? esc(result.shortest) : "none"}.`)
-        : dim("Run it in another browser: the fingerprint must match."),
+    dim(selfTestNote(state, edition)),
   ];
   return lines.join("\n");
+}
+
+/** The line under the self-test's values: what went wrong first, or what passing means. */
+function selfTestNote({ result, golden }: Extract<State, { name: "selftest" }>, edition: string): string {
+  if (result && result.text !== SAMPLE) return `It came back as ${esc(JSON.stringify(result.text))}.`;
+  if (result && result.shortest !== result.address) return `Its shortest address came back as ${result.shortest ? esc(result.shortest) : "none"}.`;
+  if (!golden) return "Run it in another browser: the fingerprint must match.";
+  if (result?.golden === false) return `${esc(edition)} gives address ${esc(golden.address)}, fingerprint ${hex8(golden.fingerprint)}.`;
+  return `They must be ${esc(edition)}'s in every browser.`;
 }
 
 /** What the error popup says was being done. */

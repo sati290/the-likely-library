@@ -40,6 +40,15 @@ describe("readEdition", () => {
     expect(readEdition("v1-rc1", record("v1-rc1")).engine).toMatch(/^[0-9a-f]{64}$/);
   });
 
+  it("takes the self-test's golden values, if the record has them", () => {
+    const cut = `${UNCUT}\n[selftest]\naddress = "ab"\nfingerprint = "3fa765d3"\n\n[engine]\nsha256 = "${HASH}"\ncommit = "c"\n`;
+    expect(readEdition("x", cut).selftest).toEqual({ address: "ab", fingerprint: 0x3fa765d3 });
+    expect(readEdition("v1-rc2", record("v1-rc2"))).not.toHaveProperty("selftest");
+    expect(() => readEdition("x", cut.replace("3fa765d3", "3FA765D3"))).toThrow(/\[selftest\]/);
+    expect(() => readEdition("x", cut.replace('"ab"', '""'))).toThrow(/\[selftest\]/);
+    expect(() => readEdition("x", cut.replace('"ab"', '"AB"'))).toThrow(/\[selftest\]/);
+  });
+
   it("refuses an edition not cut yet", () => {
     expect(() => readEdition("x", UNCUT, HASH)).toThrow(/edition\.py cut x/);
     const empty = `${UNCUT}\n[engine]\nsha256 = ""\ncommit = "c"\n`;

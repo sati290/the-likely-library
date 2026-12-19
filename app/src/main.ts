@@ -48,7 +48,7 @@ const app = new App(load, EngineClient.spawn, (state) => {
       view.draw(state);
     });
   pending = state;
-});
+}, edition.selftest);
 controls(document, app, view);
 /** Opens the URL's address, or goes home: at start, after a link is pasted, and on back/forward. */
 const follow = () => {

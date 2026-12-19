@@ -1,6 +1,6 @@
 # 0060. The self-test decodes in the open document's decoder
 
-Status: accepted (2026-12-11) · Topic: hosting · Supersedes: — · Superseded by: —
+Status: accepted (2026-12-11); its fingerprint compared by hand superseded by [0066](0066-self-test-golden-values-in-the-record.md) · Topic: hosting · Supersedes: —
 
 **Decision:** the app's self-test finds a fixed sample sentence in find's slot, then opens the
 address found in the open document's decoder and decodes it to its end; it passes if the text and

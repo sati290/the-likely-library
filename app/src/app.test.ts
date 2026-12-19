@@ -1,5 +1,6 @@
 // The app's state machine (./app.ts) on fake clients: no worker, no engine, no DOM.
 import { describe, expect, it } from "vitest";
+import type { Golden } from "../edition";
 import { App, PAGE, SAMPLE, type Client, type Load, type State } from "./app";
 import { WorkerError, type Job, type Outcome } from "./engine/protocol";
 
@@ -61,8 +62,9 @@ function fake() {
 /** Lets the app's awaits run. */
 const settle = () => new Promise((resolve) => setTimeout(resolve));
 
-/** An app on fake clients, each new one in `clients`, and every state it went through. */
-function app() {
+/** An app on fake clients, each new one in `clients`, and every state it went through; `golden`,
+ * the edition's self-test values. */
+function app(golden?: Golden) {
   const clients: ReturnType<typeof fake>[] = [];
   const states: State[] = [];
   const a = new App(
@@ -72,13 +74,14 @@ function app() {
       return clients.at(-1)! as unknown as Client;
     },
     (s) => states.push(s),
+    golden,
   );
   return { app: a, clients, states, last: () => clients.at(-1)! };
 }
 
 /** An app loaded, at home. */
-async function home() {
-  const t = app();
+async function home(golden?: Golden) {
+  const t = app(golden);
   const loading = t.app.load();
   t.last().end("load", { type: "loaded", sha256: LOAD.gguf, cap: CAP });
   await loading;
@@ -636,6 +639,20 @@ describe("App: the self-test", () => {
       running: false,
       result: { pass: true, address: FOUND, shortest: FOUND, text: SAMPLE, tokens: 30, bits: SAMPLE.length, fingerprint: 0xb04b7094 },
     });
+  });
+
+  it("checks the edition's golden values, if it has them", async () => {
+    for (const [golden, pass] of [
+      [{ address: FOUND, fingerprint: 0xb04b7094 }, true],
+      [{ address: "other", fingerprint: 0xb04b7094 }, false],
+      [{ address: FOUND, fingerprint: 1 }, false],
+    ] as const) {
+      const t = await home(golden);
+      const { running } = await decoding(t);
+      t.last().tokens(SAMPLE, ended(FOUND));
+      await running;
+      expect(t.app.state).toMatchObject({ name: "selftest", result: { pass, golden: pass }, golden });
+    }
   });
 
   it("fails if the text or the address differ", async () => {

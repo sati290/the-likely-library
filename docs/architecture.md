@@ -38,7 +38,7 @@ Commands for each are in the `README.md` next to its code.
 | WASM build: the wasm-bindgen API | `engine/likely-wasm` |
 | Engine browser build: `.wasm`, glue and `.d.ts` | `tools/engine.py` |
 | Weights pipeline, R2, reference dumps, test vectors | `tools/`, `editions/` |
-| Cutting an edition: weights, golden engine, R2 | `tools/edition.py`, `tools/check_editions.py` |
+| Cutting an edition: weights, golden engine, self-test values, R2 | `tools/edition.py`, `tools/selftest.mjs`, `tools/check_editions.py` |
 | Proof of concept | `poc/` ([research/poc.md](research/poc.md)) |
 | Cloudflare Worker | `app/worker/` |
 | Web Worker: the engine off the UI thread | `app/src/engine/` |
@@ -69,7 +69,9 @@ flowchart LR
   ([0058](decisions/0058-url-fragment-edition-address.md)).
 - **Edition record** (`editions/<edition>.toml`): what an edition's weights are built from, their
   hashes and, but for `dev`, its golden engine build
-  ([0053](decisions/0053-one-command-cuts-an-edition.md)). The app bundles the record it serves.
+  ([0053](decisions/0053-one-command-cuts-an-edition.md)) and its self-test's golden values
+  ([0066](decisions/0066-self-test-golden-values-in-the-record.md)). The app bundles the record it
+  serves.
 - **R2:** `<edition>/<sha256>.gguf`, and the engine's `.wasm` and glue `.js` under the `.wasm`'s
   hash; immutable ([0013](decisions/0013-immutable-r2-keys.md),
   [0047](decisions/0047-engine-wasm-and-glue-per-edition.md)). R2's URL and keys stay out of the
@@ -110,7 +112,9 @@ Golden fingerprints (FNV-1a over every logit, or every frequency table) are chec
 target: natively, under wasmtime (scalar and SIMD128) and in the browsers, on a tiny test model
 and, in CI, the real one ([0024](decisions/0024-tiny-test-model.md),
 [0033](decisions/0033-drift-check-in-test-steps.md)). The app's self-test round-trips a sentence
-in any browser ([0060](decisions/0060-self-test-in-the-open-documents-decoder.md)), and each
+in any browser ([0060](decisions/0060-self-test-in-the-open-documents-decoder.md)) and checks it
+against the edition's golden values
+([0066](decisions/0066-self-test-golden-values-in-the-record.md)), and each
 preview passes it on the real model ([0062](decisions/0062-pr-previews-on-the-deployed-edition.md)).
 Closeness to llama.cpp is checked locally
 ([research/engine-spike.md](research/engine-spike.md#criteria)). An intended change to the numerics

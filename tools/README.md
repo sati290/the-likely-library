@@ -39,7 +39,8 @@ writes. Any edition but `dev` gets its build from `edition.py cut`.
 ## `edition.py`: cutting an edition
 
 Write `editions/<edition>.toml` by hand first (sources, llama.cpp, commands, GGUFs; exactly one
-published), with no `[engine]` table, and commit it to `origin/main`. Then, from that clean commit:
+published), with no `[selftest]` or `[engine]` table, and commit it to `origin/main`. Then, from
+that clean commit:
 
 ```sh
 python tools/edition.py cut v1-rc1 --update-env     # build, pin the engine, upload; name it in app/.env.deploy
@@ -47,8 +48,9 @@ python tools/edition.py cut v1-rc1 --local-only     # stop before R2, to try it 
 python tools/edition.py local dev                   # the dev GGUF into the app's local R2
 ```
 
-Commit the record and `app/.env.deploy`. Needs what `weights.py` and `engine.py` need, and R2's
-keys as for [upload](#r2-weightspy-upload-and-download). A rerun is safe.
+`cut` appends the self-test's golden values and the engine to the record. Commit the record and
+`app/.env.deploy`. Needs what `weights.py` and `engine.py` need, Node, and R2's keys as for
+[upload](#r2-weightspy-upload-and-download). A rerun is safe.
 
 ## `measure.py`: comparing the candidates (Phase 0.5)
 

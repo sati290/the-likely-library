@@ -78,3 +78,4 @@ the topic you're changing; architecture.md and the code link the ones that shape
 | [0063](0063-scroll-by-rows-with-a-tui-scrollbar.md) | What doesn't fit scrolls by whole rows, with a TUI scrollbar | hosting | accepted |
 | [0064](0064-error-popup-after-the-load.md) | After the load, an engine failure is a popup over the reader | hosting | accepted |
 | [0065](0065-used-bits-of-an-address.md) | An address's used bits: the fewest whose every continuation opens its document | coder | accepted |
+| [0066](0066-self-test-golden-values-in-the-record.md) | An edition's record holds its self-test's golden values, and the app checks them | editions | accepted |
