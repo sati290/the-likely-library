@@ -179,6 +179,8 @@ html:has(> .crt), .crt { margin: 0; height: 100%; }
 .crt-opt > .v { flex: none; width: 15ch; }
 .crt-opt > .n { overflow: hidden; text-overflow: ellipsis; }
 .crt-opt.phone { display: none; }
+/* the keys' hint at the panel's foot, a blank row under it */
+.crt-opts-hint { position: absolute; left: 2ch; bottom: calc(var(--row) * 1.5); }
 .crt:not(.crt-mobile) .crt-opt.is-hover .dim, .crt-opt:focus-visible .dim { color: inherit; }
 /* the error popup: a small panel in the middle of the screen, over everything; only its retry works */
 .crt-panel.crt-alert, .crt-mobile .crt-panel.crt-alert { z-index: 2; inset: auto; top: 45%; left: 50%; translate: -50% -50%;
