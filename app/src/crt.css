@@ -170,7 +170,7 @@ html:has(> .crt), .crt { margin: 0; height: 100%; }
 .crt-opts { display: flex; flex-direction: column; white-space: pre; }
 .crt-opts > .gap { height: var(--row); }
 .crt-opt { display: flex; text-align: left; padding: 0 1ch; margin-left: -1ch; width: calc(100% + 2ch); }
-.crt-opt > .k { flex: none; width: 12ch; }
+.crt-opt > .k { flex: none; width: 12ch; min-width: 0; }
 .crt-opt > .v { flex: none; width: 15ch; }
 .crt-opt > .n { overflow: hidden; text-overflow: ellipsis; }
 .crt-opt.phone { display: none; }

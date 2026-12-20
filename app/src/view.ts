@@ -115,8 +115,12 @@ export class View {
       // Storage refused or full: they last until the page closes.
     }
     // Another font wraps the boxes and the document differently: refit them, and their
-    // scrollbars, once it's loaded.
-    if (font) void this.#doc.fonts.ready.then(() => ["address", "find-text", "doc"].forEach((id) => this.#changed(id)));
+    // scrollbars, once it's loaded. Loaded by name: `fonts.ready` read now is the old font's,
+    // already settled, before the new one has been asked for.
+    if (font) {
+      const refit = () => ["address", "find-text", "doc"].forEach((id) => this.#changed(id));
+      void this.#doc.fonts.load(`1em ${getComputedStyle(this.#doc.body).getPropertyValue("--font")}`).then(refit, refit);
+    }
     this.#options();
   }
 
@@ -419,10 +423,13 @@ export function controls(doc: Document, app: App, view: View): void {
     button.blur();
     act(view.chosen, 1);
   });
-  byId("opts").addEventListener("mousemove", (event) => {
-    const button = row(event);
-    if (button) view.chosen = Number(button.dataset.row);
-  });
+  // The mouse chooses the row it's over, and Tab the row it focuses: the keys act on that one.
+  for (const type of ["mousemove", "focusin"]) {
+    byId("opts").addEventListener(type, (event) => {
+      const button = row(event);
+      if (button) view.chosen = Number(button.dataset.row);
+    });
+  }
   // A tap on a panel closes it, but not on a button or link in it; the self-test's goes back to
   // options.
   byId("help").addEventListener("click", (event) => !(event.target as Element).closest("button, a") && run("help"));
@@ -489,6 +496,8 @@ export function controls(doc: Document, app: App, view: View): void {
     if (option) {
       event.preventDefault();
       if ("choose" in option) {
+        // A focused row stays lit as focused: it lets go, so only the row chosen is.
+        if ((event.target as Element).closest?.(".crt-opt")) blur();
         view.chosen = (view.chosen + option.choose + CHOOSABLE) % CHOOSABLE;
         return;
       }
