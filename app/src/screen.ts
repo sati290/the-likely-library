@@ -28,6 +28,9 @@ export const KEYS = [
 ] as const;
 export type Key = (typeof KEYS)[number][0];
 
+/** What the key row shows after a cap, where it isn't the key's label: ← and → share one, PAGE. */
+export const ROW_LABELS: Partial<Record<Key, string>> = { prev: "", next: "PAGE" };
+
 /** The view's panel over the screen: help or options. */
 export type Panel = "help" | "options";
 

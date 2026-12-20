@@ -8,7 +8,7 @@ import { addressChars, addressOf, command, optionKey, scroll, type Scroll } from
 import { autoSize } from "./layout";
 import { change, CHOOSABLE, OPTIONS, restore, SELFTEST_ROW, STORAGE_KEY, type Settings } from "./options";
 import { scrollbar } from "./scroll";
-import { ending, failedAction, failureCode, finding, goes, KEYS, keys, optionRows, optionValue, selfTest, shade, showsFind, status, touch, TOUCH, warning, type Key, type Overlay, type Panel } from "./screen";
+import { ending, failedAction, failureCode, finding, goes, KEYS, keys, optionRows, optionValue, ROW_LABELS, selfTest, shade, showsFind, status, touch, TOUCH, warning, type Key, type Overlay, type Panel } from "./screen";
 
 /** The element `id` of `doc`. */
 const elementOf = (doc: Document) => <T extends HTMLElement>(id: string) => doc.getElementById(id) as T;
@@ -60,9 +60,13 @@ export class View {
     this.#rows = [...this.#byId("opts").querySelectorAll<HTMLElement>(".crt-opt")].map((row) => ({ row, value: row.querySelector(".v")! }));
     this.#options();
     this.chosen = 0;
-    this.#byId("keys").innerHTML = KEYS.map(
-      ([id, cap, label]) => `<button class="crt-key" id="key-${id}"><span class="inv">${cap}</span> <span id="key-${id}-label">${label}</span></button>`,
-    ).join("");
+    this.#byId("keys").innerHTML = KEYS.map(([id, cap, label]) => {
+      const shown = ROW_LABELS[id] ?? label;
+      const text = shown ? ` <span id="key-${id}-label">${shown}</span>` : "";
+      // Named for what it does where the row shows less.
+      const name = shown === label ? "" : ` aria-label="${cap} ${label}"`;
+      return `<button class="crt-key" id="key-${id}"${name}><span class="inv">${cap}</span>${text}</button>`;
+    }).join("");
     // The touch bar's buttons, their labels and actions set as they're drawn.
     this.#byId("touch").replaceChildren(...TOUCH.map(() => doc.createElement("button")));
     for (const id of ["address", "find-text"]) {
