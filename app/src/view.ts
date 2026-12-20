@@ -435,14 +435,15 @@ export function controls(doc: Document, app: App, view: View): void {
       if (button) view.chosen = Number(button.dataset.row);
     });
   }
-  // A tap on a panel closes it, but not on a button or link in it; the self-test's goes back to
-  // options.
+  // A tap on help closes it, but not on a button or link in it.
   byId("help").addEventListener("click", (event) => !(event.target as Element).closest("button, a") && run("help"));
-  byId("selftest").addEventListener("click", (event) => !(event.target as Element).closest("button, a") && run("back"));
-  // A click on the screen closes options, in the panel or outside it, but not on its rows, a link,
-  // a key (which does its own) or the self-test (which goes back to them).
+  // A click on the screen, in the panel or outside it, leaves the self-test, back to options, or
+  // closes options; not on a button or link, which does its own. Their path as dispatched: a row's
+  // value is redrawn as it's clicked, and the target in it is gone from the page by now.
   doc.querySelector(".crt-tty")!.addEventListener("click", (event) => {
-    if (overlay.panel === "options" && !(event.target as Element).closest("button, a, #selftest")) run("options");
+    if (event.composedPath().some((node) => node instanceof Element && node.matches("button, a"))) return;
+    if (app.state.name === "selftest") run("back");
+    else if (overlay.panel === "options") run("options");
   });
   // A link to an address opens it here; it's a link to copy, or to open in another tab.
   byId("doc").addEventListener("click", (event) => {
