@@ -6,7 +6,7 @@ const CSS: Record<string, number> = { "--pad": 32, "--gap": 28, "--bezel": 18, "
 const px = (name: string) => CSS[name];
 
 describe("fit", () => {
-  it("puts the bands beside the monitor when they're wide enough", () => {
+  it("leaves room beside the monitor when there's enough", () => {
     expect(fit(1920, 1080, px)).toEqual({ mode: "desktop", monitor: (980 * 4) / 3 + 36 });
   });
 

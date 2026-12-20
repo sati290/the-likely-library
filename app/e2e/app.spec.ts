@@ -1,7 +1,7 @@
 // The app (index.html) on the dev edition, what needs the tiny model or the dev engine: the boot
 // screen, its font's one character a cell, the error screen's retry, a kept copy
 // (src/engine/cache.ts) failing its hash, and reading: the golden documents, a random one, the
-// URL's back/forward and the keys. Cross-origin isolation, the load, find, the self-test and a link
+// URL's back/forward, the keys and the options. Cross-origin isolation, the load, find, the self-test and a link
 // for another edition run on a PR's preview, on the deployed edition's real model
 // (e2e/deployed/model.spec.ts).
 import { expect, test, type Page } from "@playwright/test";
@@ -87,6 +87,23 @@ test("the header has the edition in its middle", async ({ page }) => {
     });
   });
   expect(edition).toBeCloseTo(header, 0);
+});
+
+test("the key row fits in each font", async ({ page }) => {
+  await page.goto("/");
+  for (const [width, height] of [[1920, 1080], [1024, 768]]) {
+    await page.setViewportSize({ width, height });
+    for (const font of ["vt", "share", "plex"]) {
+      const fits = await page.locator("#keys").evaluate(async (keys, font) => {
+        // The shell as it is once loaded.
+        document.body.classList.remove("crt-boot");
+        document.body.dataset.font = font;
+        await document.fonts.load(`16px ${getComputedStyle(keys).fontFamily}`);
+        return { scrollWidth: keys.scrollWidth, clientWidth: keys.clientWidth };
+      }, font);
+      expect(fits.scrollWidth, `${font} at ${width}×${height}`).toBeLessThanOrEqual(fits.clientWidth);
+    }
+  }
 });
 
 test.describe("on the dev engine", () => {
@@ -195,6 +212,65 @@ test.describe("on the dev engine", () => {
     await expect(page).not.toHaveURL(new RegExp(`a=${a.address}$`));
   });
 
+  test("options change the look and keep it, and run the self-test, which goes back to them", async ({ page }) => {
+    const options = page.locator("#options");
+    const chosen = page.locator(".crt-opt.is-hover .k");
+    await page.goto(TINY);
+    await expect(page.locator("#home")).toBeVisible();
+    // F5 opens them, not the browser's reload.
+    await page.keyboard.press("F5");
+    await expect(options).toBeVisible();
+    await expect(chosen).toHaveText("PHOSPHOR");
+    await page.keyboard.press("ArrowRight");
+    await expect(page.locator("body")).toHaveAttribute("data-phos", "green");
+    await page.keyboard.press("ArrowUp");
+    await expect(chosen).toHaveText("SELF-TEST");
+    for (let i = 0; i < 2; i++) await page.keyboard.press("ArrowUp");
+    await expect(chosen).toHaveText("FLICKER");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("body")).toHaveAttribute("data-fx", "glow scan curve surprisal flicker");
+    // Shading off, help leaves out what it does.
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("F1");
+    await expect(options).toBeHidden();
+    await expect(page.locator("#help .if-shading")).toBeHidden();
+
+    // T runs the self-test; Esc goes back to options, the self-test's row chosen, and Esc again
+    // closes them.
+    await page.keyboard.press("F5");
+    await page.keyboard.press("t");
+    // Its verdicts are the real model's, on the preview (e2e/deployed/model.spec.ts).
+    await expect(page.locator("#selftest")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#selftest")).toBeHidden();
+    await expect(options).toBeVisible();
+    await expect(chosen).toHaveText("SELF-TEST");
+    // A click outside it goes back too.
+    await page.keyboard.press("t");
+    await page.locator(".crt-hdr .inv").click();
+    await expect(page.locator("#selftest")).toBeHidden();
+    await expect(options).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(options).toBeHidden();
+    // A click closes them, on the panel's empty space or outside it, but not on a row.
+    await page.keyboard.press("F5");
+    // Twice: the first redraws the row's value under the pointer.
+    for (let i = 0; i < 2; i++) await page.locator(".crt-opt").first().click();
+    await expect(options).toBeVisible();
+    await options.click({ position: { x: 10, y: (await options.boundingBox())!.height - 10 } });
+    await expect(options).toBeHidden();
+    await page.keyboard.press("F5");
+    await page.locator(".crt-hdr .inv").click();
+    await expect(options).toBeHidden();
+
+    // Kept across a reload.
+    await page.reload();
+    await expect(page.locator("#home")).toBeVisible();
+    await expect(page.locator("body")).toHaveAttribute("data-phos", "cyan");
+    await expect(page.locator("body")).toHaveAttribute("data-fx", "glow scan curve flicker");
+  });
+
   test("the address box takes only address characters", async ({ page }) => {
     await page.goto(TINY);
     await expect(page.locator("#home")).toBeVisible();
@@ -250,7 +326,7 @@ test.describe("on the dev engine", () => {
   test.describe("on a phone", () => {
     test.use({ viewport: { width: 390, height: 844 } });
 
-    test("the touch bar opens, finds and leaves find; ≡ opens help", async ({ page }) => {
+    test("the touch bar opens, finds and leaves find; ≡ opens options", async ({ page }) => {
       const [a] = golden.documents;
       const button = (name: string) => page.locator("#touch").getByRole("button", { name, exact: true });
       const press = (name: string) => button(name).click();
@@ -276,7 +352,25 @@ test.describe("on the dev engine", () => {
       await expect(page.locator("#reader")).toBeVisible();
       await expect(page.locator("#touch")).toContainText("RANDOM");
 
-      await page.getByRole("button", { name: "HELP", exact: true }).click();
+      // ≡ opens options; a tap on a row changes it, and on the screen outside them closes them.
+      const options = page.locator("#options");
+      const row = (label: string) => options.locator(".crt-opt").filter({ has: page.getByText(label, { exact: true }) });
+      await page.getByRole("button", { name: "OPTIONS", exact: true }).click();
+      await expect(options).toBeVisible();
+      await expect(page.locator(".crt-about")).toBeHidden();
+      await row("PHOSPHOR").click();
+      await expect(page.locator("body")).toHaveAttribute("data-phos", "green");
+      await page.locator(".crt-hdr .inv").click();
+      await expect(options).toBeHidden();
+      // The self-test, from options; a tap on it goes back to them, and doesn't close them too.
+      await page.getByRole("button", { name: "OPTIONS", exact: true }).click();
+      await row("SELF-TEST").click();
+      await expect(page.locator("#selftest")).toBeVisible();
+      await page.locator("#selftest").click();
+      await expect(page.locator("#selftest")).toBeHidden();
+      await expect(options).toBeVisible();
+      // Help is in options on phones.
+      await row("HELP").click();
       await expect(page.locator("#help")).toBeVisible();
       await page.locator("#help").click();
       await expect(page.locator("#help")).toBeHidden();

@@ -1,6 +1,6 @@
 // The keys (./keys.ts).
 import { describe, expect, it } from "vitest";
-import { addressOf, command, scroll } from "./keys";
+import { addressOf, command, optionKey, scroll } from "./keys";
 
 describe("command", () => {
   it("does nothing on the boot screen", () => {
@@ -16,6 +16,7 @@ describe("command", () => {
     expect(command("F4", "page", false)).toBe("find");
     expect(command("F4", "find", true)).toBe("back");
     expect(command("F1", "page", false)).toBe("help");
+    expect(command("F5", "page", true)).toBe("options");
   });
 
   it("leaves arrows and Esc to a text field, but Esc leaves find", () => {
@@ -28,19 +29,48 @@ describe("command", () => {
     expect(command("ArrowRight", "find", false)).toBeUndefined();
   });
 
-  it("leaves the self-test with Esc, which turns no pages", () => {
+  it("leaves the self-test with Esc, which turns no pages, or F5, both back to options", () => {
     expect(command("Escape", "selftest", false)).toBe("back");
+    expect(command("F5", "selftest", false)).toBe("options");
     expect(command("ArrowLeft", "selftest", false)).toBeUndefined();
     expect(command("F4", "selftest", false)).toBe("find");
   });
 
-  it("closes help with Esc or F1, runs the self-test from it with T, and lets the rest through", () => {
-    expect(command("Escape", "retrieving", false, true)).toBe("help");
-    expect(command("F1", "page", true, true)).toBe("help");
-    expect(command("t", "page", false, true)).toBe("selftest");
-    expect(command("t", "page", true, true)).toBeUndefined();
+  it("closes help with Esc or F1, and lets the rest through", () => {
+    expect(command("Escape", "retrieving", false, "help")).toBe("help");
+    expect(command("F1", "page", true, "help")).toBe("help");
+    expect(command("t", "page", false, "help")).toBeUndefined();
+    expect(command("F3", "page", false, "help")).toBe("random");
+    expect(command("F5", "page", false, "help")).toBe("options");
+  });
+
+  it("closes options with Esc or F5, runs the self-test from them with T, keeps the arrows, and lets the rest through", () => {
+    expect(command("Escape", "retrieving", false, "options")).toBe("options");
+    expect(command("F5", "page", true, "options")).toBe("options");
+    expect(command("t", "page", false, "options")).toBe("selftest");
+    expect(command("T", "page", true, "options")).toBeUndefined();
     expect(command("t", "page", false)).toBeUndefined();
-    expect(command("F3", "page", false, true)).toBe("random");
+    expect(command("ArrowLeft", "page", false, "options")).toBeUndefined();
+    expect(command("F1", "page", false, "options")).toBe("help");
+    expect(command("F3", "page", false, "options")).toBe("random");
+  });
+});
+
+describe("optionKey", () => {
+  it("chooses a row by ↑↓, changes it by ←→, and acts on it by Enter or space", () => {
+    expect(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", " ", "x"].map((key) => optionKey(key, false))).toEqual([
+      { choose: -1 },
+      { choose: 1 },
+      { change: -1 },
+      { change: 1 },
+      { change: 0 },
+      { change: 0 },
+      undefined,
+    ]);
+  });
+
+  it("leaves the keys to a box being typed in", () => {
+    expect(optionKey("ArrowDown", true)).toBeUndefined();
   });
 });
 
@@ -62,9 +92,10 @@ describe("scroll", () => {
     expect(scroll("End", "home", false)).toEqual({ by: "end", dir: 1 });
   });
 
-  it("leaves the keys to a box being typed in, and does nothing under help, the self-test or the boot screen", () => {
+  it("leaves the keys to a box being typed in, and does nothing under a panel, the self-test or the boot screen", () => {
     expect(scroll("ArrowDown", "page", true)).toBeUndefined();
-    expect(scroll("ArrowDown", "page", false, true)).toBeUndefined();
+    expect(scroll("ArrowDown", "page", false, "help")).toBeUndefined();
+    expect(scroll("ArrowDown", "page", false, "options")).toBeUndefined();
     for (const state of ["selftest", "loading", "error"] as const) expect(scroll("ArrowDown", state, false)).toBeUndefined();
   });
 

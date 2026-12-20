@@ -1,9 +1,10 @@
 // The reading screen's text, apart from the DOM: the status line, the
-// keys on and off, the document area's endings, find's and the self-test's text, as HTML that
+// keys on and off, the document area's endings, find's, the self-test's and the options' text, as HTML that
 // ./view.ts puts in place. `only-d` and `only-m` are the desktop and mobile wordings (crt.css).
 import { PAGE, SAMPLE, stopped, type Failure, type State, type Stopped } from "./app";
 import { meter } from "./boot";
 import { hex8 } from "./engine/protocol";
+import { CHOOSABLE, isOn, OPTIONS, SELFTEST_ROW, type Option, type Settings } from "./options";
 import { format } from "./url";
 
 /** Where surprisal shading saturates, in bits: about the 95th percentile of per-token bits in
@@ -20,16 +21,26 @@ export const KEYS = [
   ["open", "F2", "OPEN"],
   ["random", "F3", "RANDOM"],
   ["find", "F4", "FIND"],
+  ["options", "F5", "OPTIONS"],
   ["prev", "←", "PREV"],
   ["next", "→", "NEXT"],
   ["stop", "ESC", "STOP"],
 ] as const;
 export type Key = (typeof KEYS)[number][0];
 
-/** What the view shows over the state: help, and find's box opened before anything is found. They
- * change nothing in the engine, so a page being retrieved goes on under them; entering find in the
- * app would stop it. */
-export type Overlay = { help: boolean; finder: boolean };
+/** What the key row shows after a cap, where it isn't the key's label: ← and → are caps only. */
+export const ROW_LABELS: Partial<Record<Key, string>> = { prev: "", next: "" };
+
+/** Plain text on the key row after a key, not part of it: PAGE, which ← and → share. */
+export const ROW_AFTER: Partial<Record<Key, string>> = { next: "PAGE" };
+
+/** The view's panel over the screen: help or options. */
+export type Panel = "help" | "options";
+
+/** What the view shows over the state: a panel, and find's box opened before anything is found.
+ * They change nothing in the engine, so a page being retrieved goes on under them; entering find in
+ * the app would stop it. */
+export type Overlay = { panel?: Panel; finder: boolean };
 
 /** Whether find's box is up: in find, or opened over the reader (the self-test's panel is over it). */
 export const showsFind = (state: State, { finder }: Overlay): boolean =>
@@ -41,7 +52,7 @@ export const goes = (state: State, overlay: Overlay): boolean => showsFind(state
 
 /** The keys that do nothing, and the one in progress (blinking). */
 export function keys(state: State, overlay: Overlay): { off: Key[]; hot?: Key } {
-  const hot = overlay.help ? "help" : undefined;
+  const hot = overlay.panel;
   if (state.name === "loading" || state.name === "error") return { off: [] };
   // The error popup: only its retry.
   if (stopped(state)) return { off: KEYS.map(([id]) => id) };
@@ -81,8 +92,9 @@ function reading(state: Exclude<State, { name: "loading" | "error" | "find" }>):
       return { off: ["prev", "next", "stop"] };
     case "retrieving":
       return { off: ["prev", "next"], hot: "stop" };
+    // Reached from options, and back to them.
     case "selftest":
-      return { off: ["prev", "next", ...(state.running ? [] : ["stop" as const])] };
+      return { off: ["prev", "next", ...(state.running ? [] : ["stop" as const])], hot: "options" };
     default:
       return {
         off: [
@@ -204,7 +216,7 @@ ${dim(`${found.address.length} characters, ${found.tokens} tokens.${dropped} ${k
 }
 
 /** The self-test panel's body, below its title; with the edition's golden values, a verdict on
- * them too. */
+ * them too, as the reference. */
 export function selfTest(state: Extract<State, { name: "selftest" }>, edition: string, commit: string): string {
   const { result, golden } = state;
   const verdict = (pass?: boolean) => (pass === undefined ? dim(state.running ? "RUNNING" : "—") : inv(pass ? "PASS" : "FAIL"));
@@ -212,7 +224,7 @@ export function selfTest(state: Extract<State, { name: "selftest" }>, edition: s
   const lines = [
     `ROUND TRIP        ${verdict(roundTrip)}`,
     `SHORTEST ADDRESS  ${verdict(result && result.shortest === result.address)}`,
-    ...(golden ? [`GOLDEN VALUES     ${verdict(result?.golden)}`] : []),
+    ...(golden ? [`MATCHES REFERENCE ${verdict(result?.golden)}`] : []),
     "",
     `${dim("ADDRESS     ")}${result ? esc(result.address) : ""}`,
     `${dim("TOKENS      ")}${result?.tokens ?? ""}`,
@@ -220,20 +232,39 @@ export function selfTest(state: Extract<State, { name: "selftest" }>, edition: s
     `${dim("FINGERPRINT ")}${result?.fingerprint === undefined ? "" : hex8(result.fingerprint)}`,
     `${dim("EDITION     ")}${esc(edition)}`,
     `${dim("COMMIT      ")}${esc(commit)}`,
-    "",
-    dim(selfTestNote(state, edition)),
   ];
-  return lines.join("\n");
+  const note = selfTestNote(state);
+  return [...lines, ...(note ? ["", dim(note)] : [])].join("\n");
 }
 
-/** The line under the self-test's values: what went wrong first, or what passing means. */
-function selfTestNote({ result, golden }: Extract<State, { name: "selftest" }>, edition: string): string {
+/** The line under the self-test's values, if any: what went wrong first, or, with no reference to
+ * check against, how to check it by hand. */
+function selfTestNote({ result, golden }: Extract<State, { name: "selftest" }>): string | undefined {
   if (result && result.text !== SAMPLE) return `It came back as ${esc(JSON.stringify(result.text))}.`;
   if (result && result.shortest !== result.address) return `Its shortest address came back as ${result.shortest ? esc(result.shortest) : "none"}.`;
-  if (!golden) return "Run it in another browser: the fingerprint must match.";
-  if (result?.golden === false) return `${esc(edition)} gives address ${esc(golden.address)}, fingerprint ${hex8(golden.fingerprint)}.`;
-  return `They must be ${esc(edition)}'s in every browser.`;
+  if (!golden) return "No reference: in another browser, the fingerprint must match.";
+  if (result?.golden === false) return `The reference is address ${esc(golden.address)}, fingerprint ${hex8(golden.fingerprint)}.`;
 }
+
+/** An options row's value, as HTML: a choice between `<` and `>`, an effect ON or a dim OFF, and on
+ * desktop the self-test's key. */
+export function optionValue(settings: Settings, option: Option): string {
+  if ("set" in option) {
+    const value = settings[option.set];
+    return `&lt; ${esc(option.values.find(([v]) => v === value)?.[1] ?? value.toUpperCase())} &gt;`;
+  }
+  if ("fx" in option) return isOn(settings, option.fx) ? "ON" : dim("OFF");
+  return option.run === "selftest" ? d(inv("T")) : "";
+}
+
+/** The options rows, their values left to `optionValue`: name, value and (desktop) a note, a blank
+ * row before the self-test, and the rows past `CHOOSABLE` only on phones. */
+export const optionRows = (): string =>
+  OPTIONS.map(({ label, note }, i) => {
+    const gap = i === SELFTEST_ROW ? `<div class="gap"></div>` : "";
+    const phone = i >= CHOOSABLE ? " phone" : "";
+    return `${gap}<button class="crt-key crt-opt${phone}" data-row="${i}"><span class="k">${esc(label)}</span><span class="v"></span><span class="n dim">${esc(note ?? "")}</span></button>`;
+  }).join("");
 
 /** What the error popup says was being done. */
 export function failedAction(failure: Stopped): string {

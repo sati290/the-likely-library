@@ -1,12 +1,14 @@
 // The app's view: index.html's screen per state of ./app.ts, its
-// text from ./boot.ts and ./screen.ts. Help, and find's box before a find, are the view's own: they
-// change nothing in the engine, so a page being retrieved goes on under them.
+// text from ./boot.ts and ./screen.ts. Help, options, and find's box before a find, are the view's
+// own: they change nothing in the engine, so a page being retrieved goes on under them. So are the
+// settings options change, kept in the browser.
 import { isPanel, stopped, type App, type Load, type State } from "./app";
 import { failure, megabytes, meter } from "./boot";
-import { addressChars, addressOf, command, scroll, type Scroll } from "./keys";
+import { addressChars, addressOf, command, optionKey, scroll, type Scroll } from "./keys";
 import { autoSize } from "./layout";
+import { change, CHOOSABLE, OPTIONS, restore, SELFTEST_ROW, STORAGE_KEY, type Settings } from "./options";
 import { scrollbar } from "./scroll";
-import { ending, failedAction, failureCode, finding, goes, KEYS, keys, selfTest, shade, showsFind, status, touch, TOUCH, warning, type Key, type Overlay } from "./screen";
+import { ending, failedAction, failureCode, finding, goes, KEYS, keys, optionRows, optionValue, ROW_AFTER, ROW_LABELS, selfTest, shade, showsFind, status, touch, TOUCH, warning, type Key, type Overlay, type Panel } from "./screen";
 
 /** The element `id` of `doc`. */
 const elementOf = (doc: Document) => <T extends HTMLElement>(id: string) => doc.getElementById(id) as T;
@@ -16,7 +18,11 @@ type Shown = { address: string; page: number };
 
 export class View {
   /** What the view shows over the state. */
-  readonly overlay: Overlay = { help: false, finder: false };
+  readonly overlay: Overlay = { finder: false };
+  /** The options row chosen, by the keys or the mouse (`OPTIONS`' index). */
+  #chosen = 0;
+  /** The options rows, and the value each shows. */
+  readonly #rows: { row: HTMLElement; value: HTMLElement; shown?: string }[];
   readonly #doc: Document;
   readonly #byId: ReturnType<typeof elementOf>;
   readonly #edition: string;
@@ -42,9 +48,26 @@ export class View {
     this.#text("model", model.toUpperCase());
     this.#text("gguf", load.gguf.slice(0, 8));
     this.#text("engine", load.engine ? `WASM, 1 THREAD, ${load.engine.slice(0, 8)}` : "NOT BUILT: python tools/engine.py build");
-    this.#byId("keys").innerHTML = KEYS.map(
-      ([id, cap, label]) => `<button class="crt-key" id="key-${id}"><span class="inv">${cap}</span> <span id="key-${id}-label">${label}</span></button>`,
-    ).join("");
+    // What index.html's inline script put in place, checked.
+    let kept = null;
+    try {
+      kept = localStorage.getItem(STORAGE_KEY);
+    } catch {
+      // Storage refused (a privacy setting): the defaults, and nothing kept.
+    }
+    Object.assign(doc.body.dataset, restore(kept));
+    this.#byId("opts").innerHTML = optionRows();
+    this.#rows = [...this.#byId("opts").querySelectorAll<HTMLElement>(".crt-opt")].map((row) => ({ row, value: row.querySelector(".v")! }));
+    this.#options();
+    this.chosen = 0;
+    this.#byId("keys").innerHTML = KEYS.map(([id, cap, label]) => {
+      const shown = ROW_LABELS[id] ?? label;
+      const text = shown ? ` <span id="key-${id}-label">${shown}</span>` : "";
+      // Named for what it does where the row shows less.
+      const name = shown === label ? "" : ` aria-label="${cap} ${label}"`;
+      const after = ROW_AFTER[id] ? `<span class="after">${ROW_AFTER[id]}</span>` : "";
+      return `<button class="crt-key" id="key-${id}"${name}><span class="inv">${cap}</span>${text}</button>${after}`;
+    }).join("");
     // The touch bar's buttons, their labels and actions set as they're drawn.
     this.#byId("touch").replaceChildren(...TOUCH.map(() => doc.createElement("button")));
     for (const id of ["address", "find-text"]) {
@@ -81,6 +104,43 @@ export class View {
     this.#byId(id).dispatchEvent(new Event("input"));
   }
 
+  /** The settings, as the root has them. */
+  get settings(): Settings {
+    const { phos = "", font = "", fx = "" } = this.#doc.body.dataset;
+    return { phos, font, fx };
+  }
+
+  /** Puts `settings` in place, and keeps them. */
+  set settings(settings: Settings) {
+    const font = settings.font !== this.#doc.body.dataset.font;
+    Object.assign(this.#doc.body.dataset, settings);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+    } catch {
+      // Storage refused or full: they last until the page closes.
+    }
+    // Another font wraps the boxes and the document differently: refit them, and their
+    // scrollbars, once it's loaded. Loaded by name: `fonts.ready` read now is the old font's,
+    // already settled, before the new one has been asked for.
+    if (font) {
+      const refit = () => ["address", "find-text", "doc"].forEach((id) => this.#changed(id));
+      void this.#doc.fonts.load(`1em ${getComputedStyle(this.#doc.body).getPropertyValue("--font")}`).then(refit, refit);
+    }
+    this.#options();
+  }
+
+  /** The options row chosen. */
+  get chosen(): number {
+    return this.#chosen;
+  }
+
+  /** Chooses options row `row`, lit. */
+  set chosen(row: number) {
+    this.#rows[this.#chosen]?.row.classList.remove("is-hover");
+    this.#chosen = row;
+    this.#rows[row]?.row.classList.add("is-hover");
+  }
+
   /** Draws `state`, or the last state again after the overlay changed. */
   draw(state = this.#state): void {
     if (!state) return;
@@ -92,7 +152,7 @@ export class View {
     const foreign = (s?: State) => (s && "foreign" in s ? s.foreign : undefined);
     if (foreign(state) && foreign(state) !== foreign(previous)) this.overlay.finder = false;
     // Nothing but the error popup's retry is open to the reader.
-    if (stopped(state)) this.overlay.help = false;
+    if (stopped(state)) this.overlay.panel = undefined;
     // And with find off: a find that went off may never have been drawn.
     if ("findOff" in state && state.findOff) this.overlay.finder = false;
     const { overlay } = this;
@@ -123,7 +183,8 @@ export class View {
     }
 
     this.#text("cap", state.cap.toLocaleString("en"));
-    byId("help").hidden = !overlay.help;
+    byId("help").hidden = overlay.panel !== "help";
+    byId("options").hidden = overlay.panel !== "options";
     byId("selftest").hidden = state.name !== "selftest";
     const popup = state.failure;
     byId("failed").hidden = !popup;
@@ -195,6 +256,15 @@ export class View {
     });
   }
 
+  /** The options rows' values, as the settings have them. */
+  #options() {
+    const { settings } = this;
+    this.#rows.forEach((row, i) => {
+      const html = optionValue(settings, OPTIONS[i]);
+      if (row.shown !== html) row.value.innerHTML = row.shown = html;
+    });
+  }
+
   /** The page's tokens, a span each shaded by its bits, and what follows them. */
   #page(state: Extract<State, { page: unknown }>) {
     const { page } = state;
@@ -252,12 +322,19 @@ export function controls(doc: Document, app: App, view: View): void {
   const address = byId<HTMLTextAreaElement>("address");
   const findText = byId<HTMLTextAreaElement>("find-text");
   const { overlay } = view;
-  const redraw = () => view.draw();
+  // The app's state, not the one last drawn: a change is drawn at the next frame.
+  const redraw = () => view.draw(app.state);
+
+  /** Leaves what has focus: the keys are the panel's, not a field's or a button's. */
+  const blur = () => (doc.activeElement as HTMLElement | null)?.blur();
 
   const actions = {
-    help() {
-      overlay.help = !overlay.help;
-      redraw();
+    help: () => toggle("help"),
+    options() {
+      // From the self-test, back to them.
+      if (app.state.name === "selftest") return actions.back();
+      view.chosen = 0;
+      toggle("options");
     },
     open() {
       const state = app.state;
@@ -292,10 +369,12 @@ export function controls(doc: Document, app: App, view: View): void {
     next: () => void app.next(),
     stop: () => app.stop(),
     back() {
+      // The self-test is reached from options, and goes back to them, its row chosen.
+      if (app.state.name === "selftest") [overlay.panel, view.chosen] = ["options", SELFTEST_ROW];
       if (isPanel(app.state.name)) app.back();
       overlay.finder = false;
       redraw();
-      (doc.activeElement as HTMLElement | null)?.blur();
+      blur();
     },
     selftest() {
       overlay.finder = false;
@@ -303,14 +382,28 @@ export function controls(doc: Document, app: App, view: View): void {
     },
     retry: () => void app.retry(),
   };
-  /** Runs `action`: any but help closes help. Under the error popup, only its retry runs. */
+  /** Opens panel `panel`, or closes it if it's open, the keys its own. */
+  function toggle(panel: Panel) {
+    overlay.panel = overlay.panel === panel ? undefined : panel;
+    blur();
+    redraw();
+  }
+  /** Runs `action`: any but the open panel's own closes it. Under the error popup, only its retry
+   * runs. */
   const run = (action: keyof typeof actions) => {
     if (stopped(app.state) && action !== "retry") return;
-    if (action !== "help" && overlay.help) {
-      overlay.help = false;
+    if (overlay.panel && action !== overlay.panel) {
+      overlay.panel = undefined;
       redraw();
     }
     actions[action]();
+  };
+  /** Acts on options row `row`: changes its setting (`dir` as `change`'s), or runs it, but not
+   * backwards. */
+  const act = (row: number, dir: -1 | 0 | 1) => {
+    const option = OPTIONS[row];
+    if (!("run" in option)) view.settings = change(view.settings, option, dir);
+    else if (dir >= 0) run(option.run);
   };
 
   for (const [id] of KEYS) byId(`key-${id}`).addEventListener("click", () => run(id));
@@ -322,13 +415,36 @@ export function controls(doc: Document, app: App, view: View): void {
     if (keys(app.state, overlay).off.includes(action as Key)) return;
     run(action);
   });
-  byId("menu").addEventListener("click", () => run("help"));
+  byId("menu").addEventListener("click", () => run("options"));
   byId("retry").addEventListener("click", () => void app.load());
   byId("failed-retry").addEventListener("click", () => run("retry"));
-  byId("selftest-run").addEventListener("click", () => run("selftest"));
-  // A tap on a panel closes it, but not on a button or link in it.
+  // A click or tap on a row acts on it, as Enter does; the mouse chooses the row it's over.
+  const row = (event: Event) => (event.target as Element).closest<HTMLButtonElement>(".crt-opt");
+  byId("opts").addEventListener("click", (event) => {
+    const button = row(event);
+    if (!button) return;
+    view.chosen = Number(button.dataset.row);
+    // The keys go on choosing from here, not from the button the click focused.
+    button.blur();
+    act(view.chosen, 1);
+  });
+  // The mouse chooses the row it's over, and Tab the row it focuses: the keys act on that one.
+  for (const type of ["mousemove", "focusin"]) {
+    byId("opts").addEventListener(type, (event) => {
+      const button = row(event);
+      if (button) view.chosen = Number(button.dataset.row);
+    });
+  }
+  // A tap on help closes it, but not on a button or link in it.
   byId("help").addEventListener("click", (event) => !(event.target as Element).closest("button, a") && run("help"));
-  byId("selftest").addEventListener("click", (event) => !(event.target as Element).closest("button, a") && run("back"));
+  // A click on the screen, in the panel or outside it, leaves the self-test, back to options, or
+  // closes options; not on a button or link, which does its own. Their path as dispatched: a row's
+  // value is redrawn as it's clicked, and the target in it is gone from the page by now.
+  doc.querySelector(".crt-tty")!.addEventListener("click", (event) => {
+    if (event.composedPath().some((node) => node instanceof Element && node.matches("button, a"))) return;
+    if (app.state.name === "selftest") run("back");
+    else if (overlay.panel === "options") run("options");
+  });
   // A link to an address opens it here; it's a link to copy, or to open in another tab.
   byId("doc").addEventListener("click", (event) => {
     const a = (event.target as Element).closest<HTMLAnchorElement>("a[data-open]");
@@ -380,9 +496,23 @@ export function controls(doc: Document, app: App, view: View): void {
       return;
     }
     const name = showsFind(state, overlay) ? "find" : state.name;
-    const action = command(event.key, name, typing, overlay.help);
+    const over = overlay.panel;
+    const action = command(event.key, name, typing, over);
+    const option = over === "options" && !action ? optionKey(event.key, typing) : undefined;
+    if (option) {
+      event.preventDefault();
+      if ("choose" in option) {
+        // A focused row stays lit as focused: it lets go, so only the row chosen is.
+        if ((event.target as Element).closest?.(".crt-opt")) blur();
+        view.chosen = (view.chosen + option.choose + CHOOSABLE) % CHOOSABLE;
+        return;
+      }
+      // Held, only choosing repeats.
+      if (!event.repeat) act(view.chosen, option.change);
+      return;
+    }
     if (!action) {
-      const step = scroll(event.key, name, typing, overlay.help);
+      const step = scroll(event.key, name, typing, over);
       // Space on a button presses it.
       if (!step || (event.key === " " && event.target instanceof HTMLButtonElement)) return;
       event.preventDefault();

@@ -50,13 +50,18 @@ test("reads on the real model: load, find, self-test, the URL", async ({ page, c
   await expect(page.locator("#text span").first()).toHaveAttribute("style", /--s: ?[01]\.\d\d/);
   expect(new URL(page.url()).hash).toBe(format(edition.name, address));
 
-  // The self-test, from help, then back to the document.
-  await page.getByRole("button", { name: "F1 HELP" }).click();
-  await page.getByRole("button", { name: "T SELF-TEST" }).click();
-  const golden = edition.selftest ? "\\s+GOLDEN VALUES\\s+PASS" : "";
-  await expect(page.locator("#selftest-body")).toHaveText(new RegExp(`ROUND TRIP\\s+PASS\\s+SHORTEST ADDRESS\\s+PASS${golden}`), { timeout: RUN });
+  // The self-test, from options, back to them, then to the document. F5 opens them, not the
+  // browser's reload.
+  await page.keyboard.press("F5");
+  await expect(page.locator("#options")).toBeVisible();
+  await page.keyboard.press("t");
+  const reference = edition.selftest ? "\\s+MATCHES REFERENCE\\s+PASS" : "";
+  await expect(page.locator("#selftest-body")).toHaveText(new RegExp(`ROUND TRIP\\s+PASS\\s+SHORTEST ADDRESS\\s+PASS${reference}`), { timeout: RUN });
   await expect(page.locator("#selftest-body")).toHaveText(new RegExp(`FINGERPRINT [0-9a-f]{8}\\s+EDITION\\s+${edition.name}`));
   await page.keyboard.press("Escape");
+  await expect(page.locator("#options")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#options")).toBeHidden();
   await expect(page.locator("#ending")).toHaveText(/END OF TEXT/, { timeout: RUN });
 
   // A reload opens the document again, on the kept copy. (Playwright's WebKit drops the Cache API

@@ -6,20 +6,20 @@
      data-phos="amber | green | white | cyan"     phosphor colour   (default amber)
      data-font="vt | share | plex"                font              (default vt)
      data-fx="glow scan curve flicker surprisal"  effects, any subset (default none)
-   Layout modes, set by ./layout.ts:  .crt-stacked  .crt-mobile   (+ .crt-sheet-open)
+   Layout modes, set by ./layout.ts:  .crt-stacked  .crt-mobile
    ============================================================================= */
 
 /* ---- tokens ---------------------------------------------------------------- */
 .crt {
   /* phosphor (amber) */
   --fg: #ffb43a; --dim: #b06e10; --bg: #0d0700; --glow: rgba(255, 170, 40, .5);
-  /* font: --font-scale is font-size / row height, tuned so every font reads ~84 columns */
+  /* font: --font-scale is font-size / row height, tuned so every font reads ~92 columns across the screen */
   --font: 'VT323', monospace; --font-scale: .87;
   /* page layout (desktop) */
   --pad: 32px;          /* above and below the monitor */
-  --gap: 28px;          /* between monitor and bands */
+  --gap: 28px;          /* between the monitor and the room beside it */
   --bezel: 18px;
-  --band-min: 220px;    /* narrower bands than this: stack them under the monitor */
+  --band-min: 220px;    /* less room than this beside the monitor: stack what's in the room under it */
   --cap: 1400px;        /* widest monitor */
   --rows: 26;           /* text rows on the screen */
   --measure: 84ch;      /* widest line of document text */
@@ -33,26 +33,28 @@
 .crt[data-phos="green"] { --fg: #4dff7a; --dim: #1f9c45; --bg: #020d05; --glow: rgba(60, 255, 120, .55); }
 .crt[data-phos="white"] { --fg: #e6eeff; --dim: #8a94a8; --bg: #06070b; --glow: rgba(190, 210, 255, .4); }
 .crt[data-phos="cyan"]  { --fg: #5ff2ff; --dim: #1f8c99; --bg: #00090b; --glow: rgba(80, 230, 255, .45); }
-.crt[data-font="share"] { --font: 'Share Tech Mono', monospace; --font-scale: .74; }
-.crt[data-font="plex"]  { --font: 'IBM Plex Mono', monospace; --font-scale: .62; }
+.crt[data-font="share"] { --font: 'Share Tech Mono', monospace; --font-scale: .644; }
+.crt[data-font="plex"]  { --font: 'IBM Plex Mono', monospace; --font-scale: .58; }
 
-/* ---- room and page grid: band | monitor | band ------------------------------ */
+/* ---- room and page grid: room | monitor | room ------------------------------- */
 .crt, .crt * { box-sizing: border-box; }
 html:has(> .crt), .crt { margin: 0; height: 100%; }
 .crt { background: var(--room); color: var(--band-ink); font: 14px/1.5 system-ui, sans-serif; }
 .crt-page { min-height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
             gap: var(--gap); padding: var(--pad) var(--gap); }
-.crt-monitor { grid-column: 2; grid-row: 1; align-self: center; width: var(--screen-w, 960px);
+.crt-monitor { grid-column: 2; grid-row: 1; align-self: center; width: var(--screen-w, 960px); position: relative;
                background: var(--casing); border-radius: 22px; padding: var(--bezel);
                box-shadow: 0 30px 60px rgba(0, 0, 0, .6), inset 0 1px 0 rgba(255, 255, 255, .06); }
-.crt-band { min-width: 0; display: flex; flex-direction: column; gap: 16px; position: relative; }
-.crt-band-left { grid-column: 1; grid-row: 1; }
-.crt-band-right { grid-column: 3; grid-row: 1; }
 
 .crt-stacked .crt-page { grid-template-columns: 1fr 1fr; align-content: start; }
 .crt-stacked .crt-monitor { grid-column: 1 / -1; justify-self: center; align-self: start; }
-.crt-stacked .crt-band-left { grid-column: 1; grid-row: 2; }
-.crt-stacked .crt-band-right { grid-column: 2; grid-row: 2; }
+
+/* the about line: in the room, just under the monitor, taking no room of the grid's; on phones
+   it's in the options panel */
+.crt-about { position: absolute; left: 0; right: 0; top: calc(100% + 10px); display: flex; align-items: center;
+             justify-content: center; gap: .9em; font: 12px/1 system-ui, sans-serif; color: var(--band-ink); opacity: .65; }
+.crt-about a { color: inherit; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 2px; }
+.crt-about a:hover { color: color-mix(in srgb, var(--band-ink), white 30%); }
 
 /* ---- the screen: 4:3, a container for the character grid --------------------- */
 .crt-screen { position: relative; aspect-ratio: 4 / 3; background: var(--bg); overflow: hidden;
@@ -88,6 +90,12 @@ html:has(> .crt), .crt { margin: 0; height: 100%; }
 
 /* ---- screen parts, top to bottom: header, address, [find], document, status, keys ---- */
 .crt-hdr, .crt-stat, .crt-keys { flex: none; height: var(--row); display: flex; gap: 2.5ch; white-space: nowrap; overflow: hidden; }
+.crt-keys { gap: 1.8ch; }
+/* ← → PAGE: two keys and the text they share, a space apart, not a key's gap; the text dims with
+   them, as a key's label does */
+.crt-keys > :is(#key-prev, #key-next) { padding-right: 0; }
+.crt-keys > :is(#key-next, .after) { margin-left: calc(1ch - 1.8ch); }
+.crt-keys > #key-prev:disabled + #key-next:disabled + .after { opacity: .35; }
 /* the edition in the middle of the screen, whatever the title and the clock's widths */
 .crt-hdr { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; justify-items: start; }
 .crt-hdr :is(#clock, .crt-menu) { grid-column: 3; justify-self: end; }
@@ -143,19 +151,37 @@ html:has(> .crt), .crt { margin: 0; height: 100%; }
 .crt-stat .err { background: var(--fg); color: var(--bg); text-shadow: none; padding: 0 .3em; }
 
 .crt-key { font: inherit; color: var(--fg); background: none; border: 0; padding: 0 .3em 0 0; cursor: pointer; text-shadow: inherit; white-space: nowrap; }
-/* hover / keyboard focus: the whole key turns into one inverse-video block */
-.crt-key:is(:hover, .is-hover, :focus-visible):not(:disabled) { background: var(--fg); color: var(--bg); text-shadow: none;
+/* hover / keyboard focus: the whole key turns into one inverse-video block; an options row, only
+   when chosen (the mouse chooses the row it's over), and on phones never, a tap acting at once */
+.crt-key:is(:not(.crt-opt):hover, .crt:not(.crt-mobile) .is-hover, :focus-visible):not(:disabled) { background: var(--fg); color: var(--bg); text-shadow: none;
   box-shadow: 0 0 8px var(--glow); outline: none; }
 .crt-key:disabled { opacity: .35; cursor: default; }
 .crt-key.hot { animation: crt-blink 1s steps(1) infinite; }
 
-/* panel drawn over the screen, below the address (help, self-test); a child of .crt-tty */
+/* panel drawn over the screen, below the address (help, options, self-test); a child of .crt-tty */
 .crt-panel { position: absolute; z-index: 1; inset: calc(var(--row) * 6.5) calc(var(--row) * 3) calc(var(--row) * 3);
              background: var(--bg); border: 2px solid var(--fg); padding: calc(var(--row) * .5) 2ch;
              box-shadow: 0 0 0 calc(var(--row) * .5) var(--bg); overflow: auto; scrollbar-width: none; white-space: pre-wrap; }
 .crt-panel > .ttl { display: inline-block; margin-bottom: calc(var(--row) * .5); background: var(--fg); color: var(--bg);
                     text-shadow: none; padding: 0 1ch; }
 .crt-panel .k { display: inline-block; min-width: 13ch; }
+/* help's line on shading, only while shading is on */
+.crt:not([data-fx~="surprisal"]) .if-shading { display: none; }
+/* the self-test: only as tall as its lines; on phones, as big as options and help */
+.crt:not(.crt-mobile) #selftest { bottom: auto; max-height: calc(100% - var(--row) * 9.5); }
+
+/* the options panel: a row a setting, its name, value and (desktop) a note; the row chosen is lit
+   as a hovered key is (.crt-key) */
+.crt-opts { display: flex; flex-direction: column; white-space: pre; }
+.crt-opts > .gap { height: var(--row); }
+.crt-opt { display: flex; text-align: left; padding: 0 1ch; margin-left: -1ch; width: calc(100% + 2ch); }
+.crt-opt > .k { flex: none; width: 12ch; min-width: 0; }
+.crt-opt > .v { flex: none; width: 15ch; }
+.crt-opt > .n { overflow: hidden; text-overflow: ellipsis; }
+.crt-opt.phone { display: none; }
+/* the keys' hint at the panel's foot, a blank row under it */
+.crt-opts-hint { position: absolute; left: 2ch; bottom: calc(var(--row) * 1.5); }
+.crt:not(.crt-mobile) .crt-opt.is-hover .dim, .crt-opt:focus-visible .dim { color: inherit; }
 /* the error popup: a small panel in the middle of the screen, over everything; only its retry works */
 .crt-panel.crt-alert, .crt-mobile .crt-panel.crt-alert { z-index: 2; inset: auto; top: 45%; left: 50%; translate: -50% -50%;
   width: max-content; max-width: calc(100% - 4ch); padding: var(--row) 4ch; overflow: visible; }
@@ -168,10 +194,8 @@ html:has(> .crt), .crt { margin: 0; height: 100%; }
 .crt-boot-screen { display: none; }
 .crt-boot .crt-tty > :not(.crt-boot-screen) { display: none; }
 .crt-boot .crt-boot-screen { display: block; flex: 1; min-height: 0; overflow: auto; scrollbar-width: none; white-space: pre-wrap; }
-.crt-boot .crt-band { visibility: hidden; }   /* not display: they keep their space, so nothing jumps */
 
-/* ---- bands (desktop: beside the monitor; mobile: in a sheet) ---------------- */
-.crt-menu, .crt-touch, .crt-sheet-close { display: none; }
+.crt-menu, .crt-touch { display: none; }
 
 /* ---- mobile: the phone is the terminal -------------------------------------- */
 .crt-mobile { overflow: hidden; }
@@ -181,6 +205,11 @@ html:has(> .crt), .crt { margin: 0; height: 100%; }
 .crt-mobile .crt-tty { --row: var(--row-mobile); padding: 12px 14px calc(10px + env(safe-area-inset-bottom)); }
 .crt-mobile .crt-panel { inset: calc(var(--row) * 2) 14px calc(var(--row) * 4); padding: calc(var(--row) * .5) 1.5ch; }
 .crt-mobile .crt-panel .k { min-width: 9ch; }
+.crt-mobile .crt-opt { min-height: calc(var(--row) * 1.5); align-items: center; }
+.crt-mobile .crt-opt.phone { display: flex; }
+.crt-mobile .crt-opt > .k { width: 10ch; }
+.crt-mobile .crt-opt > .v { width: 13ch; }
+.crt-mobile .crt-opt > .n, .crt-mobile .crt-about { display: none; }
 .crt-mobile .crt-stat { gap: 1.5ch; }
 .crt-mobile .only-d, .crt-mobile .crt-keys { display: none; }
 .only-m { display: none; }
@@ -198,11 +227,3 @@ html:has(> .crt), .crt { margin: 0; height: 100%; }
 .crt-touch button.hot { border-color: var(--fg); }
 /* a toggle (FIND) that's on is lit, as a pressed button is */
 .crt-touch button.on { background: var(--fg); color: var(--bg); text-shadow: none; }
-.crt-mobile .crt-band { display: none; }
-.crt-mobile.crt-sheet-open .crt-band { display: flex; position: fixed; z-index: 20; left: 10px; right: 10px; height: calc(50dvh - 15px);
-                                        background: #141310; border-radius: 12px; padding: 16px; overflow: auto; }
-.crt-mobile.crt-sheet-open .crt-band-left { top: 10px; }
-.crt-mobile.crt-sheet-open .crt-band-right { bottom: 10px; }
-.crt-mobile.crt-sheet-open::after { content: ''; position: fixed; inset: 0; background: rgba(0, 0, 0, .6); z-index: 15; }
-.crt-mobile.crt-sheet-open .crt-sheet-close { display: block; position: absolute; top: 12px; right: 14px; font: 600 12px system-ui;
-                                              color: var(--band-ink); background: none; border: 0; cursor: pointer; }
