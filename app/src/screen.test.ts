@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { PAGE, SAMPLE, type Page, type State, type Stopped } from "./app";
 import { DEFAULTS, OPTIONS } from "./options";
-import { ending, failedAction, failureCode, finding, keys, KEYS, link, optionValue, selfTest, shade, status, touch, warning } from "./screen";
+import { ending, failedAction, failureCode, finding, keys, KEYS, link, optionRows, optionValue, selfTest, shade, status, touch, warning } from "./screen";
 
 const page = (n: number, pages: number, tokens: number, ended = false): Page => ({
   address: "a<b",
@@ -14,8 +14,8 @@ const page = (n: number, pages: number, tokens: number, ended = false): Page => 
   ended,
 });
 const shell = { cap: 4096 };
-const NONE = { help: false, options: false, finder: false };
-const FINDER = { help: false, options: false, finder: true };
+const NONE = { finder: false };
+const FINDER = { finder: true };
 /** The status line as its text, parts apart. */
 const plain = (parts: string[]) => parts.map((part) => part.replace(/<[^>]+>/g, "")).join(" | ");
 
@@ -41,9 +41,9 @@ describe("keys", () => {
     const find: State = { name: "find", text: "t", finding: true, done: 0, total: 0, ...shell };
     expect(keys(find, NONE)).toEqual({ off: ["prev", "next"], hot: "find" });
     expect(keys({ ...find, finding: false }, NONE).off).toEqual(["prev", "next", "stop"]);
-    expect(keys({ name: "home", ...shell }, { help: false, options: false, finder: true }).hot).toBe("find");
-    expect(keys({ name: "retrieving", page: page(1, 1, 1), ...shell }, { help: true, options: false, finder: false }).hot).toBe("help");
-    expect(keys({ name: "page", page: page(1, 1, 1), ...shell }, { help: false, options: true, finder: false }).hot).toBe("options");
+    expect(keys({ name: "home", ...shell }, { finder: true }).hot).toBe("find");
+    expect(keys({ name: "retrieving", page: page(1, 1, 1), ...shell }, { panel: "help", finder: false }).hot).toBe("help");
+    expect(keys({ name: "page", page: page(1, 1, 1), ...shell }, { panel: "options", finder: false }).hot).toBe("options");
     expect(keys({ name: "selftest", running: true, ...shell }, NONE)).toEqual({ off: ["prev", "next"], hot: "options" });
     expect(keys({ name: "home", findOff: "out of memory", ...shell }, NONE).off).toContain("find");
   });
@@ -167,8 +167,17 @@ describe("the document area", () => {
 describe("optionValue", () => {
   it("shows a choice by name, an effect ON or a dim OFF, and the self-test's key on desktop", () => {
     const values = OPTIONS.map((option) => optionValue({ ...DEFAULTS, fx: "glow" }, option));
-    const off = '<span class="off">OFF</span>';
+    const off = '<span class="dim">OFF</span>';
     expect(values).toEqual(["&lt; AMBER &gt;", "&lt; VT323 &gt;", "ON", off, off, off, off, '<span class="only-d"><span class="inv">T</span></span>', ""]);
+  });
+});
+
+describe("optionRows", () => {
+  it("gives a row each, a blank row before the self-test, HELP only on phones", () => {
+    const rows = optionRows();
+    expect(rows.match(/class="crt-key crt-opt/g)).toHaveLength(OPTIONS.length);
+    expect(rows).toContain('<div class="gap"></div><button class="crt-key crt-opt" data-row="7"><span class="k">SELF-TEST</span>');
+    expect(rows).toContain('<button class="crt-key crt-opt phone" data-row="8"><span class="k">HELP</span>');
   });
 });
 

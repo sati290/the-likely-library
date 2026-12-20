@@ -32,7 +32,7 @@ export const OPTIONS: readonly Option[] = [
   { run: "help", label: "HELP", phone: true },
 ];
 
-/** The rows the keys choose among: not the phone's. */
+/** The rows the keys choose among: not the phone's, which come last. */
 export const CHOOSABLE = OPTIONS.filter((option) => !("phone" in option && option.phone)).length;
 
 /** The SELF-TEST row, chosen when the self-test goes back to options. */

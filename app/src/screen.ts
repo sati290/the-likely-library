@@ -4,7 +4,7 @@
 import { PAGE, SAMPLE, stopped, type Failure, type State, type Stopped } from "./app";
 import { meter } from "./boot";
 import { hex8 } from "./engine/protocol";
-import { isOn, type Option, type Settings } from "./options";
+import { CHOOSABLE, isOn, OPTIONS, SELFTEST_ROW, type Option, type Settings } from "./options";
 import { format } from "./url";
 
 /** Where surprisal shading saturates, in bits: about the 95th percentile of per-token bits in
@@ -28,10 +28,13 @@ export const KEYS = [
 ] as const;
 export type Key = (typeof KEYS)[number][0];
 
-/** What the view shows over the state: help or options, and find's box opened before anything is
- * found. They change nothing in the engine, so a page being retrieved goes on under them; entering
- * find in the app would stop it. */
-export type Overlay = { help: boolean; options: boolean; finder: boolean };
+/** The view's panel over the screen: help or options. */
+export type Panel = "help" | "options";
+
+/** What the view shows over the state: a panel, and find's box opened before anything is found.
+ * They change nothing in the engine, so a page being retrieved goes on under them; entering find in
+ * the app would stop it. */
+export type Overlay = { panel?: Panel; finder: boolean };
 
 /** Whether find's box is up: in find, or opened over the reader (the self-test's panel is over it). */
 export const showsFind = (state: State, { finder }: Overlay): boolean =>
@@ -43,7 +46,7 @@ export const goes = (state: State, overlay: Overlay): boolean => showsFind(state
 
 /** The keys that do nothing, and the one in progress (blinking). */
 export function keys(state: State, overlay: Overlay): { off: Key[]; hot?: Key } {
-  const hot = overlay.help ? "help" : overlay.options ? "options" : undefined;
+  const hot = overlay.panel;
   if (state.name === "loading" || state.name === "error") return { off: [] };
   // The error popup: only its retry.
   if (stopped(state)) return { off: KEYS.map(([id]) => id) };
@@ -244,9 +247,18 @@ export function optionValue(settings: Settings, option: Option): string {
     const value = settings[option.set];
     return `&lt; ${esc(option.values.find(([v]) => v === value)?.[1] ?? value.toUpperCase())} &gt;`;
   }
-  if ("fx" in option) return isOn(settings, option.fx) ? "ON" : `<span class="off">OFF</span>`;
+  if ("fx" in option) return isOn(settings, option.fx) ? "ON" : dim("OFF");
   return option.run === "selftest" ? d(inv("T")) : "";
 }
+
+/** The options rows, their values left to `optionValue`: name, value and (desktop) a note, a blank
+ * row before the self-test, and the rows past `CHOOSABLE` only on phones. */
+export const optionRows = (): string =>
+  OPTIONS.map(({ label, note }, i) => {
+    const gap = i === SELFTEST_ROW ? `<div class="gap"></div>` : "";
+    const phone = i >= CHOOSABLE ? " phone" : "";
+    return `${gap}<button class="crt-key crt-opt${phone}" data-row="${i}"><span class="k">${esc(label)}</span><span class="v"></span><span class="n dim">${esc(note ?? "")}</span></button>`;
+  }).join("");
 
 /** What the error popup says was being done. */
 export function failedAction(failure: Stopped): string {

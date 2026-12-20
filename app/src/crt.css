@@ -53,8 +53,8 @@ html:has(> .crt), .crt { margin: 0; height: 100%; }
    it's in the options panel */
 .crt-about { position: absolute; left: 0; right: 0; top: calc(100% + 10px); display: flex; align-items: center;
              justify-content: center; gap: .9em; font: 12px/1 system-ui, sans-serif; color: var(--band-ink); opacity: .65; }
-.crt-about a { color: inherit; text-decoration-color: rgba(138, 133, 120, .4); text-underline-offset: 2px; }
-.crt-about a:hover { color: #b9b3a4; }
+.crt-about a { color: inherit; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 2px; }
+.crt-about a:hover { color: color-mix(in srgb, var(--band-ink), white 30%); }
 
 /* ---- the screen: 4:3, a container for the character grid --------------------- */
 .crt-screen { position: relative; aspect-ratio: 4 / 3; background: var(--bg); overflow: hidden;
@@ -146,8 +146,9 @@ html:has(> .crt), .crt { margin: 0; height: 100%; }
 .crt-stat .err { background: var(--fg); color: var(--bg); text-shadow: none; padding: 0 .3em; }
 
 .crt-key { font: inherit; color: var(--fg); background: none; border: 0; padding: 0 .3em 0 0; cursor: pointer; text-shadow: inherit; white-space: nowrap; }
-/* hover / keyboard focus: the whole key turns into one inverse-video block */
-.crt-key:is(:hover, .is-hover, :focus-visible):not(:disabled) { background: var(--fg); color: var(--bg); text-shadow: none;
+/* hover / keyboard focus: the whole key turns into one inverse-video block; an options row, only
+   when chosen (the mouse chooses the row it's over), and on phones never, a tap acting at once */
+.crt-key:is(:not(.crt-opt):hover, .crt:not(.crt-mobile) .is-hover, :focus-visible):not(:disabled) { background: var(--fg); color: var(--bg); text-shadow: none;
   box-shadow: 0 0 8px var(--glow); outline: none; }
 .crt-key:disabled { opacity: .35; cursor: default; }
 .crt-key.hot { animation: crt-blink 1s steps(1) infinite; }
@@ -161,24 +162,19 @@ html:has(> .crt), .crt { margin: 0; height: 100%; }
 .crt-panel .k { display: inline-block; min-width: 13ch; }
 /* help's line on shading, only while shading is on */
 .crt:not([data-fx~="surprisal"]) .if-shading { display: none; }
-/* the self-test: only as tall as its lines */
-#selftest { bottom: auto; max-height: calc(100% - var(--row) * 9.5); }
+/* the self-test: only as tall as its lines; on phones, as big as options and help */
+.crt:not(.crt-mobile) #selftest { bottom: auto; max-height: calc(100% - var(--row) * 9.5); }
 
 /* the options panel: a row a setting, its name, value and (desktop) a note; the row chosen is lit
-   as a hovered key is, and only it: the mouse chooses the row it's over. Phones choose none: a tap
-   acts. */
+   as a hovered key is (.crt-key) */
 .crt-opts { display: flex; flex-direction: column; white-space: pre; }
 .crt-opts > .gap { height: var(--row); }
 .crt-opt { display: flex; text-align: left; padding: 0 1ch; margin-left: -1ch; width: calc(100% + 2ch); }
-.crt-key.crt-opt:hover:not(.is-hover, :focus-visible),
-.crt-mobile .crt-key.crt-opt:not(:focus-visible) { background: none; color: var(--fg); text-shadow: inherit; box-shadow: none; }
 .crt-opt > .k { flex: none; width: 12ch; }
 .crt-opt > .v { flex: none; width: 15ch; }
 .crt-opt > .n { overflow: hidden; text-overflow: ellipsis; }
 .crt-opt.phone { display: none; }
-.crt-opt :is(.n, .off) { color: var(--dim); }
-.crt:not(.crt-mobile) .crt-opt.is-hover :is(.n, .off), .crt-opt:focus-visible :is(.n, .off) { color: inherit; }
-.crt-opts-about { color: var(--dim); white-space: pre-wrap; }
+.crt:not(.crt-mobile) .crt-opt.is-hover .dim, .crt-opt:focus-visible .dim { color: inherit; }
 /* the error popup: a small panel in the middle of the screen, over everything; only its retry works */
 .crt-panel.crt-alert, .crt-mobile .crt-panel.crt-alert { z-index: 2; inset: auto; top: 45%; left: 50%; translate: -50% -50%;
   width: max-content; max-width: calc(100% - 4ch); padding: var(--row) 4ch; overflow: visible; }
@@ -202,8 +198,6 @@ html:has(> .crt), .crt { margin: 0; height: 100%; }
 .crt-mobile .crt-tty { --row: var(--row-mobile); padding: 12px 14px calc(10px + env(safe-area-inset-bottom)); }
 .crt-mobile .crt-panel { inset: calc(var(--row) * 2) 14px calc(var(--row) * 4); padding: calc(var(--row) * .5) 1.5ch; }
 .crt-mobile .crt-panel .k { min-width: 9ch; }
-/* phones: the self-test is as big as options and help */
-.crt-mobile #selftest { bottom: calc(var(--row) * 4); max-height: none; }
 .crt-mobile .crt-opt { min-height: calc(var(--row) * 1.5); align-items: center; }
 .crt-mobile .crt-opt.phone { display: flex; }
 .crt-mobile .crt-opt > .k { width: 10ch; }
