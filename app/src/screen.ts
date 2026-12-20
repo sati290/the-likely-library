@@ -28,8 +28,11 @@ export const KEYS = [
 ] as const;
 export type Key = (typeof KEYS)[number][0];
 
-/** What the key row shows after a cap, where it isn't the key's label: ← and → share one, PAGE. */
-export const ROW_LABELS: Partial<Record<Key, string>> = { prev: "", next: "PAGE" };
+/** What the key row shows after a cap, where it isn't the key's label: ← and → are caps only. */
+export const ROW_LABELS: Partial<Record<Key, string>> = { prev: "", next: "" };
+
+/** Plain text on the key row after a key, not part of it: PAGE, which ← and → share. */
+export const ROW_AFTER: Partial<Record<Key, string>> = { next: "PAGE" };
 
 /** The view's panel over the screen: help or options. */
 export type Panel = "help" | "options";

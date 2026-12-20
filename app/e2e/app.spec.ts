@@ -248,11 +248,20 @@ test.describe("on the dev engine", () => {
     await expect(chosen).toHaveText("SELF-TEST");
     await page.keyboard.press("Escape");
     await expect(options).toBeHidden();
+    // A click closes them, on the panel's empty space or outside it, but not on a row.
+    await page.keyboard.press("F5");
+    await page.locator(".crt-opt").first().click();
+    await expect(options).toBeVisible();
+    await options.click({ position: { x: 10, y: (await options.boundingBox())!.height - 10 } });
+    await expect(options).toBeHidden();
+    await page.keyboard.press("F5");
+    await page.locator(".crt-hdr .inv").click();
+    await expect(options).toBeHidden();
 
     // Kept across a reload.
     await page.reload();
     await expect(page.locator("#home")).toBeVisible();
-    await expect(page.locator("body")).toHaveAttribute("data-phos", "green");
+    await expect(page.locator("body")).toHaveAttribute("data-phos", "white");
     await expect(page.locator("body")).toHaveAttribute("data-fx", "glow scan curve flicker");
   });
 

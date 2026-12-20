@@ -8,7 +8,7 @@ import { addressChars, addressOf, command, optionKey, scroll, type Scroll } from
 import { autoSize } from "./layout";
 import { change, CHOOSABLE, OPTIONS, restore, SELFTEST_ROW, STORAGE_KEY, type Settings } from "./options";
 import { scrollbar } from "./scroll";
-import { ending, failedAction, failureCode, finding, goes, KEYS, keys, optionRows, optionValue, ROW_LABELS, selfTest, shade, showsFind, status, touch, TOUCH, warning, type Key, type Overlay, type Panel } from "./screen";
+import { ending, failedAction, failureCode, finding, goes, KEYS, keys, optionRows, optionValue, ROW_AFTER, ROW_LABELS, selfTest, shade, showsFind, status, touch, TOUCH, warning, type Key, type Overlay, type Panel } from "./screen";
 
 /** The element `id` of `doc`. */
 const elementOf = (doc: Document) => <T extends HTMLElement>(id: string) => doc.getElementById(id) as T;
@@ -65,7 +65,8 @@ export class View {
       const text = shown ? ` <span id="key-${id}-label">${shown}</span>` : "";
       // Named for what it does where the row shows less.
       const name = shown === label ? "" : ` aria-label="${cap} ${label}"`;
-      return `<button class="crt-key" id="key-${id}"${name}><span class="inv">${cap}</span>${text}</button>`;
+      const after = ROW_AFTER[id] ? `<span class="after">${ROW_AFTER[id]}</span>` : "";
+      return `<button class="crt-key" id="key-${id}"${name}><span class="inv">${cap}</span>${text}</button>${after}`;
     }).join("");
     // The touch bar's buttons, their labels and actions set as they're drawn.
     this.#byId("touch").replaceChildren(...TOUCH.map(() => doc.createElement("button")));
@@ -438,10 +439,10 @@ export function controls(doc: Document, app: App, view: View): void {
   // options.
   byId("help").addEventListener("click", (event) => !(event.target as Element).closest("button, a") && run("help"));
   byId("selftest").addEventListener("click", (event) => !(event.target as Element).closest("button, a") && run("back"));
-  // Phones: a tap on the screen outside the panels closes options, there being little else to tap.
+  // A click on the screen closes options, in the panel or outside it, but not on its rows, a link,
+  // a key (which does its own) or the self-test (which goes back to them).
   doc.querySelector(".crt-tty")!.addEventListener("click", (event) => {
-    if (!doc.body.classList.contains("crt-mobile") || overlay.panel !== "options") return;
-    if (!(event.target as Element).closest(".crt-panel, #menu")) run("options");
+    if (overlay.panel === "options" && !(event.target as Element).closest("button, a, #selftest")) run("options");
   });
   // A link to an address opens it here; it's a link to copy, or to open in another tab.
   byId("doc").addEventListener("click", (event) => {
