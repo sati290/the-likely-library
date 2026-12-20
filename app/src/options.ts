@@ -28,7 +28,7 @@ export const OPTIONS: readonly Option[] = [
   { fx: "curve", label: "CURVE", note: "rounded glass, dark corners" },
   { fx: "flicker", label: "FLICKER" },
   { fx: "surprisal", label: "SHADING", note: "the brighter a word, the less likely" },
-  { run: "selftest", label: "SELF-TEST", note: "this browser decodes as every other" },
+  { run: "selftest", label: "SELF-TEST" },
   { run: "help", label: "HELP", phone: true },
 ];
 
