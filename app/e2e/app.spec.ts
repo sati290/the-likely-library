@@ -99,9 +99,9 @@ test("the key row fits in each font", async ({ page }) => {
         document.body.classList.remove("crt-boot");
         document.body.dataset.font = font;
         await document.fonts.load(`16px ${getComputedStyle(keys).fontFamily}`);
-        return keys.scrollWidth <= keys.clientWidth;
+        return { scrollWidth: keys.scrollWidth, clientWidth: keys.clientWidth };
       }, font);
-      expect(fits, `${font} at ${width}×${height}`).toBe(true);
+      expect(fits.scrollWidth, `${font} at ${width}×${height}`).toBeLessThanOrEqual(fits.clientWidth);
     }
   }
 });
