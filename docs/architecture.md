@@ -23,7 +23,8 @@ cap has an address.
 Where libraryofbabel.info is plain mathematics, this library is a retro high-tech counterpart: an
 80s library catalogue terminal on a phosphor CRT, one glowing colour on black, a monospace font and
 a fixed row of function keys, so the reader never types a command. The screen is a grid of whole
-rows, and by default a token's brightness follows the bits it cost.
+rows, and by default a token's brightness follows the bits it cost. The reader's options (phosphor,
+font, effects) are kept in their browser, and an about line sits under the monitor.
 Every text is already on the shelves, so a page is *retrieved*, never written or generated.
 
 ## Components

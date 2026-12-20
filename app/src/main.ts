@@ -1,6 +1,8 @@
 // The app (index.html): the state machine (./app.ts) on the engine's Web Worker, drawn by
 // ./view.ts. It loads the build's edition (virtual:edition, edition.ts) as soon as it opens, and
 // opens the address in the URL (./url.ts), which follows the document open.
+import "@fontsource/ibm-plex-mono";
+import "@fontsource/share-tech-mono";
 import "@fontsource/vt323";
 import edition from "virtual:edition";
 import { App, type Load, type State } from "./app";

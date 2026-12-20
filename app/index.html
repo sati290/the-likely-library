@@ -6,8 +6,15 @@
 <!-- The settings on the root (src/crt.css), the screen's parts by state (src/app.ts), drawn by
      src/view.ts. -->
 <body class="crt crt-boot" data-phos="amber" data-font="vt" data-fx="glow scan curve surprisal">
+<!-- The reader's settings, kept by src/options.ts, before the first paint: a saved phosphor doesn't
+     flash amber. That checks them; this only puts them in place. -->
+<script>
+  try {
+    const kept = JSON.parse(localStorage.getItem("likely-settings"));
+    for (const key of ["phos", "font", "fx"]) if (typeof kept?.[key] === "string") document.body.dataset[key] = kept[key];
+  } catch {}
+</script>
 <div class="crt-page">
-<aside class="crt-band crt-band-left"></aside>
 <div class="crt-monitor"><div class="crt-screen"><div class="crt-tty">
 <!-- The boot screen: whitespace is the layout. -->
 <div class="crt-boot-screen" id="boot"><span class="inv">THE LIKELY LIBRARY</span>  <span class="dim">EDITION</span> <span id="edition"></span>
@@ -34,8 +41,8 @@
   <span class="inv">THE LIKELY LIBRARY</span>
   <span class="dim only-d">EDITION <span id="hdr-edition"></span></span>
   <span class="dim only-d" id="clock"></span>
-  <!-- Phones: help, until the bands it's to open as a sheet have their content. -->
-  <button class="crt-menu" id="menu" aria-label="HELP">≡</button>
+  <!-- Phones: options, where F5 opens them on desktop. -->
+  <button class="crt-menu" id="menu" aria-label="OPTIONS">≡</button>
 </div>
 <!-- Password managers skip the boxes: 1Password, LastPass, Bitwarden, Dashlane. The `0.` is kept:
      an address is a point in [0, 1). -->
@@ -58,12 +65,12 @@ FIND finds the address of a text you type.</span>
 <div class="crt-stat" id="status" role="status"></div>
 <div class="crt-keys" id="keys"></div>
 <div class="crt-touch" id="touch"></div>
-<!-- Over the screen, below the address; help last, so it's over the self-test's panel. -->
+<!-- Over the screen, below the address; options and help last, so they're over the self-test's panel. -->
 <div class="crt-panel crt-alert" id="failed" role="alertdialog" aria-labelledby="failed-title" hidden><span class="ttl" id="failed-title">ERROR</span><span id="failed-action"></span>
 <span class="dim">DETAIL  </span><span id="failed-code"></span>
 
 <button class="crt-key" id="failed-retry"><span class="only-d"><span class="inv">ENTER</span> </span><span class="only-m inv">RETRY</span><span class="only-d">RETRY</span></button><span id="failed-restart" hidden><span class="dim">RESTARTING </span><span class="crt-meter only-d" id="failed-meter"></span><span class="crt-meter only-m" id="failed-meter-m"></span></span></div>
-<div class="crt-panel" id="selftest" hidden><span class="ttl">SELF-TEST</span>  <span class="dim"><span class="only-d">ESC CLOSES</span><span class="only-m">TAP TO CLOSE</span></span>
+<div class="crt-panel" id="selftest" hidden><span class="ttl">SELF-TEST</span>  <span class="dim"><span class="only-d">ESC BACK TO OPTIONS</span><span class="only-m">TAP TO GO BACK</span></span>
 <span id="selftest-body"></span></div>
 <div class="crt-panel" id="help" hidden><span class="ttl">HELP</span>  <span class="dim"><span class="only-d">ESC CLOSES</span><span class="only-m">TAP TO CLOSE</span></span>
 Every possible text is somewhere in this library. Its address is
@@ -73,13 +80,25 @@ well, so it has a short address; noise has a very long one.
 <span class="k"><span class="only-d"><span class="inv">F2</span> </span>OPEN</span>open the address in the box
 <span class="k"><span class="only-d"><span class="inv">F3</span> </span>RANDOM</span>open a random address
 <span class="k"><span class="only-d"><span class="inv">F4</span> </span>FIND</span>find the address of a text
+<span class="k"><span class="only-d"><span class="inv">F5</span> OPTIONS</span><span class="only-m">≡</span></span>colours, effects, self-test
 <span class="k"><span class="only-d"><span class="inv">←</span> <span class="inv">→</span></span><span class="only-m">◀ ▶</span></span>turn the page
-<span class="k"><span class="only-d"><span class="inv">ESC</span></span><span class="only-m">STOP</span></span>stop retrieving<span class="only-d"> / close this</span>
+<span class="k"><span class="only-d"><span class="inv">ESC</span></span><span class="only-m">STOP</span></span>stop retrieving<span class="only-d"> / close this</span><span class="if-shading">
 
-<button class="crt-key k" id="selftest-run"><span class="only-d"><span class="inv">T</span> </span>SELF-TEST</button>check this browser decodes as every other does
-
-<span class="dim">The brighter a word, the less likely it was.</span></div>
-</div></div></div>
-<aside class="crt-band crt-band-right"></aside>
+<span class="dim">The brighter a word, the less likely it was.</span></span></div>
+<!-- Its rows are src/options.ts's, drawn by src/view.ts. -->
+<div class="crt-panel" id="options" hidden><span class="ttl">OPTIONS</span>  <span class="dim"><span class="only-d">ESC CLOSES</span><span class="only-m">TAP ≡ TO CLOSE</span></span>
+<div class="crt-opts" id="opts"></div>
+<span class="dim only-d">
+<span class="inv">↑</span> <span class="inv">↓</span> CHOOSE   <span class="inv">←</span> <span class="inv">→</span> CHANGE   <span class="inv">ENTER</span> TOGGLE   <span class="inv">T</span> SELF-TEST</span><span class="crt-opts-about only-m">
+© 2026 Attila Simon · MIT/Apache-2.0
+<a href="https://github.com/sati290/the-likely-library">github.com/sati290/the-likely-library</a></span></div>
+</div></div>
+<!-- Under the monitor, in the room; on phones, in options instead. -->
+<footer class="crt-about">
+  <span>© 2026 Attila Simon</span><span>·</span>
+  <a href="https://github.com/sati290/the-likely-library">github.com/sati290/the-likely-library</a><span>·</span>
+  <span>MIT / Apache-2.0</span>
+</footer>
+</div>
 </div>
 <script type="module" src="/src/main.ts"></script>

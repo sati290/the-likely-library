@@ -1,7 +1,7 @@
 // Picks the page's layout mode; the numbers are in ./crt.css's variables.
 //
-//   desktop  the monitor is 4:3 and fits the window height (capped at --cap), bands beside it
-//   stacked  bands would be narrower than --band-min: they go under the monitor
+//   desktop  the monitor is 4:3 and fits the window height (capped at --cap), room either side
+//   stacked  the room either side would be narrower than --band-min: what's in it goes under the monitor
 //   mobile   a screen row would be shorter than --min-row: the screen fills the viewport
 
 export type Mode = "desktop" | "stacked" | "mobile";

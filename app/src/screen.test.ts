@@ -1,7 +1,8 @@
 // The reading screen's text (./screen.ts).
 import { describe, expect, it } from "vitest";
 import { PAGE, SAMPLE, type Page, type State, type Stopped } from "./app";
-import { ending, failedAction, failureCode, finding, keys, KEYS, link, selfTest, shade, status, touch, warning } from "./screen";
+import { DEFAULTS, OPTIONS } from "./options";
+import { ending, failedAction, failureCode, finding, keys, KEYS, link, optionValue, selfTest, shade, status, touch, warning } from "./screen";
 
 const page = (n: number, pages: number, tokens: number, ended = false): Page => ({
   address: "a<b",
@@ -13,8 +14,8 @@ const page = (n: number, pages: number, tokens: number, ended = false): Page => 
   ended,
 });
 const shell = { cap: 4096 };
-const NONE = { help: false, finder: false };
-const FINDER = { help: false, finder: true };
+const NONE = { help: false, options: false, finder: false };
+const FINDER = { help: false, options: false, finder: true };
 /** The status line as its text, parts apart. */
 const plain = (parts: string[]) => parts.map((part) => part.replace(/<[^>]+>/g, "")).join(" | ");
 
@@ -36,12 +37,14 @@ describe("keys", () => {
     expect(keys({ name: "end", page: page(2, 2, 300), shortest: "a", fingerprint: 1, ...shell }, NONE).off).toEqual(["next", "stop"]);
   });
 
-  it("lights FIND in find, with STOP on only while it runs, and HELP while help is open", () => {
+  it("lights FIND in find, with STOP on only while it runs, HELP or OPTIONS while open, and OPTIONS in the self-test", () => {
     const find: State = { name: "find", text: "t", finding: true, done: 0, total: 0, ...shell };
     expect(keys(find, NONE)).toEqual({ off: ["prev", "next"], hot: "find" });
     expect(keys({ ...find, finding: false }, NONE).off).toEqual(["prev", "next", "stop"]);
-    expect(keys({ name: "home", ...shell }, { help: false, finder: true }).hot).toBe("find");
-    expect(keys({ name: "retrieving", page: page(1, 1, 1), ...shell }, { help: true, finder: false }).hot).toBe("help");
+    expect(keys({ name: "home", ...shell }, { help: false, options: false, finder: true }).hot).toBe("find");
+    expect(keys({ name: "retrieving", page: page(1, 1, 1), ...shell }, { help: true, options: false, finder: false }).hot).toBe("help");
+    expect(keys({ name: "page", page: page(1, 1, 1), ...shell }, { help: false, options: true, finder: false }).hot).toBe("options");
+    expect(keys({ name: "selftest", running: true, ...shell }, NONE)).toEqual({ off: ["prev", "next"], hot: "options" });
     expect(keys({ name: "home", findOff: "out of memory", ...shell }, NONE).off).toContain("find");
   });
 });
@@ -142,22 +145,30 @@ describe("the document area", () => {
     expect(body).toContain("It came back as &quot;nope&quot;.");
     expect(body).toMatch(/FINGERPRINT b04b7094\nEDITION\s+v1\nCOMMIT\s+abc123/);
     const pass = selfTest({ name: "selftest", running: false, result: { ...result, pass: true, text: SAMPLE }, ...shell }, "v1", "abc123");
-    expect(pass).toContain("must match");
+    expect(pass).toContain("No reference: in another browser, the fingerprint must match.");
     expect(selfTest({ name: "selftest", running: true, ...shell }, "v1", "abc123")).toContain("RUNNING");
   });
 
-  it("gives a verdict on the edition's golden values, if it has them", () => {
+  it("gives a verdict on the edition's golden values as the reference, if it has them, never naming the edition", () => {
     const golden = { address: "ab", fingerprint: 0xb04b7094 };
     const result = { pass: true, golden: true, address: "ab", text: SAMPLE, shortest: "ab", tokens: 3, bits: 9.87, fingerprint: 0xb04b7094 };
     const strip = (html: string) => html.replace(/<[^>]+>/g, "");
     const body = (r?: typeof result) => strip(selfTest({ name: "selftest", running: !r, ...(r && { result: r }), golden, ...shell }, "v1", "abc123"));
-    expect(body()).toMatch(/GOLDEN VALUES\s+RUNNING/);
-    expect(body(result)).toMatch(/SHORTEST ADDRESS\s+PASS\nGOLDEN VALUES\s+PASS/);
-    expect(body(result)).toContain("They must be v1's in every browser.");
+    expect(body()).toMatch(/MATCHES REFERENCE\s+RUNNING/);
+    // Passing, nothing under the values.
+    expect(body(result)).toMatch(/SHORTEST ADDRESS\s+PASS\nMATCHES REFERENCE\s+PASS\n[^]*COMMIT\s+abc123$/);
     const wrong = body({ ...result, pass: false, golden: false, fingerprint: 1 });
-    expect(wrong).toMatch(/GOLDEN VALUES\s+FAIL/);
-    expect(wrong).toContain("v1 gives address ab, fingerprint b04b7094.");
-    expect(strip(selfTest({ name: "selftest", running: false, result, ...shell }, "v1", "abc123"))).not.toContain("GOLDEN");
+    expect(wrong).toMatch(/MATCHES REFERENCE\s+FAIL/);
+    expect(wrong).toMatch(/\n\nThe reference is address ab, fingerprint b04b7094\.$/);
+    expect(strip(selfTest({ name: "selftest", running: false, result, ...shell }, "v1", "abc123"))).not.toContain("MATCHES REFERENCE");
+  });
+});
+
+describe("optionValue", () => {
+  it("shows a choice by name, an effect ON or a dim OFF, and the self-test's key on desktop", () => {
+    const values = OPTIONS.map((option) => optionValue({ ...DEFAULTS, fx: "glow" }, option));
+    const off = '<span class="off">OFF</span>';
+    expect(values).toEqual(["&lt; AMBER &gt;", "&lt; VT323 &gt;", "ON", off, off, off, off, '<span class="only-d"><span class="inv">T</span></span>', ""]);
   });
 });
 

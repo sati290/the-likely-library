@@ -26,7 +26,7 @@ to send anyone.
   the 145 MB GGUF; the Worker's own requests under `/w/` count against its quota.
 - [ ] Check the notices are complete: `THIRD_PARTY_NOTICES` matches what actually ships
   (regenerate the crate list, fonts, ggml if ported), the model license sits next to the weights in
-  R2, and the about band credits the model.
+  R2, and the about line (in options on phones) credits the model.
 - [ ] Check Safari by hand, since CI's WebKit isn't Safari
   ([validation](../architecture.md#validation)): the golden documents and a find.
 - [ ] An exploratory test session on the deployed site, on desktop and phone, its findings
